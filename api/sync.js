@@ -1,6 +1,7 @@
 /* Boutique Facile · synchronisation entre appareils (Upstash Redis) · © 2026 MESMIN — Tous droits réservés */
 const crypto=require('crypto');
-const KV_URL=process.env.KV_REST_API_URL||process.env.UPSTASH_REDIS_REST_URL,KV_TOK=process.env.KV_REST_API_TOKEN||process.env.UPSTASH_REDIS_REST_TOKEN;
+const envEnd=re=>{const k=Object.keys(process.env).find(x=>re.test(x));return k?process.env[k]:''};
+const KV_URL=process.env.KV_REST_API_URL||process.env.UPSTASH_REDIS_REST_URL||envEnd(/(KV_REST_API_URL|REDIS_REST_URL)$/),KV_TOK=process.env.KV_REST_API_TOKEN||process.env.UPSTASH_REDIS_REST_TOKEN||envEnd(/(KV_REST_API_TOKEN|REDIS_REST_TOKEN)$/);
 async function pipe(cmds){const r=await fetch(KV_URL.replace(/\/$/,'')+'/pipeline',{method:'POST',headers:{Authorization:'Bearer '+KV_TOK,'Content-Type':'application/json'},body:JSON.stringify(cmds)});
   if(!r.ok)throw new Error('kv '+r.status);return(await r.json()).map(x=>{if(x.error)throw new Error(x.error);return x.result})}
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
