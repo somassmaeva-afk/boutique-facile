@@ -23,6 +23,12 @@ module.exports=async(req,res)=>{
       const c=String(b.code||'').trim().toUpperCase();let st=L.totpStep(SU.totp,c,SU.last||0);
       if(st)SU.last=st;else{const h=L.sha(c),i=(SU.rec||[]).indexOf(h);if(i<0)return L.err(res,403,'bad_totp');SU.rec.splice(i,1)}
       await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);return L.ok(res,{token:await newSess(),left:(SU.rec||[]).length})}
+    if(a==='recover'){if(!SU||!SU.on)return L.err(res,404,'no_super');if(await L.limited('rec:'+ip,6,900)||await L.limited('srec',20,900))return L.err(res,429,'too_many');
+      const code=process.env.SUPER_SETUP_CODE||'';if(!code||!L.same(String(b.setup||'').trim().toUpperCase(),code.toUpperCase()))return L.err(res,403,'bad_code');
+      const c=String(b.code||'').trim().toUpperCase();let st=L.totpStep(SU.totp,c,SU.last||0);
+      if(st)SU.last=st;else{const h=L.sha(c),i=(SU.rec||[]).indexOf(h);if(i<0)return L.err(res,403,'bad_totp');SU.rec.splice(i,1)}
+      const pw=String(b.password||'');if(pw.length<10)return L.err(res,400,'weak_pw');
+      SU.salt=L.rnd(16);SU.hash=L.pwHash(pw,SU.salt);await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);return L.ok(res,{login:SU.login})}
     if(!(await sess(b.token)))return L.err(res,401,'session');
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     if(a==='list'){const all=await L.kv1('HGETALL','bf:shops')||[],S=await L.settings(),list=[];
