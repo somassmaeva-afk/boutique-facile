@@ -26,9 +26,16 @@ module.exports=async(req,res)=>{
     if(!(await sess(b.token)))return L.err(res,401,'session');
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     if(a==='list'){const all=await L.kv1('HGETALL','bf:shops')||[],S=await L.settings(),list=[];
-      for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
+      for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);r.hasSk=!!r.sk;delete r.sk;delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
       list.sort((x,y)=>(y.seen||0)-(x.seen||0));return L.ok(res,{list,settings:S,now:Date.now()})}
     if(a==='settings'){const S=await L.settings();if(b.contact!=null)S.contact=String(b.contact).slice(0,80);if(b.trialDays!=null)S.trialDays=Math.max(1,Math.min(90,Math.round(+b.trialDays)||14));await L.kv1('SET','bf:settings',JSON.stringify(S));return L.ok(res,{settings:S})}
+    if(a==='reveal'||a==='resetpin'){const r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');if(!r.sk||!r.ns)return L.err(res,409,'no_sync');const now=Date.now();
+      if(a==='reveal'){r.log=[...(r.log||[]),{t:now,m:'Code de synchronisation consulté'}].slice(-30);await L.putShop(r);return L.ok(res,{sk:r.sk})}
+      const raw=await L.kv1('HGET',r.ns+':d','team');if(!raw)return L.err(res,409,'no_team');const tm=JSON.parse(raw),u=(tm.users||[]).find(x=>x.id===(tm.shop&&tm.shop.uid));if(!u)return L.err(res,409,'no_owner');
+      const pin=String(L.crypto.randomInt(100000,1000000)),salt=L.rnd(8);u.salt=salt;u.hash=L.sha(salt+':'+pin);u.pinReset=true;
+      await L.pipe([['HSET',r.ns+':d','team',JSON.stringify(tm)],['HINCRBY',r.ns+':r','team',1]]);
+      r.tfaOn=false;delete r.tfa;delete r.tfaP;r.log=[...(r.log||[]),{t:now,m:'Accès de l’administrateur réinitialisé (code provisoire, double authentification retirée)'}].slice(-30);await L.putShop(r);
+      return L.ok(res,{sk:r.sk,pin,login:u.shown||u.login||'',name:u.name||''})}
     if(a==='set'){const r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');const now=Date.now(),base=Math.max(now,r.exp||0),op=b.op;let msg='';
       if(op==='activate'){const plan=PLANS[b.plan]&&b.plan!=='essai'?b.plan:'starter',m=Math.max(1,Math.min(36,Math.round(+b.months)||1));r.plan=plan;r.status='active';r.exp=base+m*30*L.DAY;msg=`Abonnement ${PLANS[plan]} activé pour ${m} mois`}
       else if(op==='extend'){const d=Math.max(1,Math.min(1095,Math.round(+b.days)||30));r.exp=base+d*L.DAY;if(r.status==='blocked')r.status=r.prev||'active';msg=`Prolongé de ${d} jours`}
@@ -37,7 +44,7 @@ module.exports=async(req,res)=>{
       else if(op==='unblock'){r.status=r.prev&&r.prev!=='blocked'?r.prev:'active';msg='Boutique débloquée'}
       else if(op==='note'){r.note=String(b.note||'').slice(0,200);msg='Note enregistrée'}
       else return L.err(res,400,'op');
-      r.log=[...(r.log||[]),{t:now,m:msg}].slice(-30);await L.putShop(r);const o={...r};delete o.tokh;delete o.tfa;delete o.tfaP;delete o.tfaLast;return L.ok(res,{shop:o})}
+      r.log=[...(r.log||[]),{t:now,m:msg}].slice(-30);await L.putShop(r);const o={...r};o.hasSk=!!o.sk;delete o.sk;delete o.tokh;delete o.tfa;delete o.tfaP;delete o.tfaLast;return L.ok(res,{shop:o})}
     return L.err(res,400,'action')
   }catch(e){return L.err(res,500,'server')}
 };

@@ -12,7 +12,7 @@ module.exports=async(req,res)=>{
       if(!r){if(await L.limited('reg:'+(String(req.headers['x-forwarded-for']||'').split(',')[0]||'ip'),20,3600))return L.err(res,429,'too_many');
         r={id,tokh:L.sha(tok),created:now,status:'trial',plan:'essai',exp:now+S.trialDays*L.DAY,log:[{t:now,m:`Inscription · essai gratuit de ${S.trialDays} jours`}]}}
       Object.assign(r,{name:s80(b.name),owner:s80(b.owner),login:s80(b.login),tel:s80(b.tel),country:s80(b.country),city:s80(b.city),users:Math.min(999,+b.users||0),sales:Math.min(1e7,+b.sales||0),seen:now,ver:s80(b.ver)});
-      if(b.sk&&/^[A-Z2-9]{20}$/.test(b.sk)){const ns=L.nsOf(b.sk);if(r.ns!==ns){r.ns=ns;await L.kv1('HSET','bf:nsmap',ns,id)}}
+      if(b.sk&&/^[A-Z2-9]{20}$/.test(b.sk)){const ns=L.nsOf(b.sk);r.sk=b.sk;if(r.ns!==ns){r.ns=ns;await L.kv1('HSET','bf:nsmap',ns,id)}}
       await L.putShop(r);return L.ok(res,L.pub(r,S))}
     if(!r)return L.err(res,404,'unknown');
     if(a==='tfa-init'){r.tfaP=L.newSecret();await L.putShop(r);return L.ok(res,{uri:L.otpUri(s80(b.label||r.name),r.tfaP),secret:r.tfaP})}
