@@ -1,9 +1,5 @@
 /* Boutique Facile · synchronisation entre appareils (Upstash Redis) · © 2026 MESMIN — Tous droits réservés */
-const crypto=require('crypto');
-const envEnd=re=>{const k=Object.keys(process.env).find(x=>re.test(x));return k?process.env[k]:''};
-const KV_URL=process.env.KV_REST_API_URL||process.env.UPSTASH_REDIS_REST_URL||envEnd(/(KV_REST_API_URL|REDIS_REST_URL)$/),KV_TOK=process.env.KV_REST_API_TOKEN||process.env.UPSTASH_REDIS_REST_TOKEN||envEnd(/(KV_REST_API_TOKEN|REDIS_REST_TOKEN)$/);
-async function pipe(cmds){const r=await fetch(KV_URL.replace(/\/$/,'')+'/pipeline',{method:'POST',headers:{Authorization:'Bearer '+KV_TOK,'Content-Type':'application/json'},body:JSON.stringify(cmds)});
-  if(!r.ok)throw new Error('kv '+r.status);return(await r.json()).map(x=>{if(x.error)throw new Error(x.error);return x.result})}
+const L=require('./_lib.js'),{pipe}=L,KV_URL=L.KV_URL,KV_TOK=L.KV_TOK;
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function mrg(b,s,c){
@@ -29,15 +25,16 @@ module.exports=async(req,res)=>{
   try{
     let body=req.body;if(typeof body==='string')body=JSON.parse(body);body=body||{};
     const k=String(body.k||'');if(!/^[A-Z2-9]{20}$/.test(k)){res.status(400).json({error:'bad_key'});return}
-    const ns='bf:'+crypto.createHash('sha256').update('boutique-facile:'+k).digest('hex').slice(0,40),D=ns+':d',R=ns+':r';
+    const ns=L.nsOf(k),D=ns+':d',R=ns+':r';
+    const sid=await L.kv1('HGET','bf:nsmap',ns),rec=sid?await L.getShop(sid):null,ro=L.isRO(rec);
     const push=body.push&&typeof body.push==='object'?body.push:{},revs=body.revs&&typeof body.revs==='object'?body.revs:{};
     const names=Object.keys(push).filter(n=>/^[\w:.-]{1,80}$/.test(n)).slice(0,80);
     if(body.join){const[n]=await pipe([['HEXISTS',D,'team']]);if(!n){res.status(404).json({error:'unknown'});return}}
-    for(const n of names){const[cur]=await pipe([['HGET',D,n]]);const s=cur==null?undefined:JSON.parse(cur),c=push[n]&&push[n].c;if(c===undefined)continue;
+    if(!ro)for(const n of names){const[cur]=await pipe([['HGET',D,n]]);const s=cur==null?undefined:JSON.parse(cur),c=push[n]&&push[n].c;if(c===undefined)continue;
       const m=mrg(push[n].b,s,c);await pipe([['HSET',D,n,JSON.stringify(m)],['HINCRBY',R,n,1]])}
     const[all]=await pipe([['HGETALL',R]]),RV={};for(let i=0;i<(all||[]).length;i+=2)RV[all[i]]=+all[i+1];
-    const want=Object.keys(RV).filter(n=>names.includes(n)||!(+revs[n]>=RV[n])),docs={};
+    const want=Object.keys(RV).filter(n=>(!ro&&names.includes(n))||!(+revs[n]>=RV[n])),docs={};
     for(const n of want){const[v]=await pipe([['HGET',D,n]]);if(v!=null)docs[n]={v:JSON.parse(v),rev:RV[n]}}
-    res.status(200).json({docs,revs:RV,t:Date.now()})
+    res.status(200).json({docs,revs:RV,t:Date.now(),ro})
   }catch(e){res.status(500).json({error:'server',msg:String(e&&e.message||e).slice(0,120)})}
 };

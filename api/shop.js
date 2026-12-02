@@ -1,0 +1,25 @@
+/* Boutique Facile · inscription des boutiques, abonnement, double authentification · © 2026 MESMIN — Tous droits réservés */
+const L=require('./_lib.js');
+const s80=x=>String(x||'').slice(0,80);
+module.exports=async(req,res)=>{
+  if(req.method!=='POST')return L.err(res,405,'method');
+  if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
+  try{const b=L.body(req),a=b.a,id=String(b.id||''),tok=String(b.tok||'');
+    if(!/^[\w-]{4,40}$/.test(id)||!/^[0-9a-f]{40,64}$/.test(tok))return L.err(res,400,'bad_id');
+    const S=await L.settings();let r=await L.getShop(id);
+    if(r&&!L.same(r.tokh,L.sha(tok)))return L.err(res,403,'bad_tok');
+    if(a==='hello'){const now=Date.now();
+      if(!r){if(await L.limited('reg:'+(String(req.headers['x-forwarded-for']||'').split(',')[0]||'ip'),20,3600))return L.err(res,429,'too_many');
+        r={id,tokh:L.sha(tok),created:now,status:'trial',plan:'essai',exp:now+S.trialDays*L.DAY,log:[{t:now,m:`Inscription · essai gratuit de ${S.trialDays} jours`}]}}
+      Object.assign(r,{name:s80(b.name),owner:s80(b.owner),login:s80(b.login),tel:s80(b.tel),country:s80(b.country),city:s80(b.city),users:Math.min(999,+b.users||0),sales:Math.min(1e7,+b.sales||0),seen:now,ver:s80(b.ver)});
+      if(b.sk&&/^[A-Z2-9]{20}$/.test(b.sk)){const ns=L.nsOf(b.sk);if(r.ns!==ns){r.ns=ns;await L.kv1('HSET','bf:nsmap',ns,id)}}
+      await L.putShop(r);return L.ok(res,L.pub(r,S))}
+    if(!r)return L.err(res,404,'unknown');
+    if(a==='tfa-init'){r.tfaP=L.newSecret();await L.putShop(r);return L.ok(res,{uri:L.otpUri(s80(b.label||r.name),r.tfaP),secret:r.tfaP})}
+    if(a==='tfa-on'){if(!r.tfaP)return L.err(res,400,'state');const st=L.totpStep(r.tfaP,b.code,0);if(!st)return L.err(res,403,'bad_totp');r.tfa=r.tfaP;delete r.tfaP;r.tfaOn=true;r.tfaLast=st;await L.putShop(r);return L.ok(res,L.pub(r,S))}
+    if(a==='tfa-check'||a==='tfa-off'){if(!r.tfaOn)return L.ok(res,{ok:true,...L.pub(r,S)});if(await L.limited('tfa:'+id,10,900))return L.err(res,429,'too_many');
+      const st=L.totpStep(r.tfa,b.code,r.tfaLast||0);if(!st)return L.err(res,403,'bad_totp');r.tfaLast=st;if(a==='tfa-off'){r.tfaOn=false;delete r.tfa}
+      await L.putShop(r);return L.ok(res,{ok:true,...L.pub(r,S)})}
+    return L.err(res,400,'action')
+  }catch(e){return L.err(res,500,'server')}
+};
