@@ -686,7 +686,9 @@ img.ih-logo.ih-img{object-fit:contain;background:#fff;padding:2px;border:1px sol
 .pc-a{white-space:nowrap}.th-seg button{flex:1 1 auto;overflow-wrap:normal;padding:0 10px}.tm-top small svg{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ap-b .btn span{margin-left:6px}@media(min-width:401px){.ap-b .btn span{display:none}}.pc-p{font-size:16px}
 @media(max-width:560px){.hello .slogan{display:block;border-radius:14px;line-height:1.4}.hello .slogan svg{vertical-align:-3px;margin-right:4px}}
 .tm-act{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.tm-act .btn{white-space:normal;text-align:center}
-.seg button{min-width:0;padding:0 6px;white-space:normal;line-height:1.15;overflow-wrap:anywhere}
+.seg button{min-width:0;padding:0 6px;white-space:normal;line-height:1.15;overflow-wrap:normal;word-break:normal;hyphens:manual}
+.qty .mic{height:auto;align-self:stretch;min-height:40px}
+@media(max-width:560px){.sl-bot{grid-template-columns:minmax(0,1fr)}.sl-bot .qty{width:100%}}
 .actions .btn.wide{flex:1 1 220px}
 .pform .psec{border:1px solid var(--line);border-radius:16px;padding:4px 14px 14px;margin:12px 0;background:var(--panel)}.pform .psec>h3{margin:10px 0 0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--brandInk)}
 .pform input[type=date]{width:100%;min-width:0;appearance:none;-webkit-appearance:none;text-align:left}
@@ -997,7 +999,7 @@ async function syncNow(manual){if(!SYNC_OK()||!shop||!shop.sk||syncing)return;if
     try{for(const[n,{v,rev}]of Object.entries(j.docs||{})){const loc=localDoc(n);let val=v;if(still.includes(n))val=mrg(!j.ro&&n in push?push[n].c:lsJ('bf:sb:'+n,undefined),v,loc);
       if(JSON.stringify(val)!==JSON.stringify(loc)){applyDoc(n,val,sid);changed=true}lsS('bf:sb:'+n,v);revs[n]=rev}}finally{syncApplying=false}
     lsS('bf:srev:'+sid,revs);sdSet(sid,still);syncLast=Date.now();syncErr='';
-    if(changed){memo={};P=cache[K('products')]||P;if(!$('#modal').innerHTML&&$('#drawer').hidden){if(typing())pendR=true;else render()}}
+    if(changed){memo={};P=cache[K('products')]||P;if(demoPurge())render();if(!$('#modal').innerHTML&&$('#drawer').hidden){if(typing())pendR=true;else render()}}
     sync('ok');if(manual)toast(changed?'Synchronisé : les nouvelles données sont arrivées.':'Synchronisé : tout est à jour.');
     if(still.length&&!j.ro){clearTimeout(syncT);syncT=setTimeout(syncNow,3000)}
   }catch(e){syncErr=String(e.code||e.message);if(manual)toast(e.code==='not_configured'?'Le serveur de synchronisation n’est pas encore prêt.':'Synchronisation impossible pour l’instant, nouvel essai automatique.');}
@@ -1294,6 +1296,16 @@ function artMgr(mode,q0){const rows=qq=>P.list.filter(p=>matchQ(p,qq||'')).sort(
   modal(mode==='stock'?'Réapprovisionner un article':'Modifier mes articles',`<p class="mute">${mode==='stock'?'Touchez un article pour ajouter du stock (nouveau lot avec son prix d’achat et de vente).':'Touchez un article pour changer son nom, son prix ou son stock. Boutons : modifier, ajouter du stock, supprimer.'}</p>
   <div class="fld"><div class="search grow">${SEARCH}<input id="apq" type="search" placeholder="Chercher un article…" aria-label="Chercher un article" value="${esc(q0||'')}"></div></div>
   <div id="apl" style="margin-top:8px">${rows(q0)}</div><div class="actions"><button type="button" class="btn main" data-act="newprod">＋ Nouvel article</button></div>`)}
+/* ---------- retrait des produits d'exemple ---------- */
+const DEMO_SUP=new Set(['Grossiste du grand marché','Dépôt de boissons']),DEMO_NOTES=new Set(['Riz, sucre, huile','Versement en espèces','2 packs d’eau']);
+function demoPurge(){if(!P||!P.list||!isAdm())return 0;
+  const ids=new Set((P.mv||[]).filter(m=>m.type==='creation'&&m.note==='Stock de départ (exemple)').map(m=>m.pid));if(!ids.size)return 0;
+  const rm=P.list.filter(p=>ids.has(p.id));P.list=P.list.filter(p=>!ids.has(p.id));P.mv=(P.mv||[]).filter(m=>!ids.has(m.pid));rm.forEach(p=>{delete cart[p.id]});
+  const ks=[K('products')];
+  for(const[k,m]of months()){if(!m||!m.sales)continue;const n=m.sales.length;m.sales=m.sales.filter(x=>!(x.sub===undefined&&!x.recu&&!x.client&&x.items&&x.items.length&&x.items.every(i=>ids.has(i.pid))));if(m.sales.length!==n)ks.push(k)}
+  const ds=SUP.list.filter(x=>DEMO_SUP.has(x.name)&&SUP.moves.filter(mv=>mv.sid===x.id).every(mv=>DEMO_NOTES.has(mv.note))&&!(SUP.orders||[]).some(o=>o.sid===x.id)).map(x=>x.id);
+  if(ds.length){SUP.list=SUP.list.filter(x=>!ds.includes(x.id));SUP.moves=SUP.moves.filter(mv=>!ds.includes(mv.sid));ks.push(K('sup'))}
+  save(...ks);memo={};if(rm.length)audit('stock','Produits d’exemple retirés du catalogue ('+rm.length+')');return rm.length}
 /* ---------- notifications automatiques pour les vendeurs (nouvel article, prix, nom) ---------- */
 let NT={list:[]},ntLast=0;
 const ntSeenK=()=>'bf:nseen:'+(shop&&shop.id)+':'+(user&&user.id);
@@ -1399,6 +1411,7 @@ async function openShop(id){
   shop=myShops().find(s=>s.id===id)||myShops()[0];cfg.cur=shop.id;cart={};pfFrom=null;q='';sq='';cat='';sfilter='tous';
   const n=new Date();[P,SUP,CL]=await Promise.all([load(K('products'),{list:[],mv:[]}),load(K('sup'),{list:[],moves:[]}),load(K('clients'),{list:[]}),load(K('audit'),{list:[]}).then(x=>{AUD=x}),load(K('proforma'),{list:[],seq:0}).then(x=>{PF=x;PF.list=PF.list||[]}),load(K('notifs'),{list:[]}).then(x=>{NT=x;NT.list=NT.list||[]}),month(n),month(new Date(n.getFullYear(),n.getMonth()-1,1))]);CL.list=CL.list||[];SUP.orders=SUP.orders||[];memo={};
   P.mv=P.mv||[];P.list.forEach(p=>{p.cat=p.cat||'Divers';p.unit=p.unit||'pièce'});
+  if(demoPurge())setTimeout(()=>toast('Les produits d’exemple ont été retirés : votre catalogue est prêt pour vos propres produits.'),900);
   setTimeout(licHello,700);
 }
 async function enterApp(){
@@ -2522,7 +2535,7 @@ function confirmBtn(el,label,fn){if(el.dataset.armed){fn();return}el.dataset.arm
 async function demo(){
   const mk=(name,cat,unit,cost,price,qty,min)=>({id:newId(),name,cat,unit,cost,price,qty,min,code:''});
   P.list=[mk('Riz parfumé 5 kg','Épicerie','sac',3500,4000,14,5),mk('Huile végétale 1 L','Épicerie','bouteille',1100,1300,3,6),mk('Sucre en morceaux 1 kg','Épicerie','paquet',600,750,22,8),mk('Lait en poudre 400 g','Épicerie','boîte',1800,2100,0,4),mk('Spaghetti 500 g','Épicerie','paquet',350,450,40,10),mk('Tomate concentrée 70 g','Épicerie','boîte',125,150,60,20),mk('Savon de ménage','Hygiène','pièce',200,250,9,10),mk('Eau minérale 1,5 L','Boissons','bouteille',300,400,24,12),mk('Sardines à l’huile','Épicerie','boîte',400,500,18,6),mk('Bougies (paquet)','Maison','paquet',450,600,7,3)];
-  P.mv=P.list.map(p=>({pid:p.id,type:'creation',qty:p.qty,note:'Stock de départ (exemple)',t:Date.now()-7*DAY}));
+  P.mv=P.list.map(p=>({pid:p.id,type:'creation',qty:p.qty,note:'Stock de départ',t:Date.now()-7*DAY}));
   const s1=newId(),s2=newId(),now=Date.now(),r=(a,b)=>a+Math.floor(Math.random()*(b-a+1));
   SUP.list=[{id:s1,name:'Grossiste du grand marché',tel:''},{id:s2,name:'Dépôt de boissons',tel:''}];
   SUP.moves=[{id:newId(),sid:s1,type:'achat',amount:120000,note:'Riz, sucre, huile',t:now-5*DAY},{id:newId(),sid:s1,type:'paiement',amount:70000,note:'Versement en espèces',t:now-2*DAY},{id:newId(),sid:s2,type:'achat',amount:18000,note:'2 packs d’eau',t:now-3*DAY}];
