@@ -34,7 +34,7 @@ module.exports=async(req,res)=>{
     if(a==='list'){const all=await L.kv1('HGETALL','bf:shops')||[],S=await L.settings(),list=[];
       for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);r.hasSk=!!r.sk;delete r.sk;delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
       list.sort((x,y)=>(y.seen||0)-(x.seen||0));return L.ok(res,{list,settings:S,now:Date.now()})}
-    if(a==='settings'){const S=await L.settings();if(b.contact!=null)S.contact=String(b.contact).slice(0,80);if(b.trialDays!=null)S.trialDays=Math.max(1,Math.min(90,Math.round(+b.trialDays)||14));await L.kv1('SET','bf:settings',JSON.stringify(S));return L.ok(res,{settings:S})}
+    if(a==='settings'){const S=await L.settings();if(b.contact!=null)S.contact=String(b.contact).slice(0,80);if(b.payUrl!=null){const u=String(b.payUrl).trim().slice(0,300);if(u&&!/^https:\/\/[^\s<>"']+$/i.test(u))return L.err(res,400,'bad_url');S.payUrl=u}if(b.trialDays!=null)S.trialDays=Math.max(1,Math.min(90,Math.round(+b.trialDays)||14));await L.kv1('SET','bf:settings',JSON.stringify(S));return L.ok(res,{settings:S})}
     if(a==='reveal'||a==='resetpin'){const r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');if(!r.sk||!r.ns)return L.err(res,409,'no_sync');const now=Date.now();
       if(a==='reveal'){r.log=[...(r.log||[]),{t:now,m:'Code de synchronisation consulté'}].slice(-30);await L.putShop(r);return L.ok(res,{sk:r.sk})}
       const raw=await L.kv1('HGET',r.ns+':d','team');if(!raw)return L.err(res,409,'no_team');const tm=JSON.parse(raw),u=(tm.users||[]).find(x=>x.id===(tm.shop&&tm.shop.uid));if(!u)return L.err(res,409,'no_owner');
