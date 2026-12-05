@@ -17,6 +17,9 @@ module.exports=async(req,res)=>{
     if(!r)return L.err(res,404,'unknown');
     if(a==='tfa-init'){r.tfaP=L.newSecret();await L.putShop(r);return L.ok(res,{uri:L.otpUri(s80(b.label||r.name),r.tfaP),secret:r.tfaP})}
     if(a==='tfa-on'){if(!r.tfaP)return L.err(res,400,'state');const st=L.totpStep(r.tfaP,b.code,0);if(!st)return L.err(res,403,'bad_totp');r.tfa=r.tfaP;delete r.tfaP;r.tfaOn=true;r.tfaLast=st;await L.putShop(r);return L.ok(res,L.pub(r,S))}
+    if(a==='doc-put'){if(L.isRO(r))return L.err(res,403,'ro');const b64=String(b.pdf||'');if(!b64||b64.length>1400000||!/^[A-Za-z0-9+/=]+$/.test(b64))return L.err(res,400,'bad_pdf');
+      if(!Buffer.from(b64.slice(0,12),'base64').toString('latin1').startsWith('%PDF'))return L.err(res,400,'bad_pdf');if(await L.limited('doc:'+id,300,86400))return L.err(res,429,'too_many');
+      const did=L.rnd(12);await L.kv1('SET','bf:doc:'+did,JSON.stringify({n:String(b.name||'facture.pdf').slice(0,80),b:b64,s:id,t:Date.now()}),'EX',String(90*86400));return L.ok(res,{id:did})}
     if(a==='tfa-check'||a==='tfa-off'){if(!r.tfaOn)return L.ok(res,{ok:true,...L.pub(r,S)});if(await L.limited('tfa:'+id,10,900))return L.err(res,429,'too_many');
       const st=L.totpStep(r.tfa,b.code,r.tfaLast||0);if(!st)return L.err(res,403,'bad_totp');r.tfaLast=st;if(a==='tfa-off'){r.tfaOn=false;delete r.tfa}
       await L.putShop(r);return L.ok(res,{ok:true,...L.pub(r,S)})}
