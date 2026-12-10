@@ -1022,6 +1022,36 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
   body.cart-on .app{padding-right:430px}
   body.cart-on #fab{right:430px}
 }
+.cz-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cz-top h1{margin-bottom:12px}
+.reg-pill{flex:none;display:flex;align-items:center;gap:8px;padding:7px 13px 7px 11px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s}
+.reg-pill>span:last-child{display:flex;flex-direction:column;line-height:1.15;text-align:left}
+.reg-pill b{font-size:13px;white-space:nowrap}.reg-pill small{font-size:11.5px;font-weight:700;color:var(--brand)}
+.reg-pill .rg-dot{width:10px;height:10px;border-radius:50%;background:var(--mute);flex:none}
+.reg-pill.on .rg-dot{background:var(--gain);box-shadow:0 0 0 4px color-mix(in srgb,var(--gain) 22%,transparent)}
+.reg-pill.on small{color:var(--gain)}
+.reg-pill.need{border-color:var(--warn)}.reg-pill.need .rg-dot{background:var(--warn)}
+.reg-pill:active{transform:scale(.95)}
+.pos-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:0 0 14px}
+.pos-tiles.n3{grid-template-columns:repeat(3,1fr)}
+.pt{position:relative;min-height:88px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;padding:8px 5px;border-radius:22px;border:1.5px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:13.5px;font-weight:700;line-height:1.15;text-align:center;cursor:pointer;box-shadow:var(--shadow);transition:transform .2s cubic-bezier(.2,1.4,.4,1),box-shadow .2s,background .2s;-webkit-tap-highlight-color:transparent}
+.pt .pt-i{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;background:var(--tint);color:var(--brand);transition:transform .25s}
+.pt .pt-i svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pt.x .pt-l{font-size:11.5px}
+.pt[aria-pressed=true]{background:linear-gradient(135deg,var(--b1),var(--b2));color:#fff;border-color:transparent;box-shadow:0 10px 24px color-mix(in srgb,var(--brand) 40%,transparent)}
+.pt[aria-pressed=true] .pt-i{background:rgb(255 255 255/.22);color:#fff}
+.pt.x .pt-i{background:linear-gradient(135deg,#ff9a3c,#ff5f6d);color:#fff}
+.pt .pt-n{position:absolute;top:7px;right:7px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--bad);color:#fff;font-size:12px;display:grid;place-items:center}
+.pt[aria-pressed=true] .pt-n{background:#fff;color:var(--brand)}
+.pt:active{transform:scale(.93)}
+@media(hover:hover){.pt:hover{transform:translateY(-3px);box-shadow:0 14px 28px rgb(40 40 120/.16)}.pt:hover .pt-i{transform:scale(1.1) rotate(-5deg)}}
+@media(prefers-reduced-motion:no-preference){.pt[aria-pressed=true] .pt-i{animation:ptBob 2.8s ease-in-out infinite}.pt.x .pt-i{animation:ptGlow 2.4s ease-in-out infinite}.reg-pill.need .rg-dot{animation:ptDot 1.6s ease-out infinite}
+ @keyframes ptBob{50%{transform:translateY(-3px)}}@keyframes ptGlow{50%{box-shadow:0 0 0 7px rgb(255 110 80/.2)}}@keyframes ptDot{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--warn) 60%,transparent)}100%{box-shadow:0 0 0 10px transparent}}}
+.reg-pill .rp-s{display:none}
+@media(max-width:520px){.cz-top h1{font-size:23px;white-space:nowrap}.reg-pill .rp-l{display:none}.reg-pill .rp-s{display:inline}.reg-pill{padding:6px 11px 6px 10px}}
+@media(min-width:521px){.pt{min-height:110px}}
+@media(min-width:960px){.pos-tiles{max-width:640px}.pt{font-size:14.5px}.pt.x .pt-l{font-size:13px}}
+@media(max-width:360px){.pos-tiles{gap:7px}.pt{border-radius:18px;font-size:12px}.pt .pt-i{width:38px;height:38px}.pt.x .pt-l{font-size:10.5px}}
 </style></head><body class="pre">
 <div class="app"><div class="wrap">
 <header class="top"><div class="topin"><button class="icon menu-b" data-act="drawer" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><span class="logo" aria-hidden="true">B</span><button class="shop" data-act="go" data-t="entreprise" aria-label="Mon entreprise"><b id="shopName">Boutique Facile</b><small id="sync">Chargement…</small></button><button type="button" id="pendB" class="pend-b" data-act="syncnow" hidden></button>
@@ -1758,6 +1788,10 @@ function regExpected(r){const end=r.close||Date.now(),inW=t=>t>=r.open&&t<end,S=
   sales().forEach(s=>{(s.pays||[]).forEach(x=>{if(inW(x.t)&&(x.how||'Espèces')==='Espèces'){cash+=x.amount;cred+=x.amount}});(s.refunds||[]).forEach(x=>{if(inW(x.t)&&(x.how||'Espèces')==='Espèces'){cash-=x.amount;ref+=x.amount}})});
   const mi=sum((r.mv||[]).filter(x=>x.type==='in'),'amount'),mo=sum((r.mv||[]).filter(x=>x.type==='out'),'amount');
   return{S,n:S.length,ca,disc,promo,by,cash,cred,ref,mi,mo,expected:(r.fond||0)+cash+mi-mo}}
+function regPill(){if(!modOn('reg'))return'';const r=regCur();
+  return r?`<button type="button" class="reg-pill on" data-act="regpanel" aria-label="${esc(L('Caisse ouverte'))}"><span class="rg-dot" aria-hidden="true"></span><span><b><span class="rp-l">${esc(L('Caisse ouverte'))}</span><span class="rp-s">${esc(L('Ouverte'))}</span></b><small>${esc(new Date(r.open).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}))}</small></span></button>`
+   :`<button type="button" class="reg-pill off${posCfg().regReq?' need':''}" data-act="regpanel" aria-label="${esc(L('Caisse fermée'))} : ${esc(L('Ouvrir la caisse'))}"><span class="rg-dot" aria-hidden="true"></span><span><b><span class="rp-l">${esc(L('Caisse fermée'))}</span><span class="rp-s">${esc(L('Fermée'))}</span></b><small>${esc(L('Ouvrir'))} ›</small></span></button>`}
+function regPanel(){modal(L('Caisse'),regBar()+`<div class="actions">${typeof regHistBtn==='function'?regHistBtn():''}</div>`,null)}
 function regBar(){if(!modOn('reg'))return'';const r=regCur(),D=posCfg().drawer&&modOn('hw')?`<button type="button" class="btn sm" data-act="drawer">${esc(L('Tiroir'))}</button>`:'';
   if(!r)return`<div class="reg-bar off"><span class="rg-dot" aria-hidden="true"></span><div class="grow"><b>${esc(L('Caisse fermée'))}</b><small>${esc(L(posCfg().regReq?'Ouvrez la caisse pour pouvoir vendre.':'Ouvrez la caisse avec le fond de caisse pour suivre les espèces.'))}</small></div>${D}<button type="button" class="btn sm hot" data-act="regopen">${esc(L('Ouvrir la caisse'))}</button></div>`;
   const E=regExpected(r);return`<div class="reg-bar on"><span class="rg-dot" aria-hidden="true"></span><div class="grow"><b>${esc(L('Caisse ouverte'))} · ${esc(new Date(r.open).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}))}</b><small>${E.n} ${esc(L('vente'+(E.n>1?'s':'')))} · ${esc(L('espèces attendues'))} ${esc(fmt(E.expected))}</small></div><div class="rg-b">${D}<button type="button" class="btn sm" data-act="regmv">± ${esc(L('Espèces'))}</button><button type="button" class="btn sm hot" data-act="regclose">${esc(L('Clôturer'))}</button></div></div>`}
@@ -2638,13 +2672,14 @@ function gridHtml(){
 }
 function vCaisse(){
   const T=stats(tperiod).S.slice().sort((a,b)=>b.t-a.t),today=stats('jour');
-  const head=`<h1><span class="step-n">4</span>Caisse et ventes</h1><div class="seg pos-tabs" role="group" aria-label="Caisse"><button data-act="csub" data-v="vendre" aria-pressed="${csub==='vendre'}">${ic('plus')}<span class="sl-l">Enregistrer une vente</span><span class="sl-s">Vendre</span></button><button data-act="csub" data-v="dispo" aria-pressed="${csub==='dispo'}">${ic('tag')}<span class="sl-l">Mes produits disponibles</span><span class="sl-s">Produits</span></button><button data-act="csub" data-v="tickets" aria-pressed="${csub==='tickets'}">${ic('receipt')}<span class="sl-l">Ventes et reçus (${today.S.length})</span><span class="sl-s">Reçus (${today.S.length})</span></button></div>`;
+  const xT=xCan(),tl=(v,i,l,n)=>`<button type="button" class="pt" data-act="csub" data-v="${v}" aria-pressed="${csub===v}"><span class="pt-i" aria-hidden="true">${ic(i)}</span><span class="pt-l">${l}</span>${n?`<span class="pt-n">${n}</span>`:''}</button>`;
+  const head=`<div class="cz-top"><h1><span class="step-n">4</span>Caisse et ventes</h1>${regPill()}</div><div class="pos-tiles${xT?'':' n3'}" role="group" aria-label="Caisse">${tl('vendre','plus','Vendre')}${tl('dispo','tag','Produits')}${xT?`<button type="button" class="pt x" data-act="xline"><span class="pt-i" aria-hidden="true">${ic('edit')}</span><span class="pt-l">Article non enregistré</span></button>`:''}${tl('tickets','receipt','Reçus',today.S.length)}</div>`;
   if(csub==='dispo')return head+vDispo();
   if(csub==='tickets')return head+regHistBtn()+`<div class="chips">${[['jour','Aujourd’hui'],['7j','7 jours'],['mois','Ce mois']].map(([v,l])=>`<button class="chip" data-act="tperiod" data-v="${v}" aria-pressed="${tperiod===v}">${l}</button>`).join('')}</div>
     <div class="card verdict" style="margin-bottom:12px"><small>Encaissé · ${T.length} vente${T.length>1?'s':''}</small><div class="big" style="color:#fff;margin-top:6px;font-size:clamp(30px,6vw,40px)">${fmt(sum(T,'total'))}</div></div>
     <div class="card">${T.slice(0,60).map(v=>`<div class="row"><button class="grow link" data-act="receipt" data-id="${esc(v.id)}"><b>Reçu n° ${esc(v.no||'—')}</b><small>${esc(dstr(v.t))} · ${esc(v.pay)}${cName(v)?' · '+esc(cName(v)):''}${v.refunds?.length?' · <span class="tag low">retour</span>':''}${saleDue(v)?' · <span class="tag out">reste '+esc(fmt(saleDue(v)))+'</span>':''} · ${esc(v.items.map(i=>i.qty+' × '+i.name).join(', '))}</small></button><b class="num">${fmt(v.total)}</b></div>`).join('')||'<p>Aucune vente sur cette période.</p>'}${T.length>60?'<p class="mute">Les 60 dernières ventes sont affichées.</p>':''}</div>`;
   if(!P.list.length&&!xCan())return head+`<div class="card"><p>Ajoutez d’abord vos produits dans le catalogue.</p><div class="actions"><button class="btn main" data-act="go" data-t="catalogue">Aller au catalogue</button></div></div>`;
-  return head+regBar()+`<div class="pos"><section class="pos-pick"><div class="fold-b"><div class="pk-bar" role="search"><div class="pk-s">${SEARCH}<input id="q" type="search" placeholder="Choisir les articles…" enterkeyhint="search" autocomplete="off" aria-label="Choisir les articles : nom, code ou catégorie" value="${esc(q)}"></div>${dict?`<button type="button" class="mic pk-tool" data-act="fieldmic" data-for="q" aria-label="Dicter le nom de l’article" title="Dicter le nom de l’article">${MIC}<span>Micro</span></button>`:''}<button type="button" class="pk-tool pk-scan" data-act="scan" aria-label="Scanner un code-barres ou un code QR" title="Scanner un code-barres ou un code QR">${ic('scan')}<span>Scanner</span></button></div><div class="qsug" id="qSug" ${q.trim()?'':'hidden'}>${qSugHtml()}</div><details class="qgrid" id="pgrid" ${gridOpen||q?'open':''}><summary>${ic('tag')}<span class="grow"><b>Accès rapide : mes produits</b><small>Touchez une carte pour choisir la quantité · + / − pour ajuster</small></span><span class="pg-n">${P.list.length}</span><span class="pg-c" aria-hidden="true">›</span></summary><div class="grid" id="grid">${gridHtml()}</div></details></div></section><section class="pos-sale" id="sale">${saleHtml()}</section></div><div class="sale-bar" id="saleBar">${saleBarHtml()}</div>`;
+  return head+`<div class="pos"><section class="pos-pick"><div class="fold-b"><div class="pk-bar" role="search"><div class="pk-s">${SEARCH}<input id="q" type="search" placeholder="Choisir les articles…" enterkeyhint="search" autocomplete="off" aria-label="Choisir les articles : nom, code ou catégorie" value="${esc(q)}"></div>${dict?`<button type="button" class="mic pk-tool" data-act="fieldmic" data-for="q" aria-label="Dicter le nom de l’article" title="Dicter le nom de l’article">${MIC}<span>Micro</span></button>`:''}<button type="button" class="pk-tool pk-scan" data-act="scan" aria-label="Scanner un code-barres ou un code QR" title="Scanner un code-barres ou un code QR">${ic('scan')}<span>Scanner</span></button></div><div class="qsug" id="qSug" ${q.trim()?'':'hidden'}>${qSugHtml()}</div><details class="qgrid" id="pgrid" ${gridOpen||q?'open':''}><summary>${ic('tag')}<span class="grow"><b>Accès rapide : mes produits</b><small>Touchez une carte pour choisir la quantité · + / − pour ajuster</small></span><span class="pg-n">${P.list.length}</span><span class="pg-c" aria-hidden="true">›</span></summary><div class="grid" id="grid">${gridHtml()}</div></details></div></section><section class="pos-sale" id="sale">${saleHtml()}</section></div><div class="sale-bar" id="saleBar">${saleBarHtml()}</div>`;
 }
 function cartHtml(){return''}
 function oldCartHtml(){
@@ -2834,9 +2869,9 @@ function saleHtml(){const ids=cartIds(),sub=cartSub(),dsc=discOf(sub),pdc=promoD
     <div class="sl-bot"><div><span class="lb">Qté vendue</span><div class="qty"><button type="button" data-act="minus" data-id="${esc(id)}" aria-label="Retirer un">−</button><input class="q-in" id="q_${esc(id)}" data-id="${esc(id)}" data-num="1" type="text" inputmode="${isFrac(p.unit)?'decimal':'numeric'}" autocomplete="off" value="${esc(qtxt(cart[id],p.unit))}" aria-label="Quantité vendue de ${esc(p.name)}"><button type="button" data-act="add" data-id="${esc(id)}" aria-label="Ajouter un" ${avail(p)-cart[id]<=0?'disabled':''}>+</button>${micBtn('q_'+id)}</div>${fracChips(p,id)}</div>
     <div><span class="lb">Prix unitaire</span><div class="pu"><input class="p-in" data-id="${esc(id)}" inputmode="decimal"${pLock()} value="${pr}" aria-label="Prix unitaire de ${esc(p.name)}"><small>${esc(cur().s)}</small></div></div>
     <div class="sl-amt"><span class="lb">Montant</span><b class="sl-m">${fmt(cart[id]*pr)}</b></div></div></div>`}).join('')}
-   <button type="button" class="add-line" data-act="addline">${ic('plus')}<span><b>Ajouter un autre article</b><small>sur cette même facture</small></span></button>${xCan()?`<button type="button" class="add-line" data-act="xline">${ic('edit')}<span><b>Article non enregistré</b><small>désignation, quantité et prix saisis à la main</small></span></button>`:''}
+   <button type="button" class="add-line" data-act="addline">${ic('plus')}<span><b>Ajouter un autre article</b><small>sur cette même facture</small></span></button>
    <p class="ms-leg">Une ligne mal saisie ? Changez la quantité ou le prix directement, touchez <b>Corriger</b>, ou <b>Supprimer</b> pour l’enlever.</p></div>`
-   :`<button type="button" class="sale-empty" data-act="addline">${ic('plus')}<p><b>Ajouter le premier article</b><br><small>Ou touchez un produit dans la liste. Vous pourrez ajouter plusieurs articles, modifier les quantités et les prix, puis supprimer des lignes.</small></p></button>${xCan()?`<button type="button" class="add-line" data-act="xline">${ic('edit')}<span><b>Article non enregistré</b><small>désignation, quantité et prix saisis à la main</small></span></button>`:''}`}</div>
+   :`<button type="button" class="sale-empty" data-act="addline">${ic('plus')}<p><b>Ajouter le premier article</b><br><small>Ou touchez un produit dans la liste. Vous pourrez ajouter plusieurs articles, modifier les quantités et les prix, puis supprimer des lignes.</small></p></button>`}</div>
   <div class="sale-fin" id="saleFin"><div class="sh-h"><b>Encaisser</b><button type="button" class="sh-x" data-act="shclose" aria-label="Fermer">×</button></div>${needRx()?rxHtml():''}${modOn('tp')&&ids.length?tpHtml():''}
   <div class="sale-sec"><div class="sec-t fold-h" data-act="secTog" data-v="pay" role="button" tabindex="0" aria-expanded="${secOpen.pay}">${ic('coin')}<b class="grow">Paiement</b><span class="fold-sum">${esc(payLab(pay))}</span><span class="fold-c" aria-hidden="true">›</span></div>
    <div class="fold-b" ${secOpen.pay?'':'hidden'}>
@@ -3747,6 +3782,7 @@ document.addEventListener('click',e=>{
     case'bkrestore':restorePick();break;
     case'bkgo':closeM();restoreGo();break;
     case'gocli':shOpen('cli');break;
+    case'regpanel':regPanel();break;
     case'regopen':regOpenForm();break;
     case'btype':setBtype(v);break;
     case'gener':genList(id);break;
@@ -3838,7 +3874,7 @@ document.addEventListener('click',e=>{
     case'audit':auditModal();break;
     case'audcsv':auditCsv();break;
     case'addvend':addVend();break;
-    case'xline':xLineForm();break;
+    case'xline':if(csub!=='vendre'){csub='vendre';render()}xLineForm();break;
     case'xauth':xAuthForm(id);break;
     case'vendpw':confirmBtn(el,'Confirmer le nouveau code',()=>vendPw(id));break;
     case'delvend':confirmBtn(el,'Confirmer le retrait',()=>delVend(id));break;
