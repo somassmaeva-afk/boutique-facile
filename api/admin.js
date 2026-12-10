@@ -37,9 +37,10 @@ module.exports=async(req,res)=>{
     if(a==='settings'){const S=await L.settings();if(b.contact!=null)S.contact=String(b.contact).slice(0,80);if(b.payUrl!=null){const u=String(b.payUrl).trim().slice(0,300);if(u&&!/^https:\/\/[^\s<>"']+$/i.test(u))return L.err(res,400,'bad_url');S.payUrl=u}if(b.trialDays!=null)S.trialDays=Math.max(1,Math.min(90,Math.round(+b.trialDays)||14));await L.kv1('SET','bf:settings',JSON.stringify(S));return L.ok(res,{settings:S})}
     if(a==='reveal'||a==='resetpin'){const r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');if(!r.sk||!r.ns)return L.err(res,409,'no_sync');const now=Date.now();
       if(a==='reveal'){r.log=[...(r.log||[]),{t:now,m:'Code de synchronisation consulté'}].slice(-30);await L.putShop(r);return L.ok(res,{sk:r.sk})}
-      const raw=await L.kv1('HGET',r.ns+':d','team');if(!raw)return L.err(res,409,'no_team');const tm=JSON.parse(raw),u=(tm.users||[]).find(x=>x.id===(tm.shop&&tm.shop.uid));if(!u)return L.err(res,409,'no_owner');
-      const pin=String(L.crypto.randomInt(100000,1000000)),salt=L.rnd(8);u.salt=salt;u.hash=L.sha(salt+':'+pin);u.pinReset=true;
-      await L.pipe([['HSET',r.ns+':d','team',JSON.stringify(tm)],['HINCRBY',r.ns+':r','team',1]]);
+      const pin=String(L.crypto.randomInt(100000,1000000));let u=null,why='';
+      const done=await L.update(r.ns+':d',r.ns+':r','team',raw=>{if(!raw){why='no_team';return}const tm=JSON.parse(raw);u=(tm.users||[]).find(x=>x.id===(tm.shop&&tm.shop.uid));if(!u){why='no_owner';return}
+        const salt=L.rnd(8);u.salt=salt;u.hash=L.sha(salt+':'+pin);u.pinReset=true;return JSON.stringify(tm)});
+      if(why)return L.err(res,409,why);if(!done)return L.err(res,503,'busy');
       r.tfaOn=false;delete r.tfa;delete r.tfaP;r.log=[...(r.log||[]),{t:now,m:'Accès de l’administrateur réinitialisé (code provisoire, double authentification retirée)'}].slice(-30);await L.putShop(r);
       return L.ok(res,{sk:r.sk,pin,login:u.shown||u.login||'',name:u.name||''})}
     if(a==='set'){const r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');const now=Date.now(),base=Math.max(now,r.exp||0),op=b.op;let msg='';

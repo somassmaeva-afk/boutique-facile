@@ -30,11 +30,17 @@ module.exports=async(req,res)=>{
     const push=body.push&&typeof body.push==='object'?body.push:{},revs=body.revs&&typeof body.revs==='object'?body.revs:{};
     const names=Object.keys(push).filter(n=>/^[\w:.-]{1,80}$/.test(n)).slice(0,80);
     if(body.join){const[n]=await pipe([['HEXISTS',D,'team']]);if(!n){res.status(404).json({error:'unknown'});return}}
-    if(!ro)for(const n of names){const[cur]=await pipe([['HGET',D,n]]);const s=cur==null?undefined:JSON.parse(cur),c=push[n]&&push[n].c;if(c===undefined)continue;
-      const m=mrg(push[n].b,s,c);await pipe([['HSET',D,n,JSON.stringify(m)],['HINCRBY',R,n,1]])}
+    const fail=[],idOk=x=>typeof x==='string'&&/^[A-Za-z0-9]{8,40}$/.test(x),dev=idOk(body.dev)?body.dev:'';
+    /* Envoi sans doublon : chaque envoi porte un numéro (id) et le numéro du dernier envoi dont l'appareil a reçu la réponse (ack).
+       Le serveur garde, pour chaque appareil et document, le dernier envoi appliqué. Si l'appareil n'a pas reçu la réponse de cet envoi
+       (coupure de connexion), on part de ce qu'il avait envoyé au lieu de son ancienne base : rien n'est compté deux fois. */
+    if(!ro)for(const n of names){const p=push[n],c=p&&p.c;if(c===undefined)continue;const id=dev&&idOk(p.id)?p.id:'',ack=typeof p.ack==='string'?p.ack:'';
+      const o=id?{LK:ns+':l:'+L.sha(n+'|'+dev).slice(0,32),rec:JSON.stringify({id,c}),ttl:120*86400}:{};
+      const ok=await L.update(D,R,n,(cur,rec)=>{let base=p.b;if(id&&rec){try{const x=JSON.parse(rec);if(x&&x.id&&x.id!==ack)base=x.c}catch(e){}}
+        return JSON.stringify(mrg(base,cur==null?undefined:JSON.parse(cur),c))},o);if(!ok)fail.push(n)}
     const[all]=await pipe([['HGETALL',R]]),RV={};for(let i=0;i<(all||[]).length;i+=2)RV[all[i]]=+all[i+1];
-    const want=Object.keys(RV).filter(n=>(!ro&&names.includes(n))||!(+revs[n]>=RV[n])),docs={};
+    const want=Object.keys(RV).filter(n=>(!ro&&names.includes(n))||fail.includes(n)||!(+revs[n]>=RV[n])),docs={};
     for(const n of want){const[v]=await pipe([['HGET',D,n]]);if(v!=null)docs[n]={v:JSON.parse(v),rev:RV[n]}}
-    res.status(200).json({docs,revs:RV,t:Date.now(),ro})
+    res.status(200).json({docs,revs:RV,t:Date.now(),ro,fail})
   }catch(e){res.status(500).json({error:'server',msg:String(e&&e.message||e).slice(0,120)})}
 };
