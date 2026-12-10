@@ -22,6 +22,14 @@ const newSecret=()=>b32enc(crypto.randomBytes(20));
 function totpStep(secret,code,last){code=String(code||'').replace(/\D/g,'');if(code.length!==6)return 0;const st=Math.floor(Date.now()/30000),key=b32dec(secret);
   for(const d of[0,-1,1]){const s=st+d;if(s<=(last||0))continue;if(same(hotp(key,s),code))return s}return 0}
 const otpUri=(label,secret)=>'otpauth://totp/'+encodeURIComponent('Boutique Facile:'+label)+'?secret='+secret+'&issuer=Boutique%20Facile&digits=6&period=30';
+/* écriture conditionnelle : n'écrit que si la version n'a pas changé depuis la lecture (aucune modification écrasée) */
+/* KEYS : données, versions, reçu de l'appareil · ARGV : nom, version lue, nouvelle valeur, reçu (ou vide), durée du reçu */
+const CAS="local r=redis.call('HGET',KEYS[2],ARGV[1]) if not r then r='0' end if r~=ARGV[2] then return -1 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) local nr=redis.call('HINCRBY',KEYS[2],ARGV[1],1) if ARGV[4]~='' then redis.call('SET',KEYS[3],ARGV[4],'EX',ARGV[5]) end return nr";
+async function readRev(D,R,n,LK){const c=[['HGET',R,n],['HGET',D,n]];if(LK)c.push(['GET',LK]);const[rv,v,rec]=await pipe(c);return{rev:String(rv==null?0:rv),v,rec:rec==null?null:rec}}
+const casSet=async(D,R,n,rev,json,LK,rec,ttl)=>+(await kv1('EVAL',CAS,'3',D,R,LK||D+':none',n,String(rev),json,rec||'',String(ttl||0)))>=0;
+/* lire, modifier, écrire sans perte : on recommence si un autre appareil a écrit entre-temps */
+/* o.LK : clé du reçu de l'appareil · o.rec : texte du reçu enregistré en même temps que la donnée · o.ttl : durée en secondes */
+async function update(D,R,n,fn,o={},tries=12){for(let i=0;i<tries;i++){const{rev,v,rec}=await readRev(D,R,n,o.LK);const nv=fn(v,rec);if(nv===undefined)return true;if(await casSet(D,R,n,rev,nv,o.LK,o.rec,o.ttl))return true;await new Promise(r=>setTimeout(r,20+Math.random()*80*(i+1)))}return false}
 /* limite d'essais */
 async function limited(key,max,sec){const[n]=await pipe([['INCR','bf:rl:'+key],['EXPIRE','bf:rl:'+key,sec]]);return n>max}
 /* boutiques et abonnements */
@@ -32,4 +40,4 @@ const isRO=r=>!!r&&(r.status==='blocked'||(r.exp&&Date.now()>r.exp));
 const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
-module.exports={crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,ok,err,hotp,b32dec};
+module.exports={update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,ok,err,hotp,b32dec};
