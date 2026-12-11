@@ -16,10 +16,45 @@ function reservedBy(O){const m={};(O.list||[]).filter(holds).forEach(o=>(o.items
 const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0)-(res[p.id]||0));
 function pubItems(P,O){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>({id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:+p.price,avail:availOf(p,res),img:typeof p.img==='string'&&p.img.length<40000&&/^data:image\//.test(p.img)?p.img:''}))}
 const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,total:o.total,code:o.code,sale:o.sale||''});
+/* ---------- compte client (facultatif) : connexion par un code envoyé à l'adresse e-mail ---------- */
+const MAIL_KEY=process.env.BREVO_API_KEY||'',MAIL_FROM=process.env.MAIL_FROM||'',MAIL_NAME=process.env.MAIL_FROM_NAME||'Marché Boutique Facile';
+const mailOk=()=>!!(MAIL_KEY&&MAIL_FROM);
+const emailOf=x=>{const e=String(x||'').trim().toLowerCase().slice(0,120);return/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(e)?e:''};
+async function sendCode(to,code){const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':MAIL_KEY,'Content-Type':'application/json',accept:'application/json'},
+  body:JSON.stringify({sender:{email:MAIL_FROM,name:MAIL_NAME},to:[{email:to}],subject:'Votre code de connexion : '+code,
+    htmlContent:`<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:20px;color:#1b1d2b"><h2 style="color:#4f5bd5">Marché Boutique Facile</h2><p>Voici votre code pour vous connecter :</p><p style="font-size:34px;font-weight:bold;letter-spacing:6px;color:#4f5bd5">${code}</p><p>Ce code est valable 15 minutes. Si vous n’avez rien demandé, ignorez ce message.</p></div>`,
+    textContent:'Marché Boutique Facile. Votre code de connexion : '+code+' (valable 15 minutes). Si vous n’avez rien demandé, ignorez ce message.'})});
+  return r.ok}
+const uKey=e=>'bf:mku:'+L.sha('mail:'+e);
+async function sesUser(tk){if(!/^[0-9a-f]{48}$/.test(String(tk||'')))return null;const e=await L.kv1('GET','bf:mks:'+L.sha(tk));return e||null}
+async function getUser(e){try{return JSON.parse(await L.kv1('GET',uKey(e))||'null')||{email:e,name:'',tel:'',adr:'',orders:[]}}catch(x){return{email:e,name:'',tel:'',adr:'',orders:[]}}}
+const putUser=(e,u)=>L.kv1('SET',uKey(e),JSON.stringify(u));
+const cleanOrd=a=>(Array.isArray(a)?a:[]).filter(isO).map(x=>({sid:s(x.sid,40),id:s(x.id,40),tk:s(x.tk,40),no:s(x.no,12),t:+x.t||0,shop:s(x.shop,80),tel:s(x.tel,30),cur:s(x.cur,4)})).filter(x=>/^[\w-]{4,40}$/.test(x.sid)&&x.id&&/^[0-9a-f]{16,40}$/.test(x.tk));
+function addOrd(u,list){const m=new Map((u.orders||[]).map(x=>[x.sid+'|'+x.id,x]));for(const x of cleanOrd(list))m.set(x.sid+'|'+x.id,x);u.orders=[...m.values()].sort((a,b)=>a.t-b.t).slice(-100);return u}
+const pubUser=u=>({email:u.email,name:u.name||'',tel:u.tel||'',adr:u.adr||'',orders:u.orders||[]});
+async function account(a,q,req,res){
+  if(a==='cfg')return L.ok(res,{mail:mailOk()});
+  if(a==='login'){if(req.method!=='POST')return L.err(res,405,'method');if(!mailOk())return L.err(res,503,'mail');const e=emailOf(q.email);if(!e)return L.err(res,400,'email');
+    const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkl:'+ip,20,3600)||await L.limited('mkle:'+L.sha(e),5,3600))return L.err(res,429,'too_many');
+    const code=String(L.crypto.randomInt(100000,1000000));await L.pipe([['SET','bf:mkc:'+L.sha(e),JSON.stringify({h:L.sha('code:'+code),n:0})],['EXPIRE','bf:mkc:'+L.sha(e),900]]);
+    let sent=false;try{sent=await sendCode(e,code)}catch(x){}if(!sent)return L.err(res,502,'send');return L.ok(res,{sent:true})}
+  if(a==='verify'){if(req.method!=='POST')return L.err(res,405,'method');const e=emailOf(q.email),code=String(q.code||'').replace(/\D/g,'');if(!e||code.length!==6)return L.err(res,400,'code');
+    const K='bf:mkc:'+L.sha(e);let c;try{c=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){c=null}if(!c)return L.err(res,410,'expired');
+    if(c.n>=5){await L.kv1('DEL',K);return L.err(res,410,'expired')}
+    if(!L.same(c.h,L.sha('code:'+code))){c.n=(c.n||0)+1;await L.pipe([['SET',K,JSON.stringify(c)],['EXPIRE',K,900]]);return L.err(res,401,'code')}
+    await L.kv1('DEL',K);const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);
+    const u=addOrd(await getUser(e),q.orders);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
+  const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');
+  if(a==='me'){const u=await getUser(e);return L.ok(res,{user:pubUser(u)})}
+  if(a==='mesave'){if(req.method!=='POST')return L.err(res,405,'method');const u=addOrd(await getUser(e),q.orders);if(isO(q.prof)){u.name=s(q.prof.name,60);u.tel=s(q.prof.tel,30).replace(/[^\d+ ]/g,'');u.adr=s(q.prof.adr,160)}await putUser(e,u);return L.ok(res,{user:pubUser(u)})}
+  if(a==='logout'){await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
+  return L.err(res,400,'action')}
+const ACC=['cfg','login','verify','me','mesave','logout'];
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
+    if(ACC.includes(a))return await account(a,q,req,res);
     if(a==='shops'){const all=await L.kv1('HGETALL','bf:mk:idx')||[],list=[];for(let i=0;i<all.length;i+=2){try{list.push(JSON.parse(all[i+1]))}catch(e){}}
       list.sort((x,y)=>(y.t||0)-(x.t||0));return L.ok(res,{list:list.slice(0,300)})}
     if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');return L.ok(res,{shop:pubShop(d.T),items:pubItems(d.P,d.O)})}
@@ -41,6 +76,7 @@ module.exports=async(req,res)=>{
         order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk)};
         O.list.push(order);if(O.list.length>800)O.list=O.list.filter(x=>holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
       if(bad)return L.err(res,409,bad.error==='stock'?'stock':'item');if(!ok||!order)return L.err(res,503,'busy');
+      try{const e=q.ses&&await sesUser(q.ses);if(e){const u=addOrd(await getUser(e),[{sid:id,id:oid,tk,no:order.no,t:order.t,shop:sh.name,tel:sh.tel,cur:sh.cur}]);if(!u.name)u.name=name;if(!u.tel)u.tel=tel;if(adr)u.adr=adr;await putUser(e,u)}}catch(x){}
       return L.ok(res,{order:pubOrder(order),id:oid,tk,shop:{id,name:sh.name,tel:sh.tel}})}
     return L.err(res,400,'action')
   }catch(e){return L.err(res,500,'server')}
