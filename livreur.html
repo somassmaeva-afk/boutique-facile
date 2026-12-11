@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Livreur · Boutique Facile</title><meta name="theme-color" content="#17804a"><link rel="icon" href="/icon-192.png"><link rel="manifest" href="/livreur.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
+<!-- Boutique Facile · Espace Livreur · © 2026 MESMIN — Tous droits réservés -->
+<style>
+:root{--bg:#f3f6f4;--panel:#fff;--ink:#17201b;--mute:#5f6b64;--line:#dfe6e1;--brand:#17804a;--brand2:#0f6b5c;--hot:#e8553a;--bad:#c4361d;--warn:#b26a00;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.4}
+button,input,select,textarea{font:inherit;color:inherit}
+header.top{position:sticky;top:0;z-index:5;background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px}
+header.top b{font-size:18px}header.top small{display:block;opacity:.85}header.top .sp{flex:1}
+header.top button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:12px;padding:8px 12px;cursor:pointer;font-weight:600}
+main{max-width:720px;margin:0 auto;padding:14px 14px 80px}
+h1{font-size:22px;margin:8px 0}h2{font-size:18px;margin:20px 0 8px}.mute{color:var(--mute)}small{font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;box-shadow:0 2px 10px rgba(20,60,40,.05);margin-bottom:12px}
+.card.go{border:2px solid var(--brand)}.card.done{opacity:.75}
+.row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
+.btn{border:0;border-radius:14px;padding:12px 16px;font-weight:700;cursor:pointer;background:#e7f3ec;color:var(--brand);text-decoration:none;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.btn.main{background:var(--brand);color:#fff}.btn.hot{background:var(--hot);color:#fff}.btn.wide{width:100%}.btn:disabled{opacity:.5}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.acts .btn{flex:1 1 140px}
+.st{display:inline-block;border-radius:99px;padding:4px 10px;font-size:13px;font-weight:700;background:#eef0f4;color:var(--mute);white-space:nowrap}
+.st.livraison{background:#e3f1ff;color:#1d5fa8}.st.prete,.st.acceptee{background:#fff3d6;color:var(--warn)}.st.remise,.st.livree{background:#e2f6ea;color:var(--brand)}
+.tot{font-size:22px;font-weight:800;color:var(--brand)}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+.code{font-size:26px;letter-spacing:.2em;text-align:center;font-weight:800}
+.err{color:var(--bad);font-weight:600;min-height:1.2em}.ok{color:var(--brand);font-weight:700}
+.note{background:#fff8e6;border:1px solid #f3dca0;border-radius:12px;padding:10px;font-size:14px;margin:8px 0}
+.scan{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:4/3;margin:8px 0}.scan video{width:100%;height:100%;object-fit:cover}
+.scan:after{content:"";position:absolute;inset:18%;border:3px solid rgba(255,255,255,.85);border-radius:14px}
+.ov{position:fixed;inset:0;background:rgba(10,20,15,.55);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.ov .sh{background:var(--panel);width:100%;max-width:560px;border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#1b2a22;color:#fff;padding:10px 16px;border-radius:12px;z-index:30;max-width:90vw;display:none}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:6px 12px;cursor:pointer}.chip[aria-pressed=true]{border-color:var(--brand);background:#e7f3ec;color:var(--brand);font-weight:700}
+.tl{font-size:13px;color:var(--mute);margin-top:6px}
+footer{text-align:center;color:var(--mute);font-size:13px;margin-top:30px}
+</style></head><body>
+<header class="top"><span>🛵</span><div><b id="hn">Espace Livreur</b><small id="hs">Boutique Facile</small></div><span class="sp"></span><button type="button" data-act="refresh" id="rb" hidden>Actualiser</button><button type="button" data-act="acc" id="ab" hidden>Compte</button></header>
+<main id="v"><p class="mute">Chargement…</p></main><div class="toast" id="toast" role="status" aria-live="polite"></div><div id="ov"></div>
+<script>
+{
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const lsJ=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},lsS=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const CUR={XOF:['FCFA',0],XAF:['FCFA',0],NGN:['₦',1],GHS:['GH₵',1],GNF:['GNF',0],CDF:['FC',0],MAD:['DH',0],EUR:['€',0],USD:['$',1]};
+let ME=null,LIST=[],cur=lsJ('lv:cur',''),busy=false,timer=null,seen=new Set(lsJ('lv:seen',[])),filt='todo';
+const fmt=n=>{const c=CUR[(ME&&ME.cur)||'XOF']||CUR.XOF,v=Math.round(n||0).toLocaleString('fr-FR');return c[1]?c[0]+' '+v:v+' '+c[0]};
+const qtx=n=>String(Math.round(n*1000)/1000).replace('.',',');
+const dt=t=>new Date(t).toLocaleString('fr-FR',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',4500)};
+const codes=()=>lsJ('lv:codes',[]),fmtC=c=>String(c).replace(/(.{5})(?=.)/g,'$1-');
+const clean=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const api=async(a,o={})=>{const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,c:cur,...o})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j};
+const tel=t=>String(t||'').replace(/[^\d+]/g,''),wa=(t,m)=>{let n=tel(t).replace(/^\+/,'');if(n.startsWith('00'))n=n.slice(2);return'https://wa.me/'+n+'?text='+encodeURIComponent(m)};
+const ST={acceptee:'En préparation à la boutique',prete:'Prête : à récupérer',livraison:'En route',remise:'Remise au client ✓',livree:'Encaissée par la boutique ✓'};
+const STEP={nouvelle:'Commande reçue',acceptee:'Acceptée',prete:'Prête',livraison:'Partie en livraison',remise:'Remise au client',livree:'Encaissée',cour:'Livreur choisi',echec:'Livraison impossible',litige:'Problème signalé',litige_ok:'Problème réglé'};
+/* ---------- connexion avec le code livreur ---------- */
+function loginV(err=''){ME=null;$('#hn').textContent='Espace Livreur';$('#hs').textContent='Boutique Facile';$('#rb').hidden=true;$('#ab').hidden=!codes().length;
+  $('#v').innerHTML=`<h1>Bienvenue</h1><p class="mute">Saisissez le code livreur que la boutique vous a envoyé. Vous verrez les courses qu’elle vous confie.</p>
+  <form id="lf" class="card"><label for="lc">Code livreur</label><input id="lc" name="c" autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX" maxlength="14" required>
+  <p class="err" id="err">${esc(err)}</p><button class="btn main wide" id="go">Entrer</button></form>
+  ${codes().length?`<h2>Mes boutiques</h2>${codes().map(x=>`<button type="button" class="card btn wide" style="justify-content:space-between;background:#fff;color:inherit" data-act="use" data-c="${esc(x.c)}"><span><b>${esc(x.shop||'Boutique')}</b><br><small class="mute">${esc(x.name||'')}</small></span><span>›</span></button>`).join('')}`:''}
+  <footer>Ce code est personnel : ne le donnez à personne.</footer>`}
+async function enter(c,quiet){c=clean(c);if(c.length!==10){if(!quiet)loginV('Le code a 10 caractères (lettres et chiffres).');return}
+  cur=c;try{const j=await api('login');ME=j.me;const L=codes().filter(x=>x.c!==c);L.unshift({c,shop:ME.shop,name:ME.name});lsS('lv:codes',L.slice(0,10));lsS('lv:cur',c);await load(true)}
+  catch(e){if(e.code==='code'){const L=codes().filter(x=>x.c!==c);lsS('lv:codes',L);lsS('lv:cur','');cur='';loginV('Code inconnu ou retiré par la boutique. Demandez un nouveau code.')}else if(e.code==='too_many'){loginV('Trop d’essais : patientez 15 minutes.')}else{loginV('Pas de connexion au serveur. Vérifiez internet et réessayez.')}}}
+/* ---------- courses ---------- */
+async function load(first){if(!cur)return loginV();try{const j=await api('list');ME=j.me;const before=new Set(LIST.map(o=>o.id));LIST=j.list;
+    const fresh=LIST.filter(o=>['acceptee','prete','livraison'].includes(o.st)&&!seen.has(o.id));
+    if(fresh.length&&!first){if(navigator.vibrate)navigator.vibrate([200,100,200]);toast(fresh.length>1?fresh.length+' nouvelles courses':'Nouvelle course : '+fresh[0].no);try{if('Notification' in window&&Notification.permission==='granted')new Notification('Nouvelle course',{body:fresh.map(o=>o.no+' · '+o.client.name).join(', '),icon:'/icon-192.png'})}catch(e){}}
+    fresh.forEach(o=>seen.add(o.id));lsS('lv:seen',[...seen].slice(-300));draw(j.ro)}
+  catch(e){if(e.code==='code'){const L=codes().filter(x=>x.c!==cur);lsS('lv:codes',L);lsS('lv:cur','');cur='';loginV('Votre code a été retiré par la boutique.')}else if(first&&!ME)loginV('Pas de connexion au serveur. Vérifiez internet et réessayez.');else toast('Pas de connexion : nouvel essai dans un instant.')}}
+function card(o){const c=o.client,go=o.st==='livraison',done=o.st==='remise'||o.st==='livree',map='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.adr||'');
+  const last=(o.h||[]).filter(x=>x.st==='echec').slice(-1)[0];
+  return`<div class="card${go?' go':''}${done?' done':''}"><div class="row" style="border:0;padding:0"><div><b>Commande ${esc(o.no)}</b><br><small class="mute">${esc(dt(o.t))}</small></div><span class="st ${esc(o.st)}">${esc(ST[o.st]||o.st)}</span></div>
+  <p style="margin:8px 0 4px"><b>${esc(c.name)}</b><br>${esc(c.adr||'')}</p>${o.note?`<p class="note">${esc(o.note)}</p>`:''}
+  ${last&&o.st==='prete'?`<p class="note">Dernier essai : ${esc(last.n||'')}</p>`:''}
+  <details><summary class="mute">${o.items.length} article(s)</summary>${o.items.map(i=>`<div class="row"><span>${qtx(i.qty)} × ${esc(i.name)}</span><span>${fmt(i.qty*i.price)}</span></div>`).join('')}${o.fee?`<div class="row"><span>Livraison</span><span>${fmt(o.fee)}</span></div>`:''}</details>
+  <div class="row" style="border:0"><span>${done?'Montant encaissé':'À encaisser auprès du client'}</span><span class="tot">${fmt(o.total)}</span></div>
+  ${done?`<p class="ok">Remise ${o.rem?'le '+esc(dt(o.rem.t))+' ('+esc(o.rem.how||'')+')':''}. Remettez l’argent à la boutique.</p>`:`<div class="acts">
+    <a class="btn" href="tel:${esc(tel(c.tel))}">📞 Appeler</a><a class="btn" href="${esc(wa(c.tel,'Bonjour '+c.name+', je suis '+ME.name+', livreur de '+ME.shop+'. J’arrive avec votre commande '+o.no+'.'))}" target="_blank" rel="noopener">WhatsApp</a>${c.adr?`<a class="btn" href="${esc(map)}" target="_blank" rel="noopener">🗺️ Itinéraire</a>`:''}</div>
+    <div class="acts">${go?`<button class="btn main" data-act="deliver" data-id="${esc(o.id)}">✅ Remettre au client</button><button class="btn" data-act="fail" data-id="${esc(o.id)}">Problème</button>`:`<button class="btn main" data-act="take" data-id="${esc(o.id)}">🛵 J’ai le colis, je pars</button>`}</div>`}
+  <details class="tl"><summary>Étapes</summary>${(o.h||[]).map(x=>`<div>${esc(dt(x.t))} · ${esc(STEP[x.st]||x.st)}${x.by?' · '+esc(x.by):''}${x.n?' · '+esc(x.n):''}</div>`).join('')||'—'}</details></div>`}
+function draw(ro){$('#hn').textContent=ME.name;$('#hs').textContent=ME.shop+(ME.stel?' · '+ME.stel:'');$('#rb').hidden=false;$('#ab').hidden=false;
+  const todo=LIST.filter(o=>!['remise','livree'].includes(o.st)),done=LIST.filter(o=>['remise','livree'].includes(o.st)),cash=LIST.filter(o=>o.st==='remise').reduce((a,o)=>a+(+o.total||0),0);
+  const V=filt==='done'?done.slice().reverse():todo.slice().sort((a,b)=>(b.st==='livraison')-(a.st==='livraison')||a.t-b.t);
+  $('#v').innerHTML=`${ro?'<p class="note">La boutique est en lecture seule : les remises ne peuvent pas être enregistrées. Contactez-la.</p>':''}
+  ${cash?`<p class="note">Argent à remettre à la boutique : <b>${fmt(cash)}</b> (${LIST.filter(o=>o.st==='remise').length} course(s)).</p>`:''}
+  <div class="chips"><button class="chip" data-act="f" data-v="todo" aria-pressed="${filt==='todo'}">À livrer (${todo.length})</button><button class="chip" data-act="f" data-v="done" aria-pressed="${filt==='done'}">Livrées (${done.length})</button></div>
+  ${V.map(card).join('')||`<div class="card"><p class="mute">${filt==='done'?'Aucune course livrée ces 2 derniers jours.':'Aucune course pour l’instant. Les courses que la boutique vous confie apparaissent ici toutes seules.'}</p></div>`}
+  ${'Notification' in window&&Notification.permission==='default'?'<button class="btn wide" data-act="notif">🔔 Être prévenu des nouvelles courses</button>':''}<footer>Actualisation automatique toutes les 20 secondes.</footer>`}
+/* ---------- remise : QR code du client ou code à 6 chiffres ---------- */
+let stream=null,scanT=null,zx=null;
+function stopScan(){clearInterval(scanT);scanT=null;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function closeOv(){stopScan();$('#ov').innerHTML=''}
+function sheet(h){$('#ov').innerHTML=`<div class="ov" data-act="ovbg"><div class="sh" role="dialog" aria-modal="true">${h}</div></div>`}
+function deliverV(o){sheet(`<h2 style="margin-top:0">Remettre la commande ${esc(o.no)}</h2><p><b>${esc(o.client.name)}</b> · à encaisser : <b>${fmt(o.total)}</b></p>
+  <p class="mute">Encaissez l’argent, puis scannez le QR code affiché sur le téléphone du client, ou saisissez le code à 6 chiffres qu’il vous donne.</p>
+  <button type="button" class="btn main wide" data-act="scan">📷 Scanner le QR code du client</button><div id="sc"></div>
+  <form id="df" data-id="${esc(o.id)}"><label for="dc">Code du client</label><input id="dc" name="code" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Ex. : 482913">
+  <p class="err" id="derr"></p><button class="btn main wide" id="dgo">Valider la remise</button></form><p style="text-align:center"><button type="button" class="btn" data-act="close">Annuler</button></p>`)}
+async function scanStart(){const box=$('#sc');if(!box)return;stopScan();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){box.innerHTML='<p class="err">Caméra indisponible : saisissez le code.</p>';return}
+  box.innerHTML='<div class="scan"><video id="sv" playsinline muted></video></div><p class="mute" id="sm">Placez le QR code du client dans le cadre.</p>';
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('#sv');if(!v){stopScan();return}v.srcObject=stream;await v.play();
+    let det=null;try{if('BarcodeDetector' in window)det=new BarcodeDetector({formats:['qr_code']})}catch(e){}
+    if(!det&&typeof ZXing==='undefined'){await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='/zxing.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)}).catch(()=>{})}
+    const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});let b=false;
+    scanT=setInterval(async()=>{if(!$('#sv')){stopScan();return}if(b||!v.videoWidth)return;b=true;try{let c=null;
+      if(det){const r=await det.detect(v);if(r[0])c=r[0].rawValue}
+      else if(typeof ZXing!=='undefined'){const k=Math.min(1,800/v.videoWidth);cv.width=Math.round(v.videoWidth*k);cv.height=Math.round(v.videoHeight*k);cx.drawImage(v,0,0,cv.width,cv.height);
+        if(!zx){zx=new ZXing.QRCodeReader()}try{c=zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(e){}finally{try{zx.reset()}catch(e){}}}
+      if(c){if(navigator.vibrate)navigator.vibrate(80);stopScan();box.innerHTML='';await deliver($('#df').dataset.id,c)}}catch(e){}b=false},det?300:350)}
+  catch(e){box.innerHTML='<p class="err">Caméra non autorisée : saisissez le code du client.</p>';stopScan()}}
+async function deliver(id,code){const e=$('#derr'),g=$('#dgo');if(e)e.textContent='';if(g)g.disabled=true;
+  try{await api('deliver',{oid:id,code});closeOv();if(navigator.vibrate)navigator.vibrate([60,60,120]);toast('Remise confirmée ✓ La boutique et le client sont prévenus.');await load()}
+  catch(x){const m={bad_code:'Code incorrect : vérifiez avec le client.',other:'Ce QR code est celui d’une autre commande.',too_many:'Trop d’essais : patientez 10 minutes ou appelez la boutique.',already:'Cette commande est déjà remise.',state:'Cette commande n’est plus en livraison : actualisez.',not_mine:'Cette course ne vous est plus confiée.',ro:'La boutique est en lecture seule : appelez-la.'}[x.code]||'Pas de connexion : réessayez.';
+    if(e)e.textContent=m;else toast(m);if(g)g.disabled=false}}
+function failV(o){sheet(`<h2 style="margin-top:0">Problème avec la commande ${esc(o.no)}</h2><p class="mute">La course revient à la boutique, qui voit votre explication. Vous pourrez repartir plus tard.</p>
+  <form id="ff" data-id="${esc(o.id)}"><div class="chips">${['Client absent','Client injoignable','Adresse introuvable','Client refuse la commande'].map(x=>`<button type="button" class="chip" data-act="why" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+  <label for="fw">Explication</label><input id="fw" name="why" maxlength="160" required><p class="err" id="ferr"></p><button class="btn hot wide">Envoyer à la boutique</button></form><p style="text-align:center"><button type="button" class="btn" data-act="close">Annuler</button></p>`)}
+/* ---------- actions ---------- */
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id,o=id&&LIST.find(x=>x.id===id);
+  if(a==='ovbg'){if(e.target===el)closeOv();return}
+  if(a==='close'){closeOv();return}
+  if(a==='use'){enter(el.dataset.c);return}
+  if(a==='acc'){stopTimer();cur='';lsS('lv:cur','');loginV();return}
+  if(a==='refresh'){await load();toast('Courses à jour.');return}
+  if(a==='f'){filt=el.dataset.v;draw();return}
+  if(a==='notif'){try{await Notification.requestPermission()}catch(x){}draw();return}
+  if(a==='scan'){scanStart();return}
+  if(a==='why'){const i=$('#fw');if(i){i.value=el.dataset.v;i.focus()}return}
+  if(!o)return;
+  if(a==='take'){if(busy)return;busy=true;el.disabled=true;try{await api('take',{oid:id});toast('Bonne route ! Le client voit que sa commande est en route.');await load()}catch(x){toast({not_mine:'Cette course ne vous est plus confiée.',state:'La boutique n’a pas encore préparé cette commande.',ro:'La boutique est en lecture seule.'}[x.code]||'Pas de connexion : réessayez.');el.disabled=false}busy=false;return}
+  if(a==='deliver'){deliverV(o);return}
+  if(a==='fail'){failV(o);return}});
+document.addEventListener('submit',async e=>{const f=e.target;e.preventDefault();
+  if(f.id==='lf'){$('#go').disabled=true;await enter(f.c.value);return}
+  if(f.id==='df'){const c=String(f.code.value||'').replace(/\D/g,'');if(!c){$('#derr').textContent='Saisissez le code du client ou scannez son QR code.';return}await deliver(f.dataset.id,c);return}
+  if(f.id==='ff'){const w=String(f.why.value||'').trim();if(w.length<3){$('#ferr').textContent='Expliquez en quelques mots.';return}
+    try{await api('fail',{oid:f.dataset.id,why:w});closeOv();toast('La boutique est prévenue.');await load()}catch(x){$('#ferr').textContent=x.code==='state'?'Cette course n’est plus en livraison.':'Pas de connexion : réessayez.'}}});
+function stopTimer(){clearInterval(timer);timer=null}
+timer=setInterval(()=>{if(cur&&ME&&document.visibilityState==='visible'&&!$('#ov').innerHTML)load()},20000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&cur&&ME)load()});
+if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+/* lien envoyé par la boutique : /livreur#c=CODE (le code reste dans le téléphone, il n'est pas envoyé dans l'adresse au serveur) */
+{const m=location.hash.match(/c=([A-Za-z0-9-]{10,14})/);if(m){history.replaceState(null,'',location.pathname);enter(m[1])}else if(cur)enter(cur,true);else loginV()}
+}
+</script></body></html>
