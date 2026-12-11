@@ -40,4 +40,7 @@ const isRO=r=>!!r&&(r.status==='blocked'||(r.exp&&Date.now()>r.exp));
 const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
-module.exports={update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,ok,err,hotp,b32dec};
+/* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
+   bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
+async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a'}}
+module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,ok,err,hotp,b32dec};

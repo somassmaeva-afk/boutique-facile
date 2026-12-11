@@ -1250,8 +1250,8 @@ addEventListener('pagehide',()=>{for(const k in dirty)if(dirty[k]){clearTimeout(
 const month=d=>load(K('m'+mkey(d)),{sales:[],exp:[],seq:0});
 const months=()=>Object.keys(cache).filter(k=>k.startsWith(K('m'))).map(k=>[k,cache[k]]);
 let memo={};
-const sales=()=>memo.s||(memo.s=months().flatMap(([,m])=>m.sales));
-const exps=()=>memo.e||(memo.e=months().flatMap(([,m])=>m.exp));
+const sales=()=>memo.s||(memo.s=months().flatMap(([,m])=>(m&&m.sales)||[]));
+const exps=()=>memo.e||(memo.e=months().flatMap(([,m])=>(m&&m.exp)||[]));
 const st=p=>p.qty<=0?'out':p.qty<=p.min?'low':'ok';
 const pav=p=>p&&p.img?`<span class="pimg"><img src="${p.img}" alt=""></span>`:av(p?p.name:'?');
 const reserved=p=>Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0);
@@ -1311,6 +1311,7 @@ async function syncRun(manual){if(!SYNC_OK()||!shop||!shop.sk||syncing)return;if
   syncing=true;const sid=shop.id;
   try{const push={},names=sdGet(sid),acks=lsJ('bf:sack:'+sid,{});for(const n of names){const c=localDoc(n);if(c!==undefined)push[n]={c,b:lsJ('bf:sb:'+n,undefined),id:sId(),ack:acks[n]||''}}
     const revs=lsJ('bf:srev:'+sid,{}),j=await syncCall({k:shop.sk,push,revs,dev:devId()});
+    lsS('bf:role:'+sid,j.role==='v'?'v':'a');if(lsJ('bf:revoked:'+sid,0)){lsS('bf:revoked:'+sid,0);if(shop&&shop.id===sid)render()}if(j.lic&&shop&&shop.id===sid&&licSave(j.lic)&&stage==='app'&&!$('#modal').innerHTML)render();
     {const fl0=Array.isArray(j.fail)?j.fail:[];if(!j.ro){for(const n in push)if(!fl0.includes(n))acks[n]=push[n].id;lsS('bf:sack:'+sid,acks)}}
     if(!shop||shop.id!==sid)return;
     const fl=Array.isArray(j.fail)?j.fail:[],still=j.ro?sdGet(sid):sdGet(sid).filter(n=>!(n in push)||fl.includes(n)||JSON.stringify(localDoc(n))!==JSON.stringify(push[n].c));let changed=false;
@@ -1321,7 +1322,7 @@ async function syncRun(manual){if(!SYNC_OK()||!shop||!shop.sk||syncing)return;if
     if(changed){memo={};P=cache[K('products')]||P;if(demoPurge())render();if(!$('#modal').innerHTML&&$('#drawer').hidden){if(typing())pendR=true;else render()}}
     sync('ok');if(manual)toast(changed?'Synchronisé : les nouvelles données sont arrivées.':'Synchronisé : tout est à jour.');
     if(still.length&&!j.ro){clearTimeout(syncT);syncT=setTimeout(syncNow,3000)}
-  }catch(e){syncErr=String(e.code||e.message);if(manual)toast(e.code==='not_configured'?'Le serveur de synchronisation n’est pas encore prêt.':'Synchronisation impossible pour l’instant, nouvel essai automatique.');}
+  }catch(e){syncErr=String(e.code||e.message);if(e.code==='revoked'){if(!lsJ('bf:revoked:'+sid,0)){lsS('bf:revoked:'+sid,Date.now());if(shop&&shop.id===sid&&stage==='app'&&!$('#modal').innerHTML)render()}return}if(manual)toast(e.code==='not_configured'?'Le serveur de synchronisation n’est pas encore prêt.':'Synchronisation impossible pour l’instant, nouvel essai automatique.');}
   finally{syncing=false}}
 setInterval(()=>syncNow(),45000);addEventListener('online',()=>setTimeout(syncNow,800));addEventListener('focus',()=>syncNow());
 const fmtKey=k=>String(k||'').replace(/(.{5})(?=.)/g,'$1-');
@@ -1332,14 +1333,42 @@ function syncHtml(){if(!SYNC_OK())return`<h2 id="syncbox">Synchronisation entre 
   if(!shop.sk)return`<h2 id="syncbox">Synchronisation entre appareils</h2><div class="card"><p class="mute">Travaillez sur plusieurs téléphones, tablettes ou ordinateurs. Chacun fonctionne même sans internet ; les ventes, le stock et l’historique se mettent à jour partout dès que la connexion revient.</p><div class="actions"><button class="btn main" data-act="syncset">${ic('sync')}Activer la synchronisation</button></div></div>`;
   const n=sdGet(shop.id).length;
   return`<h2 id="syncbox">Synchronisation entre appareils</h2><div class="card"><div class="row"><span class="dk-i" style="position:static">${ic('sync')}</span><div class="grow"><b>${syncLast?'Dernière synchronisation : '+new Date(syncLast).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}):'Synchronisation activée'}</b><small>${n?n+' élément(s) en attente d’envoi':'Rien en attente'}${navigator.onLine?'':' · hors connexion'}</small></div><button class="btn" data-act="syncnow">Synchroniser</button></div>
-  ${isAdm()?`<p style="margin:12px 0 4px">Code de la boutique (à garder secret) :</p><div class="row" style="align-items:center"><b data-notr style="font-size:20px;letter-spacing:.06em;font-family:ui-monospace,monospace">${esc(fmtKey(shop.sk))}</b><div class="qrbox" style="margin-left:auto">${QR.svg(shop.sk,84)}</div></div>
-  <p class="mute">Sur un autre appareil : ouvrez boutique-facile.vercel.app, touchez « Rejoindre une boutique avec un code », saisissez ce code, puis connectez-vous avec votre téléphone et votre code PIN.</p>`:''}</div>`}
+  ${isAdm()&&lsJ('bf:role:'+shop.id,'a')!=='v'?`<h4 style="margin:14px 0 4px">Code administrateur · accès complet</h4><p class="mute" style="margin:0 0 6px">Finances, prix d’achat, bénéfices, équipe. Pour vos propres appareils seulement : ne le donnez jamais à un vendeur.</p><div class="row" style="align-items:center"><b data-notr style="font-size:20px;letter-spacing:.06em;font-family:ui-monospace,monospace">${esc(fmtKey(shop.sk))}</b><div class="qrbox" style="margin-left:auto">${QR.svg(shop.sk,84)}</div></div>
+  <div class="actions bk-a"><button type="button" class="btn" data-act="akset">${ic('lock')}Changer le code administrateur</button></div>
+  <h4 style="margin:16px 0 4px">Code vendeur · sans finances</h4><p class="mute" style="margin:0 0 6px">Ventes, stock, clients et crédits. Les vendeurs ne voient ni vos dépenses, ni vos prix d’achat, ni vos bénéfices, ni vos fournisseurs, ni l’historique des actions.</p>
+  ${shop.vk?`<div class="row" style="align-items:center"><b data-notr style="font-size:20px;letter-spacing:.06em;font-family:ui-monospace,monospace">${esc(fmtKey(shop.vk))}</b><div class="qrbox" style="margin-left:auto">${QR.svg(shop.vk,84)}</div></div><div class="actions bk-a"><button type="button" class="btn" data-act="vkset">${ic('sync')}Changer le code vendeur</button></div>`:`<div class="actions bk-a"><button type="button" class="btn main" data-act="vkset">${ic('plus')}Créer le code vendeur</button></div>`}
+  <p class="mute">Sur un autre appareil : ouvrez boutique-facile.vercel.app, touchez « Rejoindre une boutique avec un code », saisissez le code, puis connectez-vous avec votre téléphone et votre code PIN.</p>`:''}</div>`}
 function joinModal(){modal('Rejoindre une boutique',`<p class="mute">Saisissez le code de synchronisation donné par l’administrateur (Mon entreprise › Synchronisation). Les données de la boutique arrivent sur cet appareil, puis vous vous connectez avec votre téléphone et votre code.</p>${field('sk','Code de la boutique','','text','required autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"')}`,
   async v=>{const k=String(v.sk||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(k.length!==20){toast('Le code doit avoir 20 caractères.');return false}if(!navigator.onLine){toast('Connectez-vous à internet pour rejoindre la boutique.');return false}
     let j;try{j=await syncCall({k,join:1,push:{},revs:{}})}catch(e){toast(e.code==='unknown'?'Code inconnu : vérifiez-le auprès de l’administrateur.':e.code==='not_configured'?'Le serveur de synchronisation n’est pas encore prêt.':'Connexion impossible, réessayez.');return false}
     const tm=j.docs&&j.docs.team&&j.docs.team.v;if(!tm||!tm.shop){toast('Code inconnu.');return false}
-    syncApplying=true;try{const revs={};for(const[n,{v:val,rev}]of Object.entries(j.docs)){applyDoc(n,val,tm.shop.id);lsS('bf:sb:'+n,val);revs[n]=rev}lsS('bf:srev:'+tm.shop.id,revs)}finally{syncApplying=false}
-    authTab='login';render();toast('Boutique « '+tm.shop.name+' » ajoutée sur cet appareil. Connectez-vous avec votre téléphone et votre code.')},'Rejoindre la boutique')}
+    const sid=tm.shop.id,vend=j.role==='v',dirtyN=new Set(sdGet(sid));
+    syncApplying=true;try{const revs={};for(const[n,{v:val,rev}]of Object.entries(j.docs)){
+      /* modifications pas encore envoyées depuis cet appareil : on les garde et on les enverra avec le nouveau code */
+      if(dirtyN.has(n)&&n!=='team'){const loc=localDoc(n);applyDoc(n,loc===undefined?val:mrg(lsJ('bf:sb:'+n,undefined),val,loc),sid)}else{applyDoc(n,val,sid);dirtyN.delete(n)}lsS('bf:sb:'+n,val);revs[n]=rev}
+      lsS('bf:srev:'+sid,revs);sdSet(sid,[...dirtyN]);lsS('bf:role:'+sid,vend?'v':'a');lsS('bf:revoked:'+sid,0)}finally{syncApplying=false}
+    {const sh=cfg.shops.find(x=>x.id===sid);if(sh){sh.sk=k;if(vend){delete sh.tok;delete sh.vk}}
+     /* appareil vendeur : on efface d'ici les codes de l'administrateur et ce que le code vendeur ne montre pas */
+     if(vend){(tm.users||[]).forEach(u=>{if(u.role==='vendeur')return;const lu=cfg.users.find(x=>x.id===u.id);if(lu)for(const f of['salt','hash','opin'])delete lu[f]});
+       for(const n of[sid+'_audit',sid+'_sup'])if(!(n in j.docs)){delete cache[n];try{localStorage.removeItem('bf:'+n)}catch(e){}}}
+     lsS('bf:cfg',cfg)}
+    if(user&&!cfg.users.some(u=>u.id===user.id&&u.hash)){store.del('bf:session');user=null;stage='auth'}
+    authTab='login';render();toast('Boutique « '+tm.shop.name+' » ajoutée sur cet appareil'+(vend?' (accès vendeur)':'')+'. Connectez-vous avec votre téléphone et votre code.')},'Rejoindre la boutique')}
+/* ---------- codes de la boutique : code administrateur (tout) et code vendeur (sans finances ni prix d'achat) ---------- */
+async function keyOp(op,nk){return syncCall({k:shop.sk,op,nk})}
+function vkAsk(){const first=!shop.vk;modal(first?'Créer le code vendeur':'Changer le code vendeur',`<p>${first?'Le code vendeur permet à vos vendeurs de vendre, voir le stock et les clients, <b>sans voir</b> vos dépenses, vos prix d’achat, vos bénéfices, vos fournisseurs, l’historique des actions ni votre code administrateur.':'Le code vendeur actuel ne marchera plus : les appareils des vendeurs devront rejoindre la boutique avec le nouveau code.'}</p><div class="actions"><button type="button" class="btn" data-act="close">Annuler</button><button type="button" class="btn hot" data-act="vkgo">${first?'Créer le code vendeur':'Changer le code vendeur'}</button></div>`)}
+async function vkGo(){if(!navigator.onLine){toast('Connectez-vous à internet pour changer un code.');return}const nk=newSyncKey();
+  try{await keyOp('vk',nk)}catch(e){toast(e.code==='revoked'?'Votre code administrateur n’est plus valable.':'Changement impossible pour l’instant, réessayez.');return}
+  shop.vk=nk;save('cfg');audit('equipe',shop.vk?'Code vendeur créé ou changé':'Code vendeur créé');closeM();render();setTimeout(()=>rubGo('syncbox'));toast('Code vendeur prêt : donnez-le à vos vendeurs.')}
+function akAsk(){modal('Changer le code administrateur',`<p>À faire si le code a pu être vu par quelqu’un d’autre, par exemple s’il a été donné à un vendeur ou si un téléphone a été perdu.</p>
+  <ol class="mute" style="padding-left:18px"><li>Un nouveau code administrateur est créé. L’ancien ne marche plus.</li><li>Les autres appareils qui utilisaient l’ancien code (y compris ceux des vendeurs) ne se synchronisent plus. Leurs ventes déjà faites sont gardées sur l’appareil.</li><li>Sur ces appareils : « Rejoindre une boutique avec un code », avec le <b>code vendeur</b> pour les vendeurs, ou le nouveau code administrateur pour vos propres appareils. Les ventes en attente partent alors.</li></ol>
+  ${shop.vk?'':'<p class="lot-note">Créez d’abord le code vendeur, pour pouvoir le donner tout de suite à vos vendeurs.</p>'}
+  <div class="actions"><button type="button" class="btn" data-act="close">Annuler</button><button type="button" class="btn hot" data-act="akgo">Changer le code administrateur</button></div>`)}
+async function akGo(){if(!navigator.onLine){toast('Connectez-vous à internet pour changer un code.');return}try{await syncNow()}catch(e){}const nk=newSyncKey();
+  try{await keyOp('ak',nk)}catch(e){toast('Changement impossible pour l’instant, réessayez.');return}
+  shop.sk=nk;save('cfg');syncAllDirty();audit('equipe','Code administrateur changé');closeM();render();setTimeout(()=>{syncNow();rubGo('syncbox')},300);
+  modal('Nouveau code administrateur',`<p class="sa-sec" data-notr style="font-size:20px;text-align:center;letter-spacing:.06em">${esc(fmtKey(nk))}</p><div class="sa-qr">${QR.svg(nk,150)}</div><p class="mute">Ne le donnez à personne. Pour vos vendeurs, utilisez le code vendeur (Entreprise › Synchronisation).</p>`)}
+function revokedBanner(){if(!shop||!lsJ('bf:revoked:'+shop.id,0))return'';return`<div class="lic warn" role="alert">${ic('lock')}<div class="grow"><b>Le code de synchronisation de cette boutique a été changé</b><small>Cet appareil ne reçoit plus les mises à jour et n’envoie plus ses ventes. Demandez le nouveau code à l’administrateur, puis touchez « Rejoindre avec le nouveau code ». Vos ventes déjà faites sur cet appareil seront alors envoyées.</small></div><button type="button" class="btn sm hot" data-act="joinshop">Rejoindre avec le nouveau code</button></div>`}
 
 
 /* ---------- abonnement de la boutique (inscription, essai, lecture seule) ---------- */
@@ -1353,7 +1382,7 @@ async function shopApi(a,extra={}){const r=await fetch('/api/shop',{method:'POST
 const licSave=j=>{const was=ro(),wtfa=!!(lic()||{}).tfa;lsS(licK(),{status:j.status,plan:j.plan,exp:j.exp,tfa:!!j.tfa,sup:Array.isArray(j.sup)?j.sup.slice(-5):[],contact:j.contact||'',payUrl:/^https:\/\//i.test(j.payUrl||'')?j.payUrl:'',t:Date.now()});return was!==ro()||wtfa!==!!j.tfa};
 async function licHello(){if(!SYNC_OK()||!shop||!navigator.onLine)return;if(!isAdm()&&!shop.tok)return;
   let auto=false;if(isAdm()&&!shop.sk){shop.sk=newSyncKey();save('cfg');syncAllDirty();auto=true}
-  try{const own=cfg.users.find(u=>u.id===shop.uid)||user,j=await shopApi('hello',{name:shop.name,owner:own?.name||'',login:own?.shown||own?.login||'',tel:fullTel(shop),country:shop.country||'',city:[shop.commune,shop.city].filter(Boolean)[0]||'',users:shopTeam().length,sales:sales().length,sk:shop.sk||'',ver:'v20'});
+  try{const own=cfg.users.find(u=>u.id===shop.uid)||user,j=await shopApi('hello',{name:shop.name,owner:own?.name||'',login:own?.shown||own?.login||'',tel:fullTel(shop),country:shop.country||'',city:[shop.commune,shop.city].filter(Boolean)[0]||'',users:shopTeam().length,sales:sales().length,sk:isAdm()&&lsJ('bf:role:'+shop.id,'a')!=='v'?shop.sk||'':'',ver:'v20'});
     if(auto){audit('equipe','Synchronisation activée automatiquement');setTimeout(()=>syncNow(),400)}
     if(licSave(j)&&stage==='app'&&!$('#modal').innerHTML)render()}catch(e){}}
 setInterval(()=>{if(stage==='app')licHello()},6e5);addEventListener('online',()=>setTimeout(licHello,1500));
@@ -2103,7 +2132,7 @@ setInterval(ntCheck,10000);
 
 /* ---------- droits : administrateur / vendeur délégué + journal des actions ---------- */
 const isAdm=()=>!user||user.role!=='vendeur';
-const ADM_ACTS=new Set(['salescsv','modoff','dormlist','xauth','vendpw','bkquick','archpdf','bkdo','geoon','geohere','artmgr','apdel','alwayslogin','ntsale','dupadd','dupforce','pfdel','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','sup','neworder','deliver','cancelsale','retour','plans','plan','admin','editbiz','editftr','addbiz','wipe','demo','editstamp','pinrights','sortie','transfer','whs','whdel','inventaire','imgdel','newexp','delexp','move','team','audit','audcsv','addvend','delvend','fdep','fsub','trform','mvlog','waauto','syncset']);
+const ADM_ACTS=new Set(['vkset','vkgo','akset','akgo','salescsv','modoff','dormlist','xauth','vendpw','bkquick','archpdf','bkdo','geoon','geohere','artmgr','apdel','alwayslogin','ntsale','dupadd','dupforce','pfdel','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','sup','neworder','deliver','cancelsale','retour','plans','plan','admin','editbiz','editftr','addbiz','wipe','demo','editstamp','pinrights','sortie','transfer','whs','whdel','inventaire','imgdel','newexp','delexp','move','team','audit','audcsv','addvend','delvend','fdep','fsub','trform','mvlog','waauto','syncset']);
 const AUD_V={add:'Ajout d’un article à la facture',minus:'Quantité diminuée',clearcart:'Facture en cours vidée',delline:'Ligne supprimée',editline:'Ligne modifiée',addline:'Ajout d’une ligne',pickcli:'Client choisi',sendwa:'Envoi WhatsApp',share:'Partage de la facture',pdf:'PDF téléchargé',printinv:'Impression',copyrec:'Reçu copié',payin:'Encaissement client',clipay:'Paiement de dette client',newcli:'Nouveau client',editcli:'Client modifié',scan:'Scanner ouvert',askcheckout:'Validation demandée'};
 let AUD={list:[]};
 const ADM_L={xauth:'régler les articles non enregistrés',vendpw:'donner un nouveau code à un vendeur',newprod:'créer un article',editprod:'modifier un article',delprod:'supprimer un article',restock:'ajouter du stock',cancelsale:'annuler une vente',retour:'rembourser une vente',newexp:'enregistrer une dépense',delexp:'supprimer une dépense',editbiz:'modifier l’entreprise',wipe:'effacer les données',go:'ouvrir les finances',fsub:'ouvrir les finances',fdep:'voir les dépenses',sortie:'sortie de stock',transfer:'transfert de stock',inventaire:'inventaire',neworder:'commande fournisseur',newsup:'nouveau fournisseur'};
@@ -3374,7 +3403,7 @@ function render(){
    const ub=$('header.top [aria-label="Entreprise et compte"]');if(ub)ub.classList.toggle('on',tab==='entreprise');bkQuickPaint()}
   document.querySelectorAll('.tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   const ccx=$('.cat-chips')?.scrollLeft||0;
-  $('#view').innerHTML=licBanner()+supBanner()+notifBanner()+geoSellerNote()+({bord:vBord,catalogue:vCatalogue,caisse:vCaisse,finance:vFinance,entreprise:vEntreprise})[tab]();document.body.classList.toggle('ro-mode',ro());
+  $('#view').innerHTML=licBanner()+revokedBanner()+supBanner()+notifBanner()+geoSellerNote()+({bord:vBord,catalogue:vCatalogue,caisse:vCaisse,finance:vFinance,entreprise:vEntreprise})[tab]();document.body.classList.toggle('ro-mode',ro());
   {const cc=$('.cat-chips');if(cc){cc.scrollLeft=ccx;const a=cc.querySelector('[aria-pressed=true]');if(a&&(a.offsetLeft<cc.scrollLeft||a.offsetLeft+a.offsetWidth>cc.scrollLeft+cc.clientWidth))cc.scrollLeft=a.offsetLeft-cc.clientWidth/2+a.offsetWidth/2}}
   renderCart();
 }
@@ -3861,6 +3890,10 @@ document.addEventListener('click',e=>{
     case'fdep':tab='finance';fsub='depenses';render();scrollTo(0,0);break;
     case'gocat':tab='catalogue';render();scrollTo(0,0);break;
     case'credits':creditsView();break;
+    case'vkset':vkAsk();break;
+    case'vkgo':vkGo();break;
+    case'akset':akAsk();break;
+    case'akgo':akGo();break;
     case'holdput':holdPut();break;
     case'holdlist':holdModal();break;
     case'holdtake':holdTake(id);break;
