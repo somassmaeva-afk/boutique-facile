@@ -37,7 +37,7 @@ async function getShop(id){const v=await kv1('HGET','bf:shops',id);return v?JSON
 const putShop=r=>kv1('HSET','bf:shops',r.id,JSON.stringify(r));
 async function settings(){const v=await kv1('GET','bf:settings');return Object.assign({trialDays:14,contact:''},v?JSON.parse(v):{})}
 const isRO=r=>!!r&&(r.status==='blocked'||(r.exp&&Date.now()>r.exp));
-const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',now:Date.now()});
+const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
 module.exports={update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,ok,err,hotp,b32dec};
