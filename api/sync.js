@@ -17,6 +17,31 @@ function mrg(b,s,c){
    const v=mrg(B[key],s[key],c[key]);if(v!==undefined)o[key]=v}return o}
  if(typeof s==='number'&&typeof c==='number'&&typeof b==='number')return s+(c-b);
  return c}
+/* ---------- code vendeur : ce qu'un appareil vendeur reçoit et peut modifier ----------
+   Caché : dépenses et transferts, prix d'achat, coût et bénéfice des ventes, fournisseurs, historique des actions,
+   codes de synchronisation, codes et mots de passe de l'administrateur. Un champ retiré des deux côtés (envoi et base)
+   est conservé tel quel par la fusion : le vendeur ne peut ni le voir ni l'effacer. */
+const isMonth=n=>/_m\d{4}-\d{2}$/.test(n);
+const SECRET=['salt','hash','opin'];
+function vView(n,v){if(v==null||typeof v!=='object')return v;v=JSON.parse(JSON.stringify(v));
+  if(n==='team'){if(isO(v.shop))for(const k of['sk','tok','vk'])delete v.shop[k];(v.users||[]).forEach(u=>{if(isO(u)&&u.role!=='vendeur')for(const k of SECRET)delete u[k]});return v}
+  if(/_audit$/.test(n))return{list:[]};
+  if(/_sup$/.test(n))return{list:[],moves:[],orders:[]};
+  const noCost=s=>{if(!isO(s))return;delete s.cost;(s.items||[]).forEach(i=>{if(isO(i)&&!i.x)delete i.cost});(s.refunds||[]).forEach(r=>{if(isO(r))delete r.cost})};
+  if(/_products$/.test(n)){(v.list||[]).forEach(p=>{if(!isO(p))return;delete p.cost;(p.lots||[]).forEach(l=>{if(isO(l))delete l.cost})});return v}
+  if(isMonth(n)){delete v.exp;(v.sales||[]).forEach(noCost);return v}
+  if(/_proforma$/.test(n)){(v.list||[]).forEach(noCost);return v}
+  return v}
+/* équipe envoyée par un vendeur : seuls ses propres réglages de vendeur (code, signature, langue) sont pris en compte */
+const V_FIELDS=['salt','hash','opin','pinReset','sig','sigAuto','lang'];
+function vTeam(cur,c,b){if(!isO(cur)||!isO(c))return cur;const T=JSON.parse(JSON.stringify(cur)),B=new Map(((isO(b)&&b.users)||[]).filter(isO).map(u=>[u.id,u]));
+  for(const u of c.users||[]){if(!isO(u))continue;const t=(T.users||[]).find(x=>isO(x)&&x.id===u.id);if(!t||t.role!=='vendeur')continue;const o=B.get(u.id)||{};
+    for(const k of V_FIELDS)if(!eq(u[k],o[k])){if(u[k]===undefined)delete t[k];else t[k]=u[k]}}
+  return T}
+/* ventes nouvelles envoyées par un vendeur : le coût d'achat est calculé ici, avec les prix d'achat du serveur */
+function fillCost(m,before,PC){if(!isO(m)||!Array.isArray(m.sales))return;const had=new Set(((isO(before)&&before.sales)||[]).filter(isO).map(s=>s.id));
+  for(const s of m.sales){if(!isO(s)||had.has(s.id))continue;let t=0;for(const i of s.items||[]){if(!isO(i))continue;if(!i.x||!(typeof i.cost==='number'&&isFinite(i.cost)))i.cost=+PC[i.pid]||0;t+=(+i.qty||0)*i.cost}s.cost=Math.round(t*100)/100}}
+const keyOk=k=>/^[A-Z2-9]{20}$/.test(k);
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   if(req.method==='GET'){res.status(200).json({ok:!!(KV_URL&&KV_TOK)});return}
@@ -24,23 +49,44 @@ module.exports=async(req,res)=>{
   if(!KV_URL||!KV_TOK){res.status(503).json({error:'not_configured'});return}
   try{
     let body=req.body;if(typeof body==='string')body=JSON.parse(body);body=body||{};
-    const k=String(body.k||'');if(!/^[A-Z2-9]{20}$/.test(k)){res.status(400).json({error:'bad_key'});return}
-    const ns=L.nsOf(k),D=ns+':d',R=ns+':r';
+    const k=String(body.k||'');if(!keyOk(k)){res.status(400).json({error:'bad_key'});return}
+    const ko=await L.keyOf(k);if(!ko){res.status(403).json({error:'revoked'});return}
+    const ns=ko.ns,role=ko.r,D=ns+':d',R=ns+':r';
     const sid=await L.kv1('HGET','bf:nsmap',ns),rec=sid?await L.getShop(sid):null,ro=L.isRO(rec);
+    /* gestion des codes (administrateur seulement) : créer ou changer le code vendeur, changer le code administrateur */
+    if(body.op==='vk'||body.op==='ak'){if(role!=='a'){res.status(403).json({error:'role'});return}
+      const nk=String(body.nk||'');if(!keyOk(nk)||nk===k){res.status(400).json({error:'bad_key'});return}
+      if(await L.limited('keys:'+ns,30,86400)){res.status(429).json({error:'too_many'});return}
+      const[used,[has]]=[await L.kv1('HEXISTS','bf:keys',L.sha('key:'+nk)),await pipe([['HEXISTS',D,'team']])];if(used||!has){res.status(409).json({error:'state'});return}
+      const M=ns+':meta',cmds=[['HSET','bf:keys',L.sha('key:'+nk),JSON.stringify({ns,r:body.op==='vk'?'v':'a',t:Date.now()})]];
+      if(body.op==='vk'){const old=await L.kv1('HGET',M,'vk');if(old)cmds.push(['HSET','bf:keys',old,JSON.stringify({x:1,t:Date.now()})]);cmds.push(['HSET',M,'vk',L.sha('key:'+nk)])}
+      else cmds.push(['HSET','bf:keys',L.sha('key:'+k),JSON.stringify({x:1,t:Date.now()})]);
+      await pipe(cmds);
+      if(body.op==='ak'&&rec){rec.sk=nk;rec.log=[...(rec.log||[]),{t:Date.now(),m:'Code administrateur changé par la boutique'}].slice(-30);await L.putShop(rec)}
+      res.status(200).json({ok:true});return}
     const push=body.push&&typeof body.push==='object'?body.push:{},revs=body.revs&&typeof body.revs==='object'?body.revs:{};
     const names=Object.keys(push).filter(n=>/^[\w:.-]{1,80}$/.test(n)).slice(0,80);
     if(body.join){const[n]=await pipe([['HEXISTS',D,'team']]);if(!n){res.status(404).json({error:'unknown'});return}}
     const fail=[],idOk=x=>typeof x==='string'&&/^[A-Za-z0-9]{8,40}$/.test(x),dev=idOk(body.dev)?body.dev:'';
+    /* prix d'achat du serveur, pour les ventes envoyées par un appareil vendeur */
+    const PCs={},pcOf=async n=>{const pk=n.replace(/_m\d{4}-\d{2}$/,'')+'_products';if(!PCs[pk]){const[v]=await pipe([['HGET',D,pk]]);const m={};try{for(const p of(JSON.parse(v||'{}').list||[]))if(isO(p))m[p.id]=p.cost}catch(e){}PCs[pk]=m}return PCs[pk]};
     /* Envoi sans doublon : chaque envoi porte un numéro (id) et le numéro du dernier envoi dont l'appareil a reçu la réponse (ack).
        Le serveur garde, pour chaque appareil et document, le dernier envoi appliqué. Si l'appareil n'a pas reçu la réponse de cet envoi
        (coupure de connexion), on part de ce qu'il avait envoyé au lieu de son ancienne base : rien n'est compté deux fois. */
-    if(!ro)for(const n of names){const p=push[n],c=p&&p.c;if(c===undefined)continue;const id=dev&&idOk(p.id)?p.id:'',ack=typeof p.ack==='string'?p.ack:'';
+    if(!ro)for(const n of names){const p=push[n];let c=p&&p.c;if(c===undefined)continue;const id=dev&&idOk(p.id)?p.id:'',ack=typeof p.ack==='string'?p.ack:'';
+      let b0=p.b;
+      if(role==='v'){if(/_audit$/.test(n))b0={list:[]};else if(n==='team')b0=vView(n,b0);else{c=vView(n,c);b0=vView(n,b0)}}
+      const PC=role==='v'&&isMonth(n)?await pcOf(n):null;
       const o=id?{LK:ns+':l:'+L.sha(n+'|'+dev).slice(0,32),rec:JSON.stringify({id,c}),ttl:120*86400}:{};
-      const ok=await L.update(D,R,n,(cur,rec)=>{let base=p.b;if(id&&rec){try{const x=JSON.parse(rec);if(x&&x.id&&x.id!==ack)base=x.c}catch(e){}}
-        return JSON.stringify(mrg(base,cur==null?undefined:JSON.parse(cur),c))},o);if(!ok)fail.push(n)}
+      const ok=await L.update(D,R,n,(cur,rec)=>{let base=b0;if(id&&rec){try{const x=JSON.parse(rec);if(x&&x.id&&x.id!==ack)base=x.c}catch(e){}}
+        const cv=cur==null?undefined:JSON.parse(cur);
+        if(role==='v'&&n==='team')return cv===undefined?undefined:JSON.stringify(vTeam(cv,c,base));
+        const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);return JSON.stringify(m)},o);if(!ok)fail.push(n)}
     const[all]=await pipe([['HGETALL',R]]),RV={};for(let i=0;i<(all||[]).length;i+=2)RV[all[i]]=+all[i+1];
     const want=Object.keys(RV).filter(n=>(!ro&&names.includes(n))||fail.includes(n)||!(+revs[n]>=RV[n])),docs={};
-    for(const n of want){const[v]=await pipe([['HGET',D,n]]);if(v!=null)docs[n]={v:JSON.parse(v),rev:RV[n]}}
-    res.status(200).json({docs,revs:RV,t:Date.now(),ro,fail})
+    for(const n of want){const[v]=await pipe([['HGET',D,n]]);if(v!=null){const val=JSON.parse(v);docs[n]={v:role==='v'?vView(n,val):val,rev:RV[n]}}}
+    const out={docs,revs:RV,t:Date.now(),ro,fail,role};
+    if(role==='v'&&rec)out.lic=L.pub(rec,await L.settings());
+    res.status(200).json(out)
   }catch(e){res.status(500).json({error:'server',msg:String(e&&e.message||e).slice(0,120)})}
 };
