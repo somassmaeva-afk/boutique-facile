@@ -1415,7 +1415,7 @@ function revokedBanner(){if(!shop||!lsJ('bf:revoked:'+shop.id,0))return'';return
 const licK=()=>'bf:lic:'+shop.id;
 const lic=()=>shop?lsJ(licK(),null):null;
 const ro=()=>{const l=lic();return!!l&&(l.status==='blocked'||(!!l.exp&&Date.now()>l.exp))};
-const RO_ACTS=new Set(['mkacc','mkready','mkref','mkcash','mkpuball','holdtake','relance','xline','xauth','vendpw','apdel','dupadd','dupforce','mkpf','pf2sale','fset','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','neworder','deliver','cancelsale','retour','editbiz','editftr','addbiz','demo','editstamp','sortie','transfer','whdel','inventaire','imgdel','newexp','delexp','move','addvend','delvend','trform','checkout','askcheckout','add','addline','vaok','newcli','editcli','clipay','payin','syncset','preview']);
+const RO_ACTS=new Set(['mknocode','mkacc','mkready','mkref','mkcash','mkpuball','holdtake','relance','xline','xauth','vendpw','apdel','dupadd','dupforce','mkpf','pf2sale','fset','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','neworder','deliver','cancelsale','retour','editbiz','editftr','addbiz','demo','editstamp','sortie','transfer','whdel','inventaire','imgdel','newexp','delexp','move','addvend','delvend','trform','checkout','askcheckout','add','addline','vaok','newcli','editcli','clipay','payin','syncset','preview']);
 const roMsg=()=>{const l=lic()||{};return(l.status==='blocked'?'Boutique suspendue':'Abonnement expiré')+' : lecture seule. '+(l.contact?'Pour renouveler, contactez '+l.contact+'.':'Contactez votre fournisseur pour renouveler.')};
 function shopTok(){if(!shop.tok){shop.tok=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');save('cfg')}return shop.tok}
 async function shopApi(a,extra={}){const r=await fetch('/api/shop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,id:shop.id,tok:shopTok(),...extra})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j}
@@ -2173,7 +2173,7 @@ setInterval(()=>{if(stage==='app'&&shop&&shop.mk&&shop.mk.on&&!modOn('multi')&&d
 
 /* ---------- droits : administrateur / vendeur délégué + journal des actions ---------- */
 const isAdm=()=>!user||user.role!=='vendeur';
-const ADM_ACTS=new Set(['mkset','mkpuball','vkset','vkgo','akset','akgo','salescsv','modoff','dormlist','xauth','vendpw','bkquick','archpdf','bkdo','geoon','geohere','artmgr','apdel','alwayslogin','ntsale','dupadd','dupforce','pfdel','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','sup','neworder','deliver','cancelsale','retour','plans','plan','admin','editbiz','editftr','addbiz','wipe','demo','editstamp','pinrights','sortie','transfer','whs','whdel','inventaire','imgdel','newexp','delexp','move','team','audit','audcsv','addvend','delvend','fdep','fsub','trform','mvlog','waauto','syncset']);
+const ADM_ACTS=new Set(['mknocode','mkset','mkpuball','vkset','vkgo','akset','akgo','salescsv','modoff','dormlist','xauth','vendpw','bkquick','archpdf','bkdo','geoon','geohere','artmgr','apdel','alwayslogin','ntsale','dupadd','dupforce','pfdel','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','sup','neworder','deliver','cancelsale','retour','plans','plan','admin','editbiz','editftr','addbiz','wipe','demo','editstamp','pinrights','sortie','transfer','whs','whdel','inventaire','imgdel','newexp','delexp','move','team','audit','audcsv','addvend','delvend','fdep','fsub','trform','mvlog','waauto','syncset']);
 const AUD_V={add:'Ajout d’un article à la facture',minus:'Quantité diminuée',clearcart:'Facture en cours vidée',delline:'Ligne supprimée',editline:'Ligne modifiée',addline:'Ajout d’une ligne',pickcli:'Client choisi',sendwa:'Envoi WhatsApp',share:'Partage de la facture',pdf:'PDF téléchargé',printinv:'Impression',copyrec:'Reçu copié',payin:'Encaissement client',clipay:'Paiement de dette client',newcli:'Nouveau client',editcli:'Client modifié',scan:'Scanner ouvert',askcheckout:'Validation demandée'};
 let AUD={list:[]};
 const ADM_L={xauth:'régler les articles non enregistrés',vendpw:'donner un nouveau code à un vendeur',newprod:'créer un article',editprod:'modifier un article',delprod:'supprimer un article',restock:'ajouter du stock',cancelsale:'annuler une vente',retour:'rembourser une vente',newexp:'enregistrer une dépense',delexp:'supprimer une dépense',editbiz:'modifier l’entreprise',wipe:'effacer les données',go:'ouvrir les finances',fsub:'ouvrir les finances',fdep:'voir les dépenses',sortie:'sortie de stock',transfer:'transfert de stock',inventaire:'inventaire',neworder:'commande fournisseur',newsup:'nouveau fournisseur'};
@@ -3348,7 +3348,7 @@ let pinOk=null;
 function askPin(){return new Promise(res=>{pinOk=res;modal('Code PIN requis',`<p class="mute">Cette opération est protégée. Saisissez votre code PIN pour confirmer.</p>${field('pinchk','Code PIN','','password','inputmode="numeric" autocomplete="current-password" required')}`,async v=>{const ok=user&&user.hash===await hashPin(user.salt,v.pinchk);if(!ok){toast('Code PIN incorrect.');return false}const r=pinOk;pinOk=null;closeM();r&&r(true);return false})})}
 let scanStream=null,scanTimer=null;
 function scanFind(code){code=String(code||'').trim();if(!code)return null;{const wb=weighCode(code);if(wb)return wb.p}const n=norm(code);return P.list.find(p=>p.code&&norm(p.code)===n)||P.list.find(p=>norm(p.name)===n)||P.list.find(p=>p.code&&n.includes(norm(p.code)))||null}
-function scanAdd(code){const wb=weighCode(code);if(wb){const p=wb.p,left=avail(p)-(cart[p.id]||0);if(wb.qty>left+1e-9){toast(p.name+' : stock insuffisant.');return false}cart[p.id]=r4((cart[p.id]||0)+wb.qty);renderCart();toast('＋ '+qtxt(wb.qty,p.unit)+' '+(p.unit||'')+' '+p.name+' · '+fmt(Math.round(wb.qty*priceOf(p.id))));return true}const p=scanFind(code);if(!p){toast('Aucun produit avec le code « '+code+' ». Ajoutez ce code dans la fiche produit.');return false}if((cart[p.id]||0)>=avail(p)){toast(p.name+' : stock épuisé en boutique.');return false}cart[p.id]=(cart[p.id]||0)+1;renderCart();toast('＋ 1 '+p.name+' · '+fmt(priceOf(p.id)));return true}
+function scanAdd(code){if(/^BF1:/.test(String(code||'').trim()))return mkScan(code);const wb=weighCode(code);if(wb){const p=wb.p,left=avail(p)-(cart[p.id]||0);if(wb.qty>left+1e-9){toast(p.name+' : stock insuffisant.');return false}cart[p.id]=r4((cart[p.id]||0)+wb.qty);renderCart();toast('＋ '+qtxt(wb.qty,p.unit)+' '+(p.unit||'')+' '+p.name+' · '+fmt(Math.round(wb.qty*priceOf(p.id))));return true}const p=scanFind(code);if(!p){toast('Aucun produit avec le code « '+code+' ». Ajoutez ce code dans la fiche produit.');return false}if((cart[p.id]||0)>=avail(p)){toast(p.name+' : stock épuisé en boutique.');return false}cart[p.id]=(cart[p.id]||0)+1;renderCart();toast('＋ 1 '+p.name+' · '+fmt(priceOf(p.id)));return true}
 function scanStop(){clearInterval(scanTimer);scanTimer=null;if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}}
 async function scanOpen(){scanStop();
   modal('Scanner un produit',`<div class="scanbox"><video id="scanV" playsinline muted></video><span class="scanline"></span></div><p class="mute" id="scanMsg">Placez le code-barres ou le code QR du produit devant la caméra.</p>
@@ -3924,14 +3924,15 @@ function mkCard(o){const c=o.client||{},open=mkHolds(o),late=o.st==='nouvelle'&&
   <div class="mk-it">${(o.items||[]).map(i=>{const p=prod(i.pid);return`<div class="row" style="padding:4px 0"><span class="grow">${esc(qtxt(i.qty,i.unit))} × ${esc(i.name)}${!p?' <span class="tag out">'+esc(L('article supprimé'))+'</span>':''}</span><b class="num">${fmt(i.qty*i.price)}</b></div>`}).join('')}
   ${o.fee?`<div class="row" style="padding:4px 0"><span class="grow">${esc(L('Frais de livraison'))}</span><b class="num">${fmt(o.fee)}</b></div>`:''}<div class="row" style="padding:4px 0"><b class="grow">${esc(L('Total à encaisser'))}</b><b class="num">${fmt(o.total)}</b></div></div>
   ${o.st==='refusee'&&o.why?`<p class="mute">${esc(L('Motif'))} : ${esc(o.why)}</p>`:''}${o.sale?`<p class="mute">${esc(L('Vente'))} n° ${esc(o.sale)}</p>`:''}
-  ${open||late?`<p class="mute">${esc(L('Code de retrait donné au client'))} : <b>${esc(o.code||'')}</b>. ${esc(L('Demandez-le avant de remettre la commande.'))}</p><div class="actions" style="justify-content:flex-start">
+  ${open||late?`<p class="mute">${esc(L('Avant de remettre la commande : scannez le QR code du client ou saisissez son code.'))}</p><div class="actions" style="justify-content:flex-start">
     ${o.st==='nouvelle'&&!late?`<button type="button" class="btn sm main" data-act="mkacc" data-id="${esc(o.id)}">${esc(L('Accepter'))}</button>`:''}
     ${o.st==='acceptee'?`<button type="button" class="btn sm" data-act="mkready" data-id="${esc(o.id)}">${esc(L(o.mode==='livraison'?'En route':'Prête'))}</button>`:''}
-    ${o.st!=='nouvelle'?`<button type="button" class="btn sm main" data-act="mkcash" data-id="${esc(o.id)}">${esc(L('Encaisser'))}</button>`:''}
+    ${o.st!=='nouvelle'?`<button type="button" class="btn sm main" data-act="mkcash" data-id="${esc(o.id)}">${esc(L('Remettre et encaisser'))}</button>`:''}
     <a class="btn sm" href="${esc(waUrl(c.tel||'',L('Bonjour')+' '+(c.name||'')+', '+L('votre commande')+' '+o.no+' '+L('chez')+' '+shop.name+' : '))}" target="_blank" rel="noopener">WhatsApp</a>
     <button type="button" class="btn sm" data-act="mkref" data-id="${esc(o.id)}">${esc(L(late?'Classer':'Refuser'))}</button></div>`:''}</div>`}
 function vWeb(){const O=mkOpen(),D=((MK&&MK.list)||[]).filter(o=>!mkHolds(o)).sort((a,b)=>(b.done||b.t)-(a.done||a.t)).slice(0,30),C=mkCfg();
   return`${!C.on?`<div class="card"><p>${esc(L('Votre boutique en ligne est fermée : les clients ne peuvent pas commander.'))}</p>${isAdm()?`<div class="actions"><button class="btn main" data-act="mkset">${esc(L('Ouvrir ma boutique en ligne'))}</button></div>`:''}</div>`:''}
+  <div class="actions" style="justify-content:flex-start;margin:0 0 6px"><button type="button" class="btn main" data-act="mkscan">${ic('scan')}${esc(L('Scanner le QR code d’un client'))}</button></div>
   <h2>${esc(L('À traiter'))} (${O.length})</h2>${O.length?O.map(mkCard).join(''):`<div class="card"><p class="mute">${esc(L('Aucune commande en cours. Les nouvelles commandes apparaissent ici automatiquement.'))}</p></div>`}
   ${D.length?`<details class="card"><summary><b>${esc(L('Commandes terminées'))} (${D.length})</b></summary>${D.map(mkCard).join('')}</details>`:''}`}
 const mkOrder=id=>((MK&&MK.list)||[]).find(o=>o.id===id);
@@ -3943,6 +3944,24 @@ function mkCash(o){cartReset();let miss=0;mkFrom=o.id;
   if(o.fee>0){const id='x'+newId();XP[id]={id,name:L('Frais de livraison'),cat:'Hors catalogue',unit:'pièce',price:o.fee,cost:0,qty:1e9,min:0,code:'',x:true,mk:1,ok:'commande en ligne '+o.no,okBy:'admin',okQ:1};cart[id]=1}
   const c=o.client||{};client={name:c.name||'',tel:c.tel||'',adr:c.adr||'',mail:'',ifu:''};desc=(L('Commande en ligne')+' '+o.no+(o.note?' · '+o.note:'')).slice(0,240);
   tab='caisse';csub='vendre';render();scrollTo(0,0);toast(miss?L('Commande chargée : certains articles manquent en stock, vérifiez les quantités.'):L('Commande chargée dans la caisse : choisissez le paiement puis enregistrez la vente.'))}
+
+/* -- remise d'une commande en ligne : le QR code ou le code du client est vérifié avant -- */
+function mkTry(o){const k='bf:mktry:'+o.id,t=lsJ(k,{n:0,t:0});if(t.n>=5&&Date.now()-t.t<10*6e4){toast(L('Trop de codes faux : patientez 10 minutes ou demandez à l’administrateur.'));return false}return true}
+function mkBad(o){const k='bf:mktry:'+o.id,t=lsJ(k,{n:0,t:0});lsS(k,{n:(t.n>=5?0:t.n)+1,t:Date.now()});audit('refus','Commande en ligne '+o.no+' : code de retrait incorrect')}
+function mkGo(o,how,why){o.ver={t:Date.now(),by:user?.name||'',how,...(why?{why}:{})};save(K('orders'));audit('action','Commande en ligne '+o.no+' vérifiée ('+how+(why?' · '+why:'')+')');try{localStorage.removeItem('bf:mktry:'+o.id)}catch(e){}scanStop();closeM();mkCash(o)}
+function mkScan(raw){const m=String(raw||'').trim().match(/^BF1:([\w-]+):([\w-]+):(\d{4,8})$/);if(!m){toast(L('Ce QR code n’est pas un code de commande Boutique Facile.'));return false}
+  if(m[1]!==shop.id){toast(L('Ce QR code est celui d’une commande d’une autre boutique.'));return false}
+  const o=mkOrder(m[2]);if(!o){toast(L('Commande introuvable sur cet appareil : touchez « Synchroniser » puis réessayez.'));syncNow();return false}
+  if(!MK_OPEN.includes(o.st)){toast(L('Commande')+' '+o.no+' : '+L(MK_ST[o.st]||o.st));return false}
+  if(!mkTry(o))return false;if(String(o.code)!==m[3]){mkBad(o);toast(L('QR code non valable pour cette commande.'));return false}
+  mkGo(o,'QR code');toast(L('QR code valable : commande')+' '+o.no+' '+L('chargée dans la caisse.'));return true}
+function mkVerify(o){if(!mkTry(o))return;
+  modal(L('Remettre la commande')+' '+o.no,`<p>${esc((o.client&&o.client.name)||'')} · <b>${fmt(o.total)}</b></p><p class="mute">${esc(L('Scannez le QR code affiché sur le téléphone du client, ou saisissez le code qu’il vous donne.'))}</p>
+  <div class="actions" style="justify-content:flex-start"><button type="button" class="btn main" data-act="scan">${ic('scan')}${esc(L('Scanner le QR code du client'))}</button></div>
+  ${field('mkc',esc(L('Code du client')),'','text','inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Ex. : 482913"')}
+  ${isAdm()?`<details style="margin-top:10px"><summary class="mute">${esc(L('Le client n’a plus son code ?'))}</summary><p class="mute">${esc(L('Vérifiez son identité et son numéro de téléphone, puis indiquez pourquoi. Ce sera noté dans l’historique.'))}</p><div class="fld"><input id="mkwhy" maxlength="120" placeholder="${esc(L('Ex. : téléphone perdu, pièce d’identité vérifiée'))}"><button type="button" class="btn" data-act="mknocode" data-id="${esc(o.id)}">${esc(L('Remettre sans code'))}</button></div></details>`:''}`,
+  v=>{const c=String(v.mkc||'').replace(/\D/g,'');if(!c){toast(L('Saisissez le code du client ou scannez son QR code.'));return false}if(!mkTry(o))return false;
+    if(c!==String(o.code)){mkBad(o);toast(L('Code incorrect. Vérifiez avec le client.'));return false}setTimeout(()=>mkGo(o,'code saisi'),0)},'Vérifier le code')}
 
 /* ---------- actions ---------- */
 async function checkout(){
@@ -4023,7 +4042,9 @@ document.addEventListener('click',e=>{
     case'mkacc':{const o=mkOrder(id);if(o&&o.st==='nouvelle'){mkSet(o,'acceptee');render();toast(L('Commande')+' '+o.no+' '+L('acceptée : le client le voit dans son suivi.'))}break}
     case'mkready':{const o=mkOrder(id);if(o&&o.st==='acceptee'){mkSet(o,'prete');render();toast(L('Commande')+' '+o.no+' : '+L(o.mode==='livraison'?'en route.':'prête à retirer.'))}break}
     case'mkref':{const o=mkOrder(id);if(o)mkRefuse(o);break}
-    case'mkcash':{const o=mkOrder(id);if(o&&MK_OPEN.includes(o.st))mkCash(o);break}
+    case'mkcash':{const o=mkOrder(id);if(o&&MK_OPEN.includes(o.st))mkVerify(o);break}
+    case'mkscan':scanOpen();break;
+    case'mknocode':{const o=mkOrder(id),w=String(($('#mkwhy')||{}).value||'').trim();if(!o||!isAdm())break;if(w.length<5){toast(L('Indiquez pourquoi (5 caractères au moins).'));break}mkGo(o,'sans code, accord de l’administrateur',w.slice(0,120));break}
     case'holdtake':holdTake(id);break;
     case'holddel':confirmBtn(el,L('Supprimer ?'),()=>{const h=holds().find(x=>x.id===id);holdSet(holds().filter(x=>x.id!==id));if(h)audit('facture','Vente en attente supprimée · '+fmt(h.total));render();holdModal()});break;
     case'relance':relance(id);break;

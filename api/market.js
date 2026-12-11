@@ -15,7 +15,7 @@ function pubShop(T){const h=T.shop,m=h.mk;return{id:h.id,name:s(h.name,80),city:
 function reservedBy(O){const m={};(O.list||[]).filter(holds).forEach(o=>(o.items||[]).forEach(i=>{m[i.pid]=(m[i.pid]||0)+(+i.qty||0)}));return m}
 const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0)-(res[p.id]||0));
 function pubItems(P,O){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>({id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:+p.price,avail:availOf(p,res),img:typeof p.img==='string'&&p.img.length<40000&&/^data:image\//.test(p.img)?p.img:''}))}
-const pubOrder=o=>({no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,total:o.total,code:o.code,sale:o.sale||''});
+const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,total:o.total,code:o.code,sale:o.sale||''});
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
@@ -31,7 +31,7 @@ module.exports=async(req,res)=>{
       const c=isO(q.client)?q.client:{},name=s(c.name,60),tel=s(c.tel,30).replace(/[^\d+ ]/g,''),adr=s(c.adr,160);if(name.length<2||tel.replace(/\D/g,'').length<8)return L.err(res,400,'client');
       const mode=q.mode==='livraison'?'livraison':'retrait';if(mode==='livraison'&&!sh.livraison||mode==='retrait'&&!sh.retrait)return L.err(res,400,'mode');if(mode==='livraison'&&adr.length<4)return L.err(res,400,'adr');
       const want=(Array.isArray(q.items)?q.items:[]).slice(0,60);if(!want.length)return L.err(res,400,'items');
-      const tk=L.rnd(16),code=String(L.crypto.randomInt(1000,10000)),oid='w'+L.rnd(8);let bad=null,order=null;
+      const tk=L.rnd(16),code=String(L.crypto.randomInt(100000,1000000)),oid='w'+L.rnd(8);let bad=null,order=null;
       if(await L.limited('mks:'+id,200,86400))return L.err(res,429,'too_many');
       /* écriture sans perte : le stock et les commandes sont relus juste avant d'enregistrer */
       const ok=await L.update(d.D,d.R,id+'_orders',raw=>{let O;try{O=JSON.parse(raw||'null')||{list:[],seq:0}}catch(e){O={list:[],seq:0}}O.list=Array.isArray(O.list)?O.list:[];
