@@ -10,11 +10,31 @@ async function shopData(id){if(!/^[\w-]{4,40}$/.test(id))return null;const r=awa
   const D=r.ns+':d',[tm,pr,od]=await L.pipe([['HGET',D,'team'],['HGET',D,id+'_products'],['HGET',D,id+'_orders']]);
   let T,P,O;try{T=JSON.parse(tm||'null');P=JSON.parse(pr||'null')||{list:[]};O=JSON.parse(od||'null')||{list:[]}}catch(e){return null}
   if(!T||!isO(T.shop)||T.shop.id!==id||!isO(T.shop.mk)||!T.shop.mk.on)return null;return{r,T,P,O,D,R:r.ns+':r'}}
-function pubShop(T){const h=T.shop,m=h.mk;return{id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
+function pubShop(T,IX){const h=T.shop,m=h.mk;return{cover:IX&&IX._cover&&IX._cover[0]?imgUrl(h.id,'_cover',1,IX._cover[0]):'',id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
   desc:s(m.desc,300),hours:s(m.hours,120),retrait:m.retrait!==false,livraison:!!m.livraison,fee:Math.max(0,Math.round(+m.fee||0)),zone:s(m.zone,160),logo:typeof h.logo==='string'&&h.logo.length<60000&&/^data:image\//.test(h.logo)?h.logo:''}}
 function reservedBy(O){const m={};(O.list||[]).filter(holds).forEach(o=>(o.items||[]).forEach(i=>{m[i.pid]=(m[i.pid]||0)+(+i.qty||0)}));return m}
 const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0)-(res[p.id]||0));
-function pubItems(P,O){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>({id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:+p.price,avail:availOf(p,res),img:typeof p.img==='string'&&p.img.length<40000&&/^data:image\//.test(p.img)?p.img:''}))}
+/* photos de la vitrine : servies comme de vraies images (mises en cache), gardées hors des données synchronisées */
+const IMG_RE=/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
+const vOf=d=>L.sha(String(d)).slice(0,12);
+const imgUrl=(sid,pid,i,v)=>'/api/market?a=img&id='+encodeURIComponent(sid)+'&p='+encodeURIComponent(pid)+'&i='+i+'&v='+v;
+async function imgIdx(sid){const a=await L.kv1('HGETALL','bf:mkimgi:'+sid)||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){}}return m}
+function pubItems(P,O,IX,sid){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>{const main=typeof p.img==='string'&&IMG_RE.test(p.img)?imgUrl(sid,p.id,0,vOf(p.img)):'',ex=((IX&&IX[p.id])||[]).map((v,i)=>v?imgUrl(sid,p.id,i+1,v):'').filter(Boolean);
+  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:+p.price,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600)}})}
+async function imgGet(q,res){const id=String(q.id||''),pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{4,40}$/.test(id)||!/^[\w-]{1,40}$/.test(pid)||i<0||i>3)return L.err(res,400,'img');
+  let d='';if(i===0){const sd=await shopData(id);const p=sd&&(sd.P.list||[]).find(x=>isO(x)&&x.id===pid&&x.pub);d=p&&p.img||''}
+  else{const r=await L.getShop(id);if(r&&!L.isRO(r))d=await L.kv1('HGET','bf:mkimg:'+id,pid+':'+i)||''}
+  const m=String(d).match(IMG_RE);if(!m)return L.err(res,404,'img');const buf=Buffer.from(m[2],'base64');
+  res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, s-maxage=31536000, immutable');res.setHeader('Content-Length',buf.length);res.end(buf)}
+/* ajout ou retrait d'une photo par l'administrateur de la boutique (code administrateur) */
+async function imgSet(q,res,del){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return L.err(res,403,'key');const ko=await L.keyOf(k);if(!ko||ko.r!=='a')return L.err(res,403,'role');
+  const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec||L.isRO(rec))return L.err(res,403,'shop');
+  const pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{1,40}$/.test(pid)||i<1||i>3||(pid==='_cover'&&i!==1))return L.err(res,400,'img');
+  const IK='bf:mkimgi:'+sid;let cur;try{cur=JSON.parse(await L.kv1('HGET',IK,pid)||'null')}catch(e){cur=null}cur=Array.isArray(cur)?cur.slice(0,3):[];while(cur.length<3)cur.push('');
+  if(del){await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i);cur[i-1]=''}
+  else{if(await L.limited('mkimg:'+sid,400,86400))return L.err(res,429,'too_many');const d=String(q.data||'');if(!IMG_RE.test(d)||d.length>450000)return L.err(res,400,'data');await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i,d);cur[i-1]=vOf(d)}
+  if(cur.some(Boolean))await L.kv1('HSET',IK,pid,JSON.stringify(cur));else await L.kv1('HDEL',IK,pid);
+  return L.ok(res,{sid,list:cur.map((v,j)=>v?imgUrl(sid,pid,j+1,v):'')})}
 const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,total:o.total,code:o.code,sale:o.sale||''});
 /* ---------- compte client (facultatif) : connexion par un code envoyé à l'adresse e-mail ---------- */
 const MAIL_KEY=process.env.BREVO_API_KEY||'',MAIL_FROM=process.env.MAIL_FROM||'',MAIL_NAME=process.env.MAIL_FROM_NAME||'Marché Boutique Facile';
@@ -57,7 +77,10 @@ module.exports=async(req,res)=>{
     if(ACC.includes(a))return await account(a,q,req,res);
     if(a==='shops'){const all=await L.kv1('HGETALL','bf:mk:idx')||[],list=[];for(let i=0;i<all.length;i+=2){try{list.push(JSON.parse(all[i+1]))}catch(e){}}
       list.sort((x,y)=>(y.t||0)-(x.t||0));return L.ok(res,{list:list.slice(0,300)})}
-    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');return L.ok(res,{shop:pubShop(d.T),items:pubItems(d.P,d.O)})}
+    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);return L.ok(res,{shop:pubShop(d.T,IX),items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+    if(a==='img')return await imgGet(q,res);
+    if(a==='imgput'||a==='imgdel'){if(req.method!=='POST')return L.err(res,405,'method');return await imgSet(q,res,a==='imgdel')}
+    if(a==='imgs'){const id=String(q.id||'');if(!/^[\w-]{4,40}$/.test(id))return L.err(res,400,'id');const IX=await imgIdx(id),out={};for(const[k,v]of Object.entries(IX))out[k]=(v||[]).map((x,j)=>x?imgUrl(id,k,j+1,x):'');return L.ok(res,{list:out})}
     if(a==='track'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const tk=String(q.tk||''),ids=String(q.o||'').split(',').slice(0,20),out=[];
       for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{name:s(o.cour.name,60),tel:s(o.cour.tel,30)}:null,disp:o.disp||null})}return L.ok(res,{orders:out})}
     if(a==='order'){if(req.method!=='POST')return L.err(res,405,'method');

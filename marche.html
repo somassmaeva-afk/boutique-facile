@@ -38,6 +38,38 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input[type=
 .pdfb{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0}.qrw{display:flex;justify-content:center;margin:8px 0}.qrw svg{width:200px;height:200px;border-radius:12px;border:1px solid var(--line);background:#fff}
 .inst{display:flex;gap:10px;align-items:center;margin:12px 14px 0}.inst .grow{flex:1}#inst[hidden]{display:none}@media(min-width:1010px){.inst{max-width:952px;margin:12px auto 0}}
 footer{text-align:center;color:var(--mute);font-size:13px;margin-top:30px}footer.pro{margin:0 auto;padding:0 14px 110px;max-width:980px}footer.pro a{display:inline-block;color:var(--brand);font-weight:600;text-decoration:none;padding:10px 14px;border:1.5px dashed var(--line);border-radius:14px;background:#fff}
+img{transition:opacity .35s ease}.it .ph img,.car img,.cover img{opacity:0}.it .ph img.ld,.car img.ld,.cover img.ld{opacity:1}
+.it .ph,.it>b{cursor:pointer}.it{transition:transform .2s,box-shadow .25s}
+@media(hover:hover){.it:hover{transform:translateY(-3px);box-shadow:0 14px 30px -16px rgba(30,40,90,.35)}.it:hover .ph img{transform:scale(1.04)}}
+.it .ph img{transition:opacity .35s ease,transform .5s ease}
+.cover{margin:-16px -14px 0;height:180px;overflow:hidden;background:linear-gradient(120deg,var(--brand),var(--brand2))}.cover img{width:100%;height:100%;object-fit:cover}
+.cover+.card{position:relative;margin-top:-36px}
+@media(min-width:700px){.cover{height:260px;margin:0;border-radius:18px}}
+body.noscroll{overflow:hidden}
+#sheet{position:fixed;inset:0;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sh-bg{position:absolute;inset:0;background:rgba(15,18,40,.55)}
+.sheet{position:relative;background:var(--panel);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+@media(min-width:700px){#sheet{align-items:center}.sheet{border-radius:22px}}
+.sh-x{position:absolute;top:10px;right:10px;z-index:2;width:38px;height:38px;border-radius:50%;border:0;background:rgba(255,255,255,.92);font-size:18px;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.2)}
+.car{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;aspect-ratio:1;background:#eef0fb;scrollbar-width:none}.car::-webkit-scrollbar{display:none}
+.car img{flex:none;width:100%;height:100%;object-fit:cover;scroll-snap-align:center;cursor:zoom-in}
+.car.none{display:grid;place-items:center;aspect-ratio:16/9;font-size:48px;font-weight:800;color:var(--brand)}
+.dots{display:flex;gap:6px;justify-content:center;margin:-22px 0 8px;position:relative}.dots i{width:8px;height:8px;border-radius:50%;background:rgba(255,255,255,.6);box-shadow:0 0 0 1px rgba(0,0,0,.15);transition:width .25s,background .25s}.dots i.on{width:22px;border-radius:99px;background:#fff}
+.sh-b{padding:14px 18px}.sh-b h2{margin:4px 0}.sh-b .desc{white-space:pre-line;line-height:1.5}
+.sh-a{display:flex;gap:10px;align-items:center;margin-top:14px}.sh-a .btn.main{flex:1}
+#zoom{position:fixed;inset:0;z-index:30;background:#000;display:flex}#zoom .zw{flex:1;overflow:auto;touch-action:pinch-zoom pan-x pan-y;display:grid;place-items:center}#zoom img{max-width:100%;max-height:100vh;opacity:1}
+@media(prefers-reduced-motion:no-preference){
+ .items.anim>.it{animation:itIn .45s cubic-bezier(.2,.9,.3,1) both}
+ .items.anim>.it:nth-child(2){animation-delay:.05s}.items.anim>.it:nth-child(3){animation-delay:.1s}.items.anim>.it:nth-child(4){animation-delay:.15s}.items.anim>.it:nth-child(5){animation-delay:.2s}.items.anim>.it:nth-child(n+6){animation-delay:.25s}
+ @keyframes itIn{from{opacity:0;transform:translateY(16px) scale(.98)}}
+ .shops>.shop{animation:itIn .4s both}.shops>.shop:nth-child(2){animation-delay:.05s}.shops>.shop:nth-child(n+3){animation-delay:.1s}
+ .sheet{animation:shUp .35s cubic-bezier(.2,1,.3,1)}@keyframes shUp{from{transform:translateY(60px);opacity:0}}.sh-bg{animation:fadeI .25s}@keyframes fadeI{from{opacity:0}}
+ #zoom{animation:fadeI .2s}
+ .bar .in b.bump{animation:bump .4s cubic-bezier(.2,1.6,.4,1)}@keyframes bump{40%{transform:scale(1.18);color:var(--brand)}}
+ .bar:not([hidden]){animation:shUp .3s ease-out}
+ .cover img.ld{animation:kb 14s ease-in-out infinite alternate}@keyframes kb{to{transform:scale(1.08)}}
+ .btn,.chip,.qty button,.add{transition:transform .15s,background .2s,box-shadow .2s}.btn:active,.chip:active,.qty button:active,.add:active{transform:scale(.95)}
+}
 </style></head><body>
 <header class="top"><a href="/marche">🛍️ Marché Boutique Facile</a><span class="sp"></span><button type="button" id="accb" data-act="acct" hidden>Se connecter</button><button type="button" data-act="mine">Mes commandes</button></header>
 <div class="card inst" id="inst" hidden></div><main id="v"><p class="mute">Chargement…</p></main><footer class="pro"><a href="/">🏪 Vous êtes commerçant ? Gérez votre boutique et vendez en ligne ›</a></footer><div class="bar" id="bar" hidden></div>
@@ -114,16 +146,16 @@ function drawList(){const L=LIST.filter(x=>!lq||(x.name+' '+x.city+' '+x.desc).t
   <input class="search" id="lq" type="search" placeholder="Chercher une boutique, une ville…" value="${esc(lq)}">
   <div class="shops">${L.map(x=>`<button type="button" class="card shop" data-act="open" data-id="${esc(x.id)}"><span class="lg">${x.logo?`<img src="${esc(x.logo)}" alt="">`:esc(ini(x.name))}</span><span><b>${esc(x.name)}</b><small class="mute">${esc([x.city,x.country].filter(Boolean).join(' · '))}</small><span class="tags">${x.retrait?'<span class="tag">Retrait en boutique</span>':''}${x.livraison?'<span class="tag">Livraison</span>':''}</span></span></button>`).join('')||'<div class="card empty"><b>Aucune boutique pour l’instant.</b></div>'}</div><footer>Marché Boutique Facile</footer>`}
 async function shopV(id){view='shop';$('#v').innerHTML='<p class="mute">Chargement de la boutique…</p>';
-  try{const j=await api('shop',{id});S=j.shop;IT=j.items}catch(e){$('#v').innerHTML=`<div class="card empty"><b>Cette boutique n’est pas disponible en ligne.</b><p><a href="/marche">Voir les autres boutiques</a></p></div>`;bar();return}
+  try{const j=await api('shop',{id});S=j.shop;IT=j.items;animNext=true}catch(e){$('#v').innerHTML=`<div class="card empty"><b>Cette boutique n’est pas disponible en ligne.</b><p><a href="/marche">Voir les autres boutiques</a></p></div>`;bar();return}
   cart=lsJ('mk:cart:'+S.id,{});for(const k of Object.keys(cart)){const i=IT.find(x=>x.id===k);if(!i||!(i.avail>0))delete cart[k];else cart[k]=Math.min(cart[k],i.avail)}document.title=S.name+' · Marché Boutique Facile';drawShop()}
 function drawShop(){const cats=[...new Set(IT.map(i=>i.cat||'Divers'))].sort((a,b)=>a.localeCompare(b,'fr'));
   const L=IT.filter(i=>(!cat||(i.cat||'Divers')===cat)&&(!q||i.name.toLowerCase().includes(q.toLowerCase())));
   $('#v').innerHTML=`<button class="back" data-act="home">‹ Toutes les boutiques</button>
-  <div class="card" style="display:flex;gap:14px;align-items:center"><span class="lg" style="width:64px;height:64px">${S.logo?`<img src="${esc(S.logo)}" alt="">`:esc(ini(S.name))}</span><div><h1 style="margin:0">${esc(S.name)}</h1><small class="mute">${esc([S.city,S.country].filter(Boolean).join(' · '))}${S.hours?' · '+esc(S.hours):''}</small><div class="tags">${S.retrait?'<span class="tag">Retrait en boutique</span>':''}${S.livraison?`<span class="tag">Livraison${S.fee?' · '+esc(fmt(S.fee)):''}</span>`:''}</div></div></div>
+  ${S.cover?`<div class="cover"><img src="${esc(S.cover)}" alt=""></div>`:''}<div class="card" style="display:flex;gap:14px;align-items:center"><span class="lg" style="width:64px;height:64px">${S.logo?`<img src="${esc(S.logo)}" alt="">`:esc(ini(S.name))}</span><div><h1 style="margin:0">${esc(S.name)}</h1><small class="mute">${esc([S.city,S.country].filter(Boolean).join(' · '))}${S.hours?' · '+esc(S.hours):''}</small><div class="tags">${S.retrait?'<span class="tag">Retrait en boutique</span>':''}${S.livraison?`<span class="tag">Livraison${S.fee?' · '+esc(fmt(S.fee)):''}</span>`:''}</div></div></div>
   ${S.desc?`<p>${esc(S.desc)}</p>`:''}
   <input class="search" id="q" type="search" placeholder="Chercher un article…" value="${esc(q)}">
   ${cats.length>1?`<div class="chips"><button class="chip" data-act="cat" data-v="" aria-pressed="${!cat}">Tout</button>${cats.map(c=>`<button class="chip" data-act="cat" data-v="${esc(c)}" aria-pressed="${cat===c}">${esc(c)}</button>`).join('')}</div>`:''}
-  <div class="items">${L.map(i=>{const n=cart[i.id]||0,step=/kg|litre|mètre/.test(i.unit)?0.5:1;return`<div class="card it"><div class="ph">${i.img?`<img src="${esc(i.img)}" alt="" loading="lazy">`:esc(ini(i.name))}</div><b>${esc(i.name)}</b><span class="price">${fmt(i.price)} <small class="mute">/ ${esc(i.unit||'pièce')}</small></span>${i.avail>0?(i.avail<=5?`<small class="mute">Plus que ${qtx(i.avail)}</small>`:''):'<span class="out">Épuisé</span>'}
+  <div class="items${animNext?' anim':''}">${(animNext=false,'')}${L.map(i=>{const n=cart[i.id]||0,step=/kg|litre|mètre/.test(i.unit)?0.5:1;return`<div class="card it"><div class="ph" data-act="detail" data-id="${esc(i.id)}">${i.img?`<img src="${esc(i.img)}" alt="" loading="lazy">`:esc(ini(i.name))}</div><b data-act="detail" data-id="${esc(i.id)}">${esc(i.name)}</b><span class="price">${fmt(i.price)} <small class="mute">/ ${esc(i.unit||'pièce')}</small></span>${i.avail>0?(i.avail<=5?`<small class="mute">Plus que ${qtx(i.avail)}</small>`:''):'<span class="out">Épuisé</span>'}
    ${n?`<div class="qty"><button data-act="minus" data-id="${esc(i.id)}" data-s="${step}" aria-label="Retirer">−</button><span>${qtx(n)}</span><button data-act="plus" data-id="${esc(i.id)}" data-s="${step}" aria-label="Ajouter" ${n+step>i.avail+1e-9?'disabled':''}>+</button></div>`:`<button class="add" data-act="plus" data-id="${esc(i.id)}" data-s="${step}" ${i.avail>0?'':'disabled'}>Ajouter</button>`}</div>`}).join('')||'<div class="card empty" style="grid-column:1/-1"><b>Aucun article trouvé.</b></div>'}</div>`;bar()}
 function checkoutV(err=''){view='checkout';bar();const sub=cartSum(),c=lsJ('mk:me',{}),mode=checkoutV.mode||(S.retrait?'retrait':'livraison'),fee=mode==='livraison'?S.fee:0;
   $('#v').innerHTML=`<button class="back" data-act="toshop">‹ Retour aux articles</button><h1>Ma commande chez ${esc(S.name)}</h1>
@@ -245,8 +277,24 @@ async function accSubmit(f){const b=$('#go');if(b){b.disabled=true}const v=Objec
     else if(f.id==='pf'){const prof={name:v.name,tel:v.tel,adr:v.adr};lsS('mk:me',prof);const j=await api('mesave',{ses:SES(),prof},true);setUser(j.user);accV('');const e=$('#err');if(e){e.style.color='var(--ok)';e.textContent='Enregistré ✓'}}}
   catch(e){if(e.code==='expired')accStep='mail';if(e.code==='session'){lsS('mk:ses','');lsS('mk:acct',null);hdr()}accV(accErr(e.code))}}
 api('cfg').then(j=>{MAIL=!!j.mail;hdr()}).catch(()=>{});
+/* -- fiche article : photos à faire défiler, zoom, description -- */
+let SHI=null,animNext=true;
+function sheetV(){const i=IT.find(x=>x.id===SHI);let el=$('#sheet');if(!i){if(el)el.remove();document.body.classList.remove('noscroll');return}
+  if(!el){el=document.createElement('div');el.id='sheet';document.body.appendChild(el);document.body.classList.add('noscroll')}
+  const P=i.photos&&i.photos.length?i.photos:[],n=cart[i.id]||0,step=/kg|litre|mètre/.test(i.unit)?0.5:1,keep=$('#car')?$('#car').scrollLeft:0;
+  el.innerHTML=`<div class="sh-bg" data-act="shclose"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="${esc(i.name)}"><button class="sh-x" data-act="shclose" aria-label="Fermer">✕</button>
+  ${P.length?`<div class="car" id="car">${P.map((u,k)=>`<img src="${esc(u)}" alt="${esc(i.name)} – photo ${k+1}" data-act="zoom" data-k="${k}">`).join('')}</div>${P.length>1?`<div class="dots">${P.map((u,k)=>`<i class="${k?'':'on'}"></i>`).join('')}</div>`:''}`:`<div class="car none"><span>${esc(ini(i.name))}</span></div>`}
+  <div class="sh-b"><h2>${esc(i.name)}</h2><div class="price">${fmt(i.price)} <small class="mute">/ ${esc(i.unit||'pièce')}</small></div>
+  ${i.avail>0?`<small class="mute">${i.avail<=5?'Plus que '+qtx(i.avail)+' en stock':'En stock'}</small>`:'<span class="out">Épuisé</span>'}
+  ${i.desc?`<p class="desc">${esc(i.desc)}</p>`:''}
+  <div class="sh-a">${n?`<div class="qty"><button data-act="minus" data-id="${esc(i.id)}" data-s="${step}" aria-label="Retirer">−</button><span>${qtx(n)}</span><button data-act="plus" data-id="${esc(i.id)}" data-s="${step}" aria-label="Ajouter" ${n+step>i.avail+1e-9?'disabled':''}>+</button></div><button class="btn main" data-act="shclose">Continuer</button>`:`<button class="btn main wide" data-act="plus" data-id="${esc(i.id)}" data-s="${step}" ${i.avail>0?'':'disabled'}>Ajouter au panier · ${fmt(i.price*step)}</button>`}</div></div></div>`;
+  const car=$('#car');if(car){car.scrollLeft=keep;car.addEventListener('scroll',()=>{const k=Math.round(car.scrollLeft/car.clientWidth);document.querySelectorAll('#sheet .dots i').forEach((d,j)=>d.classList.toggle('on',j===k))},{passive:true})}}
+function zoomV(k){const i=IT.find(x=>x.id===SHI);if(!i||!i.photos||!i.photos[k])return;const z=document.createElement('div');z.id='zoom';z.innerHTML=`<button class="sh-x" data-act="zoomx" aria-label="Fermer">✕</button><div class="zw"><img src="${esc(i.photos[k])}" alt="${esc(i.name)}"></div>`;document.body.appendChild(z)}
+document.addEventListener('load',e=>{const t=e.target;if(t&&t.tagName==='IMG')t.classList.add('ld')},true);
+document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG')t.classList.add('ld')},true);
+addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#zoom'))$('#zoom').remove();else if(SHI){SHI=null;sheetV()}}});
 function route(){const b=sid();if(b)shopV(b);else list();setTimeout(instBar,50)}
-document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;if(SHI&&['home','mine','checkout','toshop','open','acct'].includes(a)){SHI=null;sheetV()}
   if(a==='open'){history.pushState(null,'','/marche?b='+encodeURIComponent(id));q='';cat='';shopV(id);scrollTo(0,0)}
   else if(a==='home'){history.pushState(null,'','/marche');S=null;list();scrollTo(0,0)}
   else if(a==='mine'){mine();scrollTo(0,0)}
@@ -256,8 +304,12 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   else if(a==='accback'){accStep='mail';accV()}
   else if(a==='logout'){api('logout',{ses:SES()},true).catch(()=>{});lsS('mk:ses','');lsS('mk:acct',null);lsS('mk:orders',[]);hdr();accV()}
   else if(a==='noinst'){lsS('mk:noinst',1);instBar()}
-  else if(a==='cat'){cat=el.dataset.v;drawShop()}
-  else if(a==='plus'||a==='minus'){const i=IT.find(x=>x.id===id),st=+el.dataset.s||1;if(!i)return;let n=(cart[id]||0)+(a==='plus'?st:-st);n=Math.round(Math.min(n,i.avail)*1000)/1000;if(n>0)cart[id]=n;else delete cart[id];saveCart();drawShop()}
+  else if(a==='cat'){cat=el.dataset.v;animNext=true;drawShop()}
+  else if(a==='plus'||a==='minus'){const i=IT.find(x=>x.id===id),st=+el.dataset.s||1;if(!i)return;let n=(cart[id]||0)+(a==='plus'?st:-st);n=Math.round(Math.min(n,i.avail)*1000)/1000;if(n>0)cart[id]=n;else delete cart[id];saveCart();drawShop();if(SHI)sheetV();if(a==='plus'){const t=$('#bar .in b');if(t){t.classList.remove('bump');void t.offsetWidth;t.classList.add('bump')}if(navigator.vibrate)navigator.vibrate(15)}}
+  else if(a==='detail'){SHI=id;sheetV()}
+  else if(a==='shclose'){SHI=null;sheetV()}
+  else if(a==='zoom'){zoomV(+el.dataset.k||0)}
+  else if(a==='zoomx'){const z=$('#zoom');if(z)z.remove()}
   else if(a==='checkout'){checkoutV.mode=null;checkoutV();scrollTo(0,0)}
   else if(a==='disp'){const o=MINE.find(x=>x.id===id);if(o)dispV(o)}
   else if(a==='notif'){try{Notification.requestPermission().then(()=>{if(view==='mine')mine()})}catch(x){}}
