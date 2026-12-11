@@ -2,7 +2,7 @@
 const L=require('./_lib.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
-const OPEN=['nouvelle','acceptee','prete'];
+const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
 /* une commande réserve le stock tant qu'elle est en cours (une commande « nouvelle » jamais acceptée ne réserve que 48 h) */
 const holds=o=>isO(o)&&OPEN.includes(o.st)&&!(o.st==='nouvelle'&&Date.now()-o.t>2*L.DAY);
 /* boutique publiée : son espace de données, sa fiche et ses articles */
@@ -24,7 +24,7 @@ module.exports=async(req,res)=>{
       list.sort((x,y)=>(y.t||0)-(x.t||0));return L.ok(res,{list:list.slice(0,300)})}
     if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');return L.ok(res,{shop:pubShop(d.T),items:pubItems(d.P,d.O)})}
     if(a==='track'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const tk=String(q.tk||''),ids=String(q.o||'').split(',').slice(0,20),out=[];
-      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push(pubOrder(o))}return L.ok(res,{orders:out})}
+      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{name:s(o.cour.name,60),tel:s(o.cour.tel,30)}:null,disp:o.disp||null})}return L.ok(res,{orders:out})}
     if(a==='order'){if(req.method!=='POST')return L.err(res,405,'method');
       const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mko:'+ip,15,3600))return L.err(res,429,'too_many');
       const id=String(q.id||''),d=await shopData(id);if(!d)return L.err(res,404,'shop');const sh=pubShop(d.T);
