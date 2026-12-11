@@ -35,9 +35,11 @@ async function limited(key,max,sec){const[n]=await pipe([['INCR','bf:rl:'+key],[
 /* boutiques et abonnements */
 async function getShop(id){const v=await kv1('HGET','bf:shops',id);return v?JSON.parse(v):null}
 const putShop=r=>kv1('HSET','bf:shops',r.id,JSON.stringify(r));
-async function settings(){const v=await kv1('GET','bf:settings');return Object.assign({trialDays:14,contact:''},v?JSON.parse(v):{})}
+/* délais d'alerte (minutes) : une commande restée plus longtemps à la même étape est signalée en retard */
+const AL={nouvelle:15,acceptee:60,prete:120,livraison:120,remise:1440};
+async function settings(){const v=await kv1('GET','bf:settings');const S=Object.assign({trialDays:14,contact:''},v?JSON.parse(v):{});S.al={...AL,...(S.al||{})};return S}
 const isRO=r=>!!r&&(r.status==='blocked'||(r.exp&&Date.now()>r.exp));
-const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
+const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',al:(S&&S.al)||AL,sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
 /* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
