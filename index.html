@@ -1099,6 +1099,7 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
  .crows.g-in>*:nth-child(2){animation-delay:.02s}.crows.g-in>*:nth-child(3){animation-delay:.04s}.crows.g-in>*:nth-child(n+4){animation-delay:.06s}
  .toast,#toast{animation:pgIn .3s cubic-bezier(.2,1.2,.4,1)}
 }
+.cli-go{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:12px 14px;margin:0 0 10px;border-radius:14px;border:1.5px solid color-mix(in srgb,var(--brand) 35%,transparent);background:color-mix(in srgb,var(--brand) 8%,var(--panel));color:var(--ink);text-decoration:none;transition:transform .15s,box-shadow .2s}.cli-go:hover{box-shadow:0 8px 20px -12px color-mix(in srgb,var(--brand) 70%,transparent)}.cli-go:active{transform:scale(.98)}.cli-go .cg-i{font-size:26px}.cli-go b{display:block;color:var(--title)}.cli-go small{color:var(--mute);font-size:13px}.cli-go>span:last-child{font-size:24px;color:var(--brand)}
 </style></head><body class="pre">
 <div class="app"><div class="wrap">
 <header class="top"><div class="topin"><button class="icon menu-b" data-act="drawer" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="drawer"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button><span class="logo" aria-hidden="true">B</span><button class="shop" data-act="go" data-t="entreprise" aria-label="Mon entreprise"><b id="shopName">Boutique Facile</b><small id="sync">Chargement…</small></button><button type="button" id="pendB" class="pend-b" data-act="syncnow" hidden></button>
@@ -2430,10 +2431,11 @@ async function hashPin(salt,pin){
 const loginKey=s=>norm(s).replace(/[\s.\-()]/g,'');
 function vAuth(){
   const up=authTab==='signup';
-  return`<div class="auth"><section class="auth-side"><div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px"><span class="logo">B</span>Boutique Facile</div>
+  return`<div class="auth"><a class="cli-go" href="/marche"><span class="cg-i" aria-hidden="true">🛍️</span><span class="grow"><b>${esc(L('Vous êtes client ?'))}</b><small>${esc(L('Commander dans une boutique, suivre mes commandes'))}</small></span><span aria-hidden="true">›</span></a><section class="auth-side"><div style="display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px"><span class="logo">B</span>Boutique Facile</div>
   <h1>Un seul logiciel pour comprendre, contrôler et développer votre commerce.</h1><p style="color:#d9d0c6">Ventes, stock, factures, clients, fournisseurs et bénéfices, au même endroit. Simple, sur mobile, et même sans connexion.</p>
   <ul><li><b>✓</b>Simple : une vente en deux touches, avec son reçu</li><li><b>✓</b>Sur mobile, partout, même hors connexion</li><li><b>✓</b>Une IA utile qui explique vos chiffres</li><li><b>✓</b>Adaptée à votre pays : devise, adresses, Mobile Money</li><li><b>✓</b>Un prix accessible, avec une offre gratuite</li></ul></section>
-  <section class="card" style="padding:22px">${langSeg()}<div class="steps" aria-hidden="true"><i class="on"></i><i></i></div><small class="mute">Étape 1 sur 2 · Votre compte</small>
+  <section class="card" style="padding:22px">
+  <p class="mute" style="margin:0 0 10px;font-size:13px">${esc(L('Espace commerçant : votre caisse, votre stock et vos ventes.'))}</p>${langSeg()}<div class="steps" aria-hidden="true"><i class="on"></i><i></i></div><small class="mute">Étape 1 sur 2 · Votre compte</small>
   <h2 style="font-size:26px;margin:8px 0 4px">${up?'Créer un compte':'Se connecter'}</h2>
   <div class="seg" role="group" aria-label="Choix"><button data-act="authtab" data-v="login" aria-pressed="${!up}">Connexion</button><button data-act="authtab" data-v="signup" aria-pressed="${up}">Inscription</button></div>
   <form data-form="${up?'signup':'login'}" autocomplete="off">
