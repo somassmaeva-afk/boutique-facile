@@ -7,7 +7,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-size:16px;line-height:1.4}
 button,input,select,textarea{font:inherit;color:inherit}
 header.top{position:sticky;top:0;z-index:5;background:linear-gradient(90deg,var(--brand),var(--brand2));color:#fff;padding:12px 16px;display:flex;align-items:center;gap:12px}
-header.top a{color:#fff;text-decoration:none;font-weight:700;font-size:18px}header.top .sp{flex:1}
+header.top a{color:#fff;text-decoration:none;font-weight:700;font-size:18px}@media(max-width:420px){header.top a{font-size:15px}header.top button{padding:7px 9px;font-size:14px}}header.top .sp{flex:1}
 header.top button{background:rgba(255,255,255,.18);border:0;color:#fff;border-radius:12px;padding:8px 12px;cursor:pointer;font-weight:600}
 main{max-width:980px;margin:0 auto;padding:16px 14px 120px}
 h1{font-size:24px;margin:8px 0 4px}h2{font-size:19px;margin:20px 0 8px}.mute{color:var(--mute)}small{font-size:13px}
@@ -26,7 +26,7 @@ h1{font-size:24px;margin:8px 0 4px}h2{font-size:19px;margin:20px 0 8px}.mute{col
 .bar{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(30,40,90,.08);z-index:6}
 .bar .in{max-width:980px;margin:0 auto;display:flex;gap:12px;align-items:center}.bar b{font-size:19px}
 .btn{border:0;border-radius:14px;padding:12px 18px;font-weight:700;cursor:pointer;background:#eef0fb;color:var(--brand)}.btn.main{background:var(--hot);color:#fff}.btn.wide{width:100%}
-label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input[type=text],input[type=tel],textarea{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
+label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input[type=text],input[type=tel],input[type=email],input:not([type]),textarea{width:100%;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:#fff}
 .mode{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mode label{margin:0;border:1.5px solid var(--line);border-radius:14px;padding:12px;cursor:pointer;font-weight:500}.mode input{margin-right:6px}.mode label:has(input:checked){border-color:var(--brand);background:#eef0fb}
 .row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
 .code{font-size:40px;font-weight:800;letter-spacing:.15em;text-align:center;color:var(--brand);margin:6px 0}
@@ -38,7 +38,7 @@ label{display:block;font-weight:600;font-size:14px;margin:12px 0 5px}input[type=
 .inst{display:flex;gap:10px;align-items:center;margin:12px 14px 0}.inst .grow{flex:1}#inst[hidden]{display:none}@media(min-width:1010px){.inst{max-width:952px;margin:12px auto 0}}
 footer{text-align:center;color:var(--mute);font-size:13px;margin-top:30px}
 </style></head><body>
-<header class="top"><a href="/marche">🛍️ Marché Boutique Facile</a><span class="sp"></span><button type="button" data-act="mine">Mes commandes</button></header>
+<header class="top"><a href="/marche">🛍️ Marché Boutique Facile</a><span class="sp"></span><button type="button" id="accb" data-act="acct" hidden>Se connecter</button><button type="button" data-act="mine">Mes commandes</button></header>
 <div class="card inst" id="inst" hidden></div><main id="v"><p class="mute">Chargement…</p></main><div class="bar" id="bar" hidden></div>
 <script>
 {const QR=(()=>{
@@ -137,7 +137,7 @@ function checkoutV(err=''){view='checkout';bar();const sub=cartSum(),c=lsJ('mk:m
   <p class="err" id="err">${esc(err)}</p><button class="btn main wide" id="go">Envoyer ma commande · ${fmt(sub+fee)}</button></form>`}
 async function send(f){const v=Object.fromEntries(new FormData(f)),mode=v.mode||(S.retrait?'retrait':'livraison');lsS('mk:me',{name:v.name,tel:v.tel,adr:v.adr||lsJ('mk:me',{}).adr||''});
   const b=$('#go');b.disabled=true;b.textContent='Envoi…';
-  try{const j=await api('order',{id:S.id,mode,client:{name:v.name,tel:v.tel,adr:v.adr||''},note:v.note||'',items:Object.entries(cart).map(([pid,qty])=>({pid,qty}))},true);
+  try{const j=await api('order',{id:S.id,ses:SES()||undefined,mode,client:{name:v.name,tel:v.tel,adr:v.adr||''},note:v.note||'',items:Object.entries(cart).map(([pid,qty])=>({pid,qty}))},true);
     const M=lsJ('mk:orders',[]);M.push({sid:S.id,shop:S.name,tel:S.tel,cur:S.cur,id:j.id,tk:j.tk,no:j.order.no,t:j.order.t});lsS('mk:orders',M.slice(-50));cart={};saveCart();doneV(j.order)}
   catch(e){const m={stock:'Un article n’est plus disponible en quantité suffisante : la liste a été mise à jour.',client:'Indiquez votre nom et un numéro de téléphone valide.',adr:'Indiquez l’adresse de livraison.',too_many:'Trop de commandes envoyées : réessayez plus tard.',shop:'Cette boutique ne prend plus de commandes en ligne.'}[e.code]||'Envoi impossible : vérifiez votre connexion et réessayez.';
     if(e.code==='stock'){try{const j=await api('shop',{id:S.id});IT=j.items;for(const k of Object.keys(cart)){const i=IT.find(x=>x.id===k);if(!i||!(i.avail>0))delete cart[k];else cart[k]=Math.min(cart[k],i.avail)}saveCart()}catch(x){}}checkoutV(m)}}
@@ -145,7 +145,7 @@ function doneV(o){view='done';bar();$('#v').innerHTML=`<div class="card" style="
   <p class="mute">${o.mode==='livraison'?'Montrez ce QR code (ou donnez le code) au livreur':'Montrez ce QR code (ou donnez le code) en boutique pour retirer votre commande'}</p>${qrH(S.id,o)}<div class="code">${esc(o.code)}</div>${pdfBtns(S.id,o,S.name,S.cur)}<p class="mute"><small>Le bon de retrait peut être envoyé à la personne qui vient chercher la commande pour vous. Ne le donnez à personne d’autre.</small></p>
   <p class="mute">Suivez l’avancement dans « Mes commandes ». ${S.tel?'Téléphone de la boutique : <b>'+esc(S.tel)+'</b>.':''}</p>
   <button class="btn main" data-act="mine">Suivre ma commande</button> <button class="btn" data-act="toshop">Continuer mes achats</button></div>`}
-async function mine(){view='mine';bar();const M=lsJ('mk:orders',[]);$('#v').innerHTML='<h1>Mes commandes</h1><p class="mute">Chargement…</p>';
+async function mine(){view='mine';bar();if(SES()){$('#v').innerHTML='<h1>Mes commandes</h1><p class="mute">Chargement…</p>';await accSync()}const M=lsJ('mk:orders',[]);$('#v').innerHTML='<h1>Mes commandes</h1><p class="mute">Chargement…</p>';
   const by={};M.forEach(x=>{(by[x.sid+'|'+x.tk]=by[x.sid+'|'+x.tk]||[]).push(x)});const out=[];
   await Promise.all(Object.values(by).map(async g=>{try{const j=await api('track',{id:g[0].sid,tk:g[0].tk,o:g.map(x=>x.id).join(',')});j.orders.forEach(o=>out.push({...o,shop:g[0].shop,stel:g[0].tel,cur:g[0].cur,sid:g[0].sid}))}catch(e){g.forEach(x=>out.push({no:x.no,t:x.t,shop:x.shop,sid:x.sid,st:'?',items:[],total:0,cur:x.cur}))}}));
   out.sort((a,b)=>b.t-a.t);
@@ -191,6 +191,32 @@ const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent),standalone=matchMedia(
 function instBar(){const b=$('#inst');if(!b)return;if(standalone||lsJ('mk:noinst',0)||!(instEv||isIOS)){b.hidden=true;return}b.hidden=false;
   b.innerHTML=`<span style="font-size:26px">📲</span><div class="grow"><b>Installer le marché sur mon téléphone</b><br><small class="mute">${instEv?'Une icône sur l’écran d’accueil, comme une application.':'Touchez le bouton Partager puis « Sur l’écran d’accueil ».'}</small></div>${instEv?'<button class="btn main" data-act="inst">Installer</button>':''}<button class="btn" data-act="noinst" aria-label="Fermer">✕</button>`}
 if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+/* -- compte client facultatif : connexion par un code reçu par e-mail -- */
+let MAIL=false,accStep='mail',accMail='';
+const SES=()=>lsJ('mk:ses',''),ACC=()=>lsJ('mk:acct',null);
+function mergeOrders(list){const M=lsJ('mk:orders',[]),k=new Set(M.map(x=>x.sid+'|'+x.id));for(const x of list||[])if(!k.has(x.sid+'|'+x.id)){M.push(x);k.add(x.sid+'|'+x.id)}M.sort((a,b)=>(a.t||0)-(b.t||0));lsS('mk:orders',M.slice(-100))}
+function setUser(u){lsS('mk:acct',{email:u.email});mergeOrders(u.orders);const me=lsJ('mk:me',{});lsS('mk:me',{name:u.name||me.name||'',tel:u.tel||me.tel||'',adr:u.adr||me.adr||''})}
+async function accSync(){if(!SES())return;try{const j=await api('me',{ses:SES()},true);setUser(j.user);const loc=lsJ('mk:orders',[]);if(loc.length>j.user.orders.length)api('mesave',{ses:SES(),orders:loc},true).catch(()=>{})}catch(e){if(e.code==='session'){lsS('mk:ses','');lsS('mk:acct',null)}}hdr()}
+function hdr(){const b=$('#accb');if(b){b.hidden=!(MAIL||SES());b.textContent=SES()?'👤 Mon compte':'Se connecter'}}
+function accV(err=''){view='acct';bar();const a=ACC(),me=lsJ('mk:me',{});
+  if(SES()&&a){$('#v').innerHTML=`<button class="back" data-act="home">‹ Toutes les boutiques</button><h1>Mon compte</h1><p class="mute">Connecté avec <b>${esc(a.email)}</b>. Vos commandes vous suivent sur tous vos téléphones.</p>
+    <form id="pf" class="card"><label for="pn">Nom et prénom</label><input id="pn" name="name" maxlength="60" autocomplete="name" value="${esc(me.name||'')}">
+    <label for="pt">Téléphone</label><input id="pt" name="tel" type="tel" maxlength="30" autocomplete="tel" value="${esc(me.tel||'')}">
+    <label for="pa">Adresse de livraison (quartier, repère)</label><input id="pa" name="adr" maxlength="160" value="${esc(me.adr||'')}">
+    <p class="err" id="err">${esc(err)}</p><button class="btn main wide">Enregistrer</button></form>
+    <p style="margin-top:14px"><button class="btn" data-act="mine">Mes commandes</button> <button class="btn" data-act="logout">Se déconnecter</button></p>`;return}
+  $('#v').innerHTML=`<button class="back" data-act="home">‹ Toutes les boutiques</button><h1>Se connecter</h1><p class="mute">Facultatif : vous pouvez commander sans compte. Avec un compte, vous retrouvez vos commandes sur n’importe quel téléphone et vos coordonnées sont déjà remplies.</p>
+   ${accStep==='code'?`<form id="lc" class="card"><p>Nous avons envoyé un code à 6 chiffres à <b>${esc(accMail)}</b>. Regardez aussi dans les courriers indésirables.</p><label for="lcc">Code reçu par e-mail</label><input id="lcc" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required>
+     <p class="err" id="err">${esc(err)}</p><button class="btn main wide" id="go">Me connecter</button><p><button type="button" class="back" data-act="accback">‹ Changer d’adresse e-mail</button></p></form>`
+   :`<form id="lm" class="card"><label for="lme">Votre adresse e-mail</label><input id="lme" name="email" type="email" autocomplete="email" required maxlength="120" value="${esc(accMail)}">
+     <p class="err" id="err">${esc(err)}</p><button class="btn main wide" id="go">Recevoir mon code</button></form>`}`}
+const accErr=c=>({email:'Adresse e-mail non valable.',too_many:'Trop de demandes : réessayez dans une heure.',send:'L’e-mail n’a pas pu être envoyé. Vérifiez l’adresse et réessayez.',mail:'La connexion par e-mail n’est pas encore disponible.',code:'Code incorrect.',expired:'Code expiré : demandez un nouveau code.'})[c]||'Connexion impossible : vérifiez votre internet et réessayez.';
+async function accSubmit(f){const b=$('#go');if(b){b.disabled=true}const v=Object.fromEntries(new FormData(f));
+  try{if(f.id==='lm'){accMail=String(v.email||'').trim().toLowerCase();await api('login',{email:accMail},true);accStep='code';accV()}
+    else if(f.id==='lc'){const j=await api('verify',{email:accMail,code:v.code,orders:lsJ('mk:orders',[])},true);lsS('mk:ses',j.tk);setUser(j.user);accStep='mail';hdr();accV()}
+    else if(f.id==='pf'){const prof={name:v.name,tel:v.tel,adr:v.adr};lsS('mk:me',prof);const j=await api('mesave',{ses:SES(),prof},true);setUser(j.user);accV('');const e=$('#err');if(e){e.style.color='var(--ok)';e.textContent='Enregistré ✓'}}}
+  catch(e){if(e.code==='expired')accStep='mail';if(e.code==='session'){lsS('mk:ses','');lsS('mk:acct',null);hdr()}accV(accErr(e.code))}}
+api('cfg').then(j=>{MAIL=!!j.mail;hdr()}).catch(()=>{});
 function route(){const b=sid();if(b)shopV(b);else list();setTimeout(instBar,50)}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;
   if(a==='open'){history.pushState(null,'','/marche?b='+encodeURIComponent(id));q='';cat='';shopV(id);scrollTo(0,0)}
@@ -198,6 +224,9 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   else if(a==='mine'){mine();scrollTo(0,0)}
   else if(a==='inst'){if(instEv){instEv.prompt();instEv.userChoice.finally(()=>{instEv=null;instBar()})}}
   else if(a==='pdfdl'||a==='pdfsh'){pdfOut(id,a==='pdfsh')}
+  else if(a==='acct'){accV();scrollTo(0,0)}
+  else if(a==='accback'){accStep='mail';accV()}
+  else if(a==='logout'){api('logout',{ses:SES()},true).catch(()=>{});lsS('mk:ses','');lsS('mk:acct',null);lsS('mk:orders',[]);hdr();accV()}
   else if(a==='noinst'){lsS('mk:noinst',1);instBar()}
   else if(a==='cat'){cat=el.dataset.v;drawShop()}
   else if(a==='plus'||a==='minus'){const i=IT.find(x=>x.id===id),st=+el.dataset.s||1;if(!i)return;let n=(cart[id]||0)+(a==='plus'?st:-st);n=Math.round(Math.min(n,i.avail)*1000)/1000;if(n>0)cart[id]=n;else delete cart[id];saveCart();drawShop()}
@@ -205,6 +234,6 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   else if(a==='toshop'){if(S&&S.id){view='shop';drawShop()}else route();scrollTo(0,0)}});
 document.addEventListener('change',e=>{if(e.target.name==='mode'){const f=$('#cf'),keep={name:f.name.value,tel:f.tel.value};checkoutV.mode=e.target.value;lsS('mk:me',{...lsJ('mk:me',{}),...keep});checkoutV()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;const p=e.target.selectionStart;drawShop();const n=$('#q');n.focus();n.setSelectionRange(p,p)}if(e.target.id==='lq'){lq=e.target.value;const p=e.target.selectionStart;drawList();const n=$('#lq');n.focus();n.setSelectionRange(p,p)}});
-document.addEventListener('submit',e=>{if(e.target.id==='cf'){e.preventDefault();send(e.target)}});
+document.addEventListener('submit',e=>{if(e.target.id==='cf'){e.preventDefault();send(e.target)}else if(['lm','lc','pf'].includes(e.target.id)){e.preventDefault();accSubmit(e.target)}});
 addEventListener('popstate',route);route()}
 </script></body></html>
