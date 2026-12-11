@@ -20,7 +20,9 @@ const vOf=d=>L.sha(String(d)).slice(0,12);
 const imgUrl=(sid,pid,i,v)=>'/api/market?a=img&id='+encodeURIComponent(sid)+'&p='+encodeURIComponent(pid)+'&i='+i+'&v='+v;
 async function imgIdx(sid){const a=await L.kv1('HGETALL','bf:mkimgi:'+sid)||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){}}return m}
 function pubItems(P,O,IX,sid){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>{const main=typeof p.img==='string'&&IMG_RE.test(p.img)?imgUrl(sid,p.id,0,vOf(p.img)):'',ex=((IX&&IX[p.id])||[]).map((v,i)=>v?imgUrl(sid,p.id,i+1,v):'').filter(Boolean);
-  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:+p.price,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600)}})}
+  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:+p.price,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600),car:carOf(p.mcar)}})}
+/* caractéristiques saisies par le commerçant : « Poids : 5 kg », une par ligne */
+const carOf=t=>String(t||'').split(/\r?\n/).map(l=>l.replace(/[\u0000-\u001f]/g,' ').trim()).filter(Boolean).slice(0,12).map(l=>{const m=l.match(/^([^:]{1,40}?)\s*:\s*(.+)$/);return m?[m[1].trim().slice(0,40),m[2].trim().slice(0,80)]:['',l.slice(0,100)]});
 async function imgGet(q,res){const id=String(q.id||''),pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{4,40}$/.test(id)||!/^[\w-]{1,40}$/.test(pid)||i<0||i>3)return L.err(res,400,'img');
   let d='';if(i===0){const sd=await shopData(id);const p=sd&&(sd.P.list||[]).find(x=>isO(x)&&x.id===pid&&x.pub);d=p&&p.img||''}
   else{const r=await L.getShop(id);if(r&&!L.isRO(r))d=await L.kv1('HGET','bf:mkimg:'+id,pid+':'+i)||''}
@@ -76,7 +78,9 @@ module.exports=async(req,res)=>{
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(ACC.includes(a))return await account(a,q,req,res);
     if(a==='shops'){const all=await L.kv1('HGETALL','bf:mk:idx')||[],list=[];for(let i=0;i<all.length;i+=2){try{list.push(JSON.parse(all[i+1]))}catch(e){}}
-      list.sort((x,y)=>(y.t||0)-(x.t||0));return L.ok(res,{list:list.slice(0,300)})}
+      list.sort((x,y)=>(y.t||0)-(x.t||0));const out=list.slice(0,300);
+      /* photo de couverture de chaque boutique (les 60 premières) */
+      await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:out})}
     if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);return L.ok(res,{shop:pubShop(d.T,IX),items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
     if(a==='img')return await imgGet(q,res);
     if(a==='imgput'||a==='imgdel'){if(req.method!=='POST')return L.err(res,405,'method');return await imgSet(q,res,a==='imgdel')}
