@@ -10,7 +10,11 @@ async function shopData(id){if(!/^[\w-]{4,40}$/.test(id))return null;const r=awa
   const D=r.ns+':d',[tm,pr,od]=await L.pipe([['HGET',D,'team'],['HGET',D,id+'_products'],['HGET',D,id+'_orders']]);
   let T,P,O;try{T=JSON.parse(tm||'null');P=JSON.parse(pr||'null')||{list:[]};O=JSON.parse(od||'null')||{list:[]}}catch(e){return null}
   if(!T||!isO(T.shop)||T.shop.id!==id||!isO(T.shop.mk)||!T.shop.mk.on)return null;return{r,T,P,O,D,R:r.ns+':r'}}
-function pubShop(T,IX){const h=T.shop,m=h.mk;return{cover:IX&&IX._cover&&IX._cover[0]?imgUrl(h.id,'_cover',1,IX._cover[0]):'',id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
+/* heures d'ouverture structurées : jours (0 = dimanche), ouverture et fermeture « HH:MM », fuseau horaire de la boutique */
+const hm=x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x||''))?String(x):'';
+const openOf=m=>{const d=Array.isArray(m.days)?[...new Set(m.days.map(n=>Math.round(+n)).filter(n=>n>=0&&n<=6))]:[];const o=hm(m.o),c=hm(m.c);return o&&c&&d.length?{days:d,o,c,tz:/^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(String(m.tz||''))?String(m.tz).slice(0,40):''}:null};
+const geoOf=g=>{if(!isO(g))return null;const la=+g.lat,ln=+g.lng;return isFinite(la)&&isFinite(ln)&&Math.abs(la)<=90&&Math.abs(ln)<=180&&(la||ln)?{lat:Math.round(la*1e4)/1e4,lng:Math.round(ln*1e4)/1e4}:null};
+function pubShop(T,IX){const h=T.shop,m=h.mk;return{open:openOf(m),geo:geoOf(m.geo),cover:IX&&IX._cover&&IX._cover[0]?imgUrl(h.id,'_cover',1,IX._cover[0]):'',id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
   desc:s(m.desc,300),hours:s(m.hours,120),retrait:m.retrait!==false,livraison:!!m.livraison,fee:Math.max(0,Math.round(+m.fee||0)),zone:s(m.zone,160),logo:typeof h.logo==='string'&&h.logo.length<60000&&/^data:image\//.test(h.logo)?h.logo:''}}
 function reservedBy(O){const m={};(O.list||[]).filter(holds).forEach(o=>(o.items||[]).forEach(i=>{m[i.pid]=(m[i.pid]||0)+(+i.qty||0)}));return m}
 const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0)-(res[p.id]||0));
@@ -19,8 +23,11 @@ const IMG_RE=/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
 const vOf=d=>L.sha(String(d)).slice(0,12);
 const imgUrl=(sid,pid,i,v)=>'/api/market?a=img&id='+encodeURIComponent(sid)+'&p='+encodeURIComponent(pid)+'&i='+i+'&v='+v;
 async function imgIdx(sid){const a=await L.kv1('HGETALL','bf:mkimgi:'+sid)||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){}}return m}
-function pubItems(P,O,IX,sid){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>{const main=typeof p.img==='string'&&IMG_RE.test(p.img)?imgUrl(sid,p.id,0,vOf(p.img)):'',ex=((IX&&IX[p.id])||[]).map((v,i)=>v?imgUrl(sid,p.id,i+1,v):'').filter(Boolean);
-  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:+p.price,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600),car:carOf(p.mcar)}})}
+/* prix promotionnel en ligne : plus bas que le prix normal, jusqu'à la date choisie (incluse) */
+const today=()=>new Date(Date.now()+0).toISOString().slice(0,10);
+const promoOf=p=>{const v=Math.round(+p.mpro||0);if(!(v>0)||!(v<+p.price))return 0;if(p.mpend&&/^\d{4}-\d{2}-\d{2}$/.test(p.mpend)&&p.mpend<today())return 0;return v};
+function pubItems(P,O,IX,sid){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>{const pr=promoOf(p);const main=typeof p.img==='string'&&IMG_RE.test(p.img)?imgUrl(sid,p.id,0,vOf(p.img)):'',ex=((IX&&IX[p.id])||[]).map((v,i)=>v?imgUrl(sid,p.id,i+1,v):'').filter(Boolean);
+  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:pr||+p.price,...(pr?{old:+p.price,pend:/^\d{4}-\d{2}-\d{2}$/.test(p.mpend||'')?p.mpend:''}:{}),t0:+p.t0||0,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600),car:carOf(p.mcar)}})}
 /* caractéristiques saisies par le commerçant : « Poids : 5 kg », une par ligne */
 const carOf=t=>String(t||'').split(/\r?\n/).map(l=>l.replace(/[\u0000-\u001f]/g,' ').trim()).filter(Boolean).slice(0,12).map(l=>{const m=l.match(/^([^:]{1,40}?)\s*:\s*(.+)$/);return m?[m[1].trim().slice(0,40),m[2].trim().slice(0,80)]:['',l.slice(0,100)]});
 async function imgGet(q,res){const id=String(q.id||''),pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{4,40}$/.test(id)||!/^[\w-]{1,40}$/.test(pid)||i<0||i>3)return L.err(res,400,'img');
@@ -53,7 +60,10 @@ async function getUser(e){try{return JSON.parse(await L.kv1('GET',uKey(e))||'nul
 const putUser=(e,u)=>L.kv1('SET',uKey(e),JSON.stringify(u));
 const cleanOrd=a=>(Array.isArray(a)?a:[]).filter(isO).map(x=>({sid:s(x.sid,40),id:s(x.id,40),tk:s(x.tk,40),no:s(x.no,12),t:+x.t||0,shop:s(x.shop,80),tel:s(x.tel,30),cur:s(x.cur,4)})).filter(x=>/^[\w-]{4,40}$/.test(x.sid)&&x.id&&/^[0-9a-f]{16,40}$/.test(x.tk));
 function addOrd(u,list){const m=new Map((u.orders||[]).map(x=>[x.sid+'|'+x.id,x]));for(const x of cleanOrd(list))m.set(x.sid+'|'+x.id,x);u.orders=[...m.values()].sort((a,b)=>a.t-b.t).slice(-100);return u}
-const pubUser=u=>({email:u.email,name:u.name||'',tel:u.tel||'',adr:u.adr||'',orders:u.orders||[]});
+const pubUser=u=>({email:u.email,name:u.name||'',tel:u.tel||'',adr:u.adr||'',orders:u.orders||[],fav:u.fav||[],fol:u.fol||[]});
+/* favoris (« boutique|article ») et boutiques suivies, gardés avec le compte */
+const cleanFav=a=>(Array.isArray(a)?a:[]).map(x=>String(x||'')).filter(x=>/^[\w-]{4,40}\|[\w-]{1,40}$/.test(x)).slice(-200);
+const cleanFol=a=>[...new Set((Array.isArray(a)?a:[]).map(x=>String(x||'')).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(-100);
 async function account(a,q,req,res){
   if(a==='cfg')return L.ok(res,{mail:mailOk()});
   if(a==='login'){if(req.method!=='POST')return L.err(res,405,'method');if(!mailOk())return L.err(res,503,'mail');const e=emailOf(q.email);if(!e)return L.err(res,400,'email');
@@ -68,10 +78,55 @@ async function account(a,q,req,res){
     const u=addOrd(await getUser(e),q.orders);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
   const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');
   if(a==='me'){const u=await getUser(e);return L.ok(res,{user:pubUser(u)})}
-  if(a==='mesave'){if(req.method!=='POST')return L.err(res,405,'method');const u=addOrd(await getUser(e),q.orders);if(isO(q.prof)){u.name=s(q.prof.name,60);u.tel=s(q.prof.tel,30).replace(/[^\d+ ]/g,'');u.adr=s(q.prof.adr,160)}await putUser(e,u);return L.ok(res,{user:pubUser(u)})}
+  if(a==='mesave'){if(req.method!=='POST')return L.err(res,405,'method');const u=addOrd(await getUser(e),q.orders);if(isO(q.prof)){u.name=s(q.prof.name,60);u.tel=s(q.prof.tel,30).replace(/[^\d+ ]/g,'');u.adr=s(q.prof.adr,160)}if(Array.isArray(q.fav))u.fav=cleanFav(q.fav);if(Array.isArray(q.fol))u.fol=cleanFol(q.fol);await putUser(e,u);return L.ok(res,{user:pubUser(u)})}
   if(a==='logout'){await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
   return L.err(res,400,'action')}
 const ACC=['cfg','login','verify','me','mesave','logout'];
+/* ---------- accueil du marché : toutes les boutiques et tous leurs articles, gardés 2 minutes en mémoire ---------- */
+const FEED_K='bf:mk:feed2';
+const pad2=n=>String(n).padStart(2,'0'),mkey=d=>d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1);
+const logoUrl=(id,logo)=>logo?'/api/market?a=logo&id='+encodeURIComponent(id)+'&v='+vOf(logo):'';
+const rtOf=v=>{try{const o=JSON.parse(v||'null');return o&&o.n>0?{n:o.n,a:Math.round(o.s/o.n*10)/10}:null}catch(e){return null}};
+async function buildAll(){const raw=await L.kv1('GET',FEED_K);if(raw){try{return JSON.parse(raw)}catch(e){}}
+  const all=await L.kv1('HGETALL','bf:mk:idx')||[],idx=[];for(let i=0;i<all.length;i+=2){try{idx.push(JSON.parse(all[i+1]))}catch(e){}}
+  idx.sort((x,y)=>(y.t||0)-(x.t||0));const rta=await L.kv1('HGETALL','bf:mkrt')||[],RT={};for(let i=0;i<rta.length;i+=2)RT[rta[i]]=rtOf(rta[i+1]);
+  const n=new Date(),ms=[mkey(n),mkey(new Date(Date.UTC(n.getUTCFullYear(),n.getUTCMonth()-1,1)))],shops=[],items=[];
+  await Promise.all(idx.slice(0,80).map(async x=>{try{const d=await shopData(String(x.id||''));if(!d)return;const id=d.T.shop.id,IX=await imgIdx(id),sh=pubShop(d.T,IX),its=pubItems(d.P,d.O,IX,id);
+    /* articles les plus vendus : ventes en caisse du mois et du mois précédent, plus les commandes en ligne remises */
+    const sold={};const[m1,m0]=await L.pipe([['HGET',d.D,id+'_m'+ms[0]],['HGET',d.D,id+'_m'+ms[1]]]);
+    for(const m of[m1,m0]){let M=null;try{M=JSON.parse(m||'null')}catch(e){}for(const sl of(M&&M.sales)||[])if(isO(sl)&&!sl.void)for(const i of sl.items||[])if(isO(i)&&i.pid)sold[i.pid]=(sold[i.pid]||0)+(+i.qty||0)}
+    for(const o of d.O.list||[])if(isO(o)&&(o.st==='remise'||o.st==='livree'))for(const i of o.items||[])if(isO(i))sold[i.pid]=(sold[i.pid]||0)+(+i.qty||0);
+    shops.push({id,name:sh.name,city:sh.city,country:sh.country,cur:sh.cur,desc:sh.desc.slice(0,140),hours:sh.hours,logo:logoUrl(id,x.logo),cover:sh.cover,retrait:sh.retrait,livraison:sh.livraison,fee:sh.fee,open:sh.open,geo:sh.geo,rt:RT[id]||null,n:its.length,t:x.t||0});
+    for(const i of its)items.push({s:id,id:i.id,name:i.name,cat:i.cat,unit:i.unit,price:i.price,old:i.old||0,img:i.img,avail:i.avail,t0:i.t0||0,sold:Math.round((sold[i.id]||0)*1000)/1000})}catch(e){}}));
+  shops.sort((a,b)=>b.t-a.t);let F={t:Date.now(),shops,items:items.slice(0,4000)},js=JSON.stringify(F);
+  while(js.length>900000&&F.items.length>200){F.items=F.items.slice(0,Math.floor(F.items.length*.8));js=JSON.stringify(F)}
+  try{await L.kv1('SET',FEED_K,js,'EX','120')}catch(e){}return F}
+const nrm=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const disc=i=>i.old>0?(i.old-i.price)/i.old:0;
+async function feed(q,res){const F=await buildAll(),live=F.items.filter(i=>i.avail>0),top=(L0,f,n)=>L0.slice().sort(f).slice(0,n);
+  const cats={};for(const i of live){const c=i.cat||'Divers';cats[c]=(cats[c]||0)+1}
+  const fol=String(q.fol||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x)).slice(0,100),fs=new Set(fol),wk=Date.now()-7*L.DAY;
+  return L.ok(res,{t:F.t,shops:F.shops,
+    promo:top(live.filter(i=>i.old>0),(a,b)=>disc(b)-disc(a),12),
+    nouv:top(live.filter(i=>i.t0>0),(a,b)=>b.t0-a.t0,16),
+    best:top(live.filter(i=>i.sold>0),(a,b)=>b.sold-a.sold,16),
+    cheap:top(live,(a,b)=>a.price-b.price,16),
+    cats:Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,24).map(([c,n])=>({c,n})),
+    /* promotions et nouveautés des boutiques suivies, pour prévenir le client */
+    fp:fol.length?F.items.filter(i=>fs.has(i.s)&&(i.old>0||i.t0>wk)).slice(0,40):[]})}
+function find(q,res){return buildAll().then(F=>{const w=nrm(q.q).split(/\s+/).filter(Boolean).slice(0,6),cat=String(q.cat||''),sid=String(q.s||''),SN={};F.shops.forEach(x=>SN[x.id]=nrm(x.name));
+  let L0=F.items.filter(i=>(!cat||(i.cat||'Divers')===cat)&&(!sid||i.s===sid)&&w.every(t=>nrm(i.name+' '+i.cat).includes(t)||(SN[i.s]||'').includes(t)));
+  const so=String(q.sort||'prix');L0.sort(so==='promo'?(a,b)=>disc(b)-disc(a):so==='new'?(a,b)=>b.t0-a.t0:so==='best'?(a,b)=>b.sold-a.sold:(a,b)=>(b.avail>0)-(a.avail>0)||a.price-b.price);
+  return L.ok(res,{n:L0.length,list:L0.slice(0,90)})})}
+async function logoGet(q,res){const id=String(q.id||'');if(!/^[\w-]{4,40}$/.test(id))return L.err(res,400,'id');let x=null;try{x=JSON.parse(await L.kv1('HGET','bf:mk:idx',id)||'null')}catch(e){}
+  const m=String(x&&x.logo||'').match(/^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/);if(!m)return L.err(res,404,'img');const buf=Buffer.from(m[2],'base64');
+  res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, s-maxage=31536000, immutable');res.setHeader('Content-Length',buf.length);res.end(buf)}
+/* avis du client : une note de 1 à 5 étoiles par commande remise, vérifiée avec le jeton de la commande */
+async function rate(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkr:'+ip,40,3600))return L.err(res,429,'too_many');
+  const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const id=d.T.shop.id,o=(d.O.list||[]).find(x=>isO(x)&&x.id===String(q.o||'')),tk=String(q.tk||''),n=Math.round(+q.n||0);
+  if(!o||!/^[0-9a-f]{16,40}$/.test(tk)||!L.same(o.tkh||'',L.sha(tk)))return L.err(res,403,'order');if(!(o.st==='remise'||o.st==='livree'))return L.err(res,409,'state');if(n<1||n>5)return L.err(res,400,'n');
+  await L.kv1('HSET','bf:mkrate:'+id,o.id,String(n));const a=await L.kv1('HVALS','bf:mkrate:'+id)||[];const S0=a.reduce((t,v)=>t+(+v||0),0);
+  await L.kv1('HSET','bf:mkrt',id,JSON.stringify({n:a.length,s:S0}));return L.ok(res,{rt:rtOf(JSON.stringify({n:a.length,s:S0}))})}
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
@@ -81,12 +136,17 @@ module.exports=async(req,res)=>{
       list.sort((x,y)=>(y.t||0)-(x.t||0));const out=list.slice(0,300);
       /* photo de couverture de chaque boutique (les 60 premières) */
       await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:out})}
-    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);return L.ok(res,{shop:pubShop(d.T,IX),items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=pubShop(d.T,IX);sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
     if(a==='img')return await imgGet(q,res);
+    if(a==='feed')return await feed(q,res);
+    if(a==='find')return await find(q,res);
+    if(a==='logo')return await logoGet(q,res);
+    if(a==='rate')return await rate(q,req,res);
     if(a==='imgput'||a==='imgdel'){if(req.method!=='POST')return L.err(res,405,'method');return await imgSet(q,res,a==='imgdel')}
     if(a==='imgs'){const id=String(q.id||'');if(!/^[\w-]{4,40}$/.test(id))return L.err(res,400,'id');const IX=await imgIdx(id),out={};for(const[k,v]of Object.entries(IX))out[k]=(v||[]).map((x,j)=>x?imgUrl(id,k,j+1,x):'');return L.ok(res,{list:out})}
     if(a==='track'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const tk=String(q.tk||''),ids=String(q.o||'').split(',').slice(0,20),out=[];
-      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{name:s(o.cour.name,60),tel:s(o.cour.tel,30)}:null,disp:o.disp||null})}return L.ok(res,{orders:out})}
+      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{name:s(o.cour.name,60),tel:s(o.cour.tel,30)}:null,disp:o.disp||null})}
+      if(out.length){const rv=await L.kv1('HMGET','bf:mkrate:'+d.T.shop.id,...out.map(o=>o.id))||[];out.forEach((o,j)=>{if(rv[j])o.rate=+rv[j]})}return L.ok(res,{orders:out})}
     if(a==='order'){if(req.method!=='POST')return L.err(res,405,'method');
       const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mko:'+ip,15,3600))return L.err(res,429,'too_many');
       const id=String(q.id||''),d=await shopData(id);if(!d)return L.err(res,404,'shop');const sh=pubShop(d.T);
