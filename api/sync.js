@@ -82,6 +82,10 @@ module.exports=async(req,res)=>{
         const cv=cur==null?undefined:JSON.parse(cur);
         if(role==='v'&&n==='team')return cv===undefined?undefined:JSON.stringify(vTeam(cv,c,base));
         const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);return JSON.stringify(m)},o);if(!ok)fail.push(n)}
+    /* Marché en ligne : la liste publique des boutiques suit le réglage « boutique en ligne » de l'administrateur */
+    if(role==='a'&&sid&&names.includes('team')&&!fail.includes('team')){try{const[tv]=await pipe([['HGET',D,'team']]);const T=JSON.parse(tv||'null'),h=T&&T.shop;
+      if(isO(h)&&h.id===sid&&isO(h.mk)&&h.mk.on&&!ro){const ps=require('./market.js').pubShop(T);await pipe([['HSET','bf:mk:idx',sid,JSON.stringify({id:sid,name:ps.name,city:ps.city,country:ps.country,cur:ps.cur,desc:ps.desc.slice(0,140),logo:ps.logo.length<15000?ps.logo:'',retrait:ps.retrait,livraison:ps.livraison,t:Date.now()})]])}
+      else await pipe([['HDEL','bf:mk:idx',sid]])}catch(e){}}
     const[all]=await pipe([['HGETALL',R]]),RV={};for(let i=0;i<(all||[]).length;i+=2)RV[all[i]]=+all[i+1];
     const want=Object.keys(RV).filter(n=>(!ro&&names.includes(n))||fail.includes(n)||!(+revs[n]>=RV[n])),docs={};
     for(const n of want){const[v]=await pipe([['HGET',D,n]]);if(v!=null){const val=JSON.parse(v);docs[n]={v:role==='v'?vView(n,val):val,rev:RV[n]}}}
