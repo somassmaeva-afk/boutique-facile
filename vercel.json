@@ -47,7 +47,7 @@
  "rewrites": [
   {
    "source": "/pro",
-   "destination": "/index.html"
+   "destination": "/"
   },
   {
    "source": "/f/:id",
