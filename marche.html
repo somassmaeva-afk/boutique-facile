@@ -232,6 +232,59 @@ body.nav .bar{bottom:calc(74px + env(safe-area-inset-bottom))}body.nav footer.pr
 .instc{display:flex;align-items:center;gap:12px;margin:12px 0 4px;padding:14px;border-radius:20px;background:linear-gradient(135deg,#1f2247,#4f5bd5);color:#fff;box-shadow:0 18px 34px -22px rgba(23,26,60,.9);cursor:pointer;border:0;width:100%;text-align:left;font:inherit;animation:vIn .5s var(--ease) both}
 .instc .ic{flex:none;width:52px;height:52px;border-radius:15px;background:#fff;display:grid;place-items:center;overflow:hidden}.instc .ic img{width:100%;height:100%}.instc b{display:block;font-size:16px}.instc small{opacity:.85}.instc .go{margin-left:auto;flex:none;background:#fff;color:var(--brand);font-weight:800;padding:9px 14px;border-radius:12px;font-size:14px}
 .ihelp ol{margin:8px 0 4px;padding-left:22px}.ihelp li{margin:8px 0;line-height:1.45}.ihelp .k{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:8px;background:#eef0fb;color:var(--brand);font-weight:800}.ihelp h3{margin:14px 0 2px;font-size:16px}
+/* ---------- fil vidéo « Découvrir » : vidéos verticales des boutiques, à faire défiler ---------- */
+body.vfo{overflow:hidden}body.vfo .toast{bottom:auto;top:calc(66px + env(safe-area-inset-top))}body.vfo nav.tabs,body.vfo .bar,body.vfo .toast{z-index:70}body.vfo nav.tabs{display:none}
+#vf{position:fixed;inset:0;z-index:40;background:#000;color:#fff;animation:fadeI .25s ease both}
+#vf .vf-sc{position:absolute;inset:0;overflow-y:auto;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}#vf .vf-sc::-webkit-scrollbar{display:none}
+.vs{position:relative;height:100vh;height:100dvh;scroll-snap-align:start;scroll-snap-stop:always;display:flex;justify-content:center;overflow:hidden;background:#000}
+.vs .vw{position:relative;height:100%;width:100%;max-width:calc(100dvh * 9 / 16);background:#0b0c16}
+@media(min-width:760px){.vs .vw{border-radius:0;box-shadow:0 0 0 1px rgba(255,255,255,.06)}}
+.vs video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b0c16}
+.vs .vbg{position:absolute;inset:0;background-size:cover;background-position:center;filter:blur(24px) brightness(.5);transform:scale(1.2)}
+.vs .vgr{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(0,0,0,.45) 0,transparent 18%,transparent 52%,rgba(0,0,0,.78) 100%)}
+.vs .vpl{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;background:rgba(0,0,0,.42);display:grid;place-items:center;pointer-events:none;opacity:0;transition:opacity .2s}
+.vs.paused .vpl{opacity:1}.vs .vpl svg{width:38px;height:38px;fill:#fff;stroke:none;margin-left:5px}
+.vs .vbig{position:absolute;left:50%;top:45%;font-size:96px;transform:translate(-50%,-50%) scale(0);pointer-events:none;filter:drop-shadow(0 6px 18px rgba(0,0,0,.4))}.vs .vbig.go{animation:vheart .8s var(--spring) forwards}
+@keyframes vheart{30%{transform:translate(-50%,-50%) scale(1.2);opacity:1}70%{transform:translate(-50%,-55%) scale(1);opacity:1}100%{transform:translate(-50%,-80%) scale(.8);opacity:0}}
+.vs .vsp{position:absolute;left:14px;top:calc(62px + env(safe-area-inset-top));z-index:3;font-size:12px;font-weight:800;padding:5px 10px;border-radius:999px;background:linear-gradient(135deg,var(--hot),var(--hot2));letter-spacing:.02em}
+.vs .vside{position:absolute;right:8px;bottom:calc(210px + env(safe-area-inset-bottom));z-index:3;display:flex;flex-direction:column;align-items:center;gap:16px}
+.vs .vside button{border:0;background:none;color:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12.5px;font-weight:800;cursor:pointer;text-shadow:0 1px 4px rgba(0,0,0,.5);padding:0}
+.vs .vside button svg{width:34px;height:34px;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}.vs .vside .vlk.on svg{fill:#ff3b5c;color:#ff3b5c}.vs .vside .vlk.pop svg{animation:heart .5s var(--spring)}
+.vs .vside .vlg{width:48px;height:48px;border-radius:50%;border:2px solid #fff;overflow:hidden;background:var(--grad);display:grid;place-items:center;font-weight:800;font-size:16px;position:relative}
+.vs .vside .vlg img{width:100%;height:100%;object-fit:cover}
+.vs .vbot{position:absolute;left:0;right:0;bottom:0;z-index:3;padding:0 74px calc(14px + env(safe-area-inset-bottom)) 14px}
+.vs .vbot .vsh{display:flex;align-items:center;gap:6px;font-weight:800;font-size:16px;border:0;background:none;color:#fff;padding:0;cursor:pointer;text-shadow:0 1px 6px rgba(0,0,0,.5);text-align:left}
+.vs .vbot .vsh small{font-weight:600;opacity:.8;font-size:12.5px}
+.vs .vcap{margin:5px 0 10px;font-size:14.5px;line-height:1.35;text-shadow:0 1px 6px rgba(0,0,0,.6);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.vs .vcap.open{-webkit-line-clamp:unset}
+.vs .vit{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.96);color:var(--ink);border-radius:18px;padding:8px;box-shadow:0 10px 30px -12px rgba(0,0,0,.6);animation:vitIn .5s .25s var(--spring) both}
+@keyframes vitIn{from{transform:translateY(30px);opacity:0}}
+.vs .vit .vim{flex:none;width:54px;height:54px;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#eef0fb,#f7f0ff);display:grid;place-items:center;font-weight:800;color:var(--brand);cursor:pointer}
+.vs .vit .vim img{width:100%;height:100%;object-fit:cover}
+.vs .vit .grow{flex:1;min-width:0;cursor:pointer}.vs .vit b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vs .vit .vpr{font-weight:800;font-size:15px;color:var(--brand)}.vs .vit .vpr s{color:var(--mute);font-weight:600;font-size:12px;margin-left:5px}
+.vs .vbtn{display:flex;gap:8px;margin-top:8px}.vs .vbtn .btn{flex:1;justify-content:center;padding:11px 10px;font-size:14px;border-radius:14px}
+.vs .vbtn .btn.lt{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.vs .vbtn .btn.ok{background:#16834b!important;color:#fff}
+.vs .vprog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2);z-index:4}.vs .vprog i{display:block;height:100%;width:0;background:#fff}
+.vf-top{position:absolute;left:0;right:0;top:0;z-index:6;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;pointer-events:none}
+.vf-top>*{pointer-events:auto}.vf-top .vx{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;cursor:pointer}.vf-top .vx svg{width:22px;height:22px}
+.vf-top b{font-size:17px;text-shadow:0 1px 6px rgba(0,0,0,.5)}.vf-top .sp{flex:1}
+.vf-top .vsnd{border:0;border-radius:999px;background:rgba(0,0,0,.4);color:#fff;font-weight:800;font-size:13px;padding:9px 13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}.vf-top .vsnd svg{width:18px;height:18px}
+.vf-nav{position:absolute;right:18px;top:50%;z-index:6;display:none;flex-direction:column;gap:10px;transform:translateY(-50%)}
+@media(min-width:900px) and (pointer:fine){.vf-nav{display:flex}}.vf-nav button{width:46px;height:46px;border-radius:50%;border:0;background:rgba(255,255,255,.16);color:#fff;cursor:pointer;display:grid;place-items:center}.vf-nav button svg{width:22px;height:22px}
+.vs.vend{flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:12px;padding:20px}
+.vs.vend .btn{min-width:220px;justify-content:center}
+/* rail de vidéos sur l'accueil */
+.vrl .vc{width:118px;height:210px;border-radius:18px;overflow:hidden;position:relative;background:#1b1d2b;cursor:pointer;border:0;padding:0;color:#fff;text-align:left;box-shadow:var(--sh1);animation:itIn .55s var(--ease) both;animation-delay:calc(min(var(--n,0),10) * 50ms)}
+@media(min-width:620px){.vrl .vc{width:140px;height:248px}}
+.vrl .vc img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s var(--ease)}@media(hover:hover){.vrl .vc:hover img{transform:scale(1.06)}}
+.vrl .vc::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,transparent 45%,rgba(0,0,0,.8))}
+.vrl .vc .vpi{position:absolute;left:8px;top:8px;z-index:2;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.45);display:grid;place-items:center}.vrl .vc .vpi svg{width:14px;height:14px;fill:#fff;stroke:none;margin-left:2px}
+.vrl .vc .vsp2{position:absolute;right:8px;top:8px;z-index:2;font-size:10px;font-weight:800;padding:3px 7px;border-radius:999px;background:linear-gradient(135deg,var(--hot),var(--hot2))}
+.vrl .vc .vt{position:absolute;left:9px;right:9px;bottom:9px;z-index:2;font-size:12px;line-height:1.25}.vrl .vc .vt b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vrl .vc .vt span{opacity:.85;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+nav.tabs button[data-vt] svg{color:var(--hot)}
 </style></head><body>
 <header class="top"><a href="/marche"><span class="mk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></span><span>Marché<small>Boutique Facile</small></span></a><span class="sp"></span><button type="button" id="instb" class="instb" data-act="inst" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Installer</button><button type="button" id="ptsb" class="ptc" data-act="tab" data-v="acct" hidden></button><button type="button" id="bellb" class="hb2" data-act="tab" data-v="notifs" aria-label="Alertes"></button></header>
 <div class="card inst" id="inst" hidden></div><main id="v"><p class="mute">Chargement…</p></main><footer class="pro"><a href="/pro">🏪 Vous êtes commerçant ? Gérez votre boutique et vendez en ligne ›</a></footer><div class="bar" id="bar" hidden></div>
@@ -362,8 +415,8 @@ function checkoutV(err=''){view='checkout';bar();const sub=cartSum(),c=lsJ('mk:m
   <p class="err" id="err">${esc(err)}</p><button class="btn main wide" id="go">Envoyer ma commande · ${fmt(sub+fee)}</button></form>`}
 async function send(f){const v=Object.fromEntries(new FormData(f)),mode=v.mode||(S.retrait?'retrait':'livraison');lsS('mk:me',{name:v.name,tel:v.tel,adr:v.adr||lsJ('mk:me',{}).adr||''});
   const b=$('#go');b.disabled=true;b.textContent='Envoi…';
-  try{const j=await api('order',{id:S.id,ses:SES()||undefined,mode,client:{name:v.name,tel:v.tel,adr:v.adr||''},note:v.note||'',items:Object.entries(cart).map(([pid,qty])=>({pid,qty}))},true);
-    const M=lsJ('mk:orders',[]);M.push({sid:S.id,shop:S.name,tel:S.tel,cur:S.cur,id:j.id,tk:j.tk,no:j.order.no,t:j.order.t,tot:j.order.total});{const L0=lsJ('mk:last',{});L0[S.id+'|'+j.id]=j.order.st;lsS('mk:last',L0)}lsS('mk:orders',M.slice(-50));cart={};saveCart();doneV(j.order)}
+  try{const j=await api('order',{id:S.id,ses:SES()||undefined,mode,client:{name:v.name,tel:v.tel,adr:v.adr||''},note:v.note||'',items:Object.entries(cart).map(([pid,qty])=>({pid,qty})),vat:(()=>{const A=lsJ('mk:vat:'+S.id,{}),o={};Object.keys(cart).forEach(p=>{if(A[p])o[p]=A[p]});return o})()},true);
+    const M=lsJ('mk:orders',[]);M.push({sid:S.id,shop:S.name,tel:S.tel,cur:S.cur,id:j.id,tk:j.tk,no:j.order.no,t:j.order.t,tot:j.order.total});{const L0=lsJ('mk:last',{});L0[S.id+'|'+j.id]=j.order.st;lsS('mk:last',L0)}lsS('mk:orders',M.slice(-50));lsS('mk:vat:'+S.id,{});cart={};saveCart();doneV(j.order)}
   catch(e){const m={stock:'Un article n’est plus disponible en quantité suffisante : la liste a été mise à jour.',client:'Indiquez votre nom et un numéro de téléphone valide.',adr:'Indiquez l’adresse de livraison.',too_many:'Trop de commandes envoyées : réessayez plus tard.',shop:'Cette boutique ne prend plus de commandes en ligne.'}[e.code]||'Envoi impossible : vérifiez votre connexion et réessayez.';
     if(e.code==='stock'){try{const j=await api('shop',{id:S.id});IT=j.items;for(const k of Object.keys(cart)){const i=IT.find(x=>x.id===k);if(!i||!(i.avail>0))delete cart[k];else cart[k]=Math.min(cart[k],i.avail)}saveCart()}catch(x){}}checkoutV(m)}}
 function doneV(o){view='done';bar();$('#v').innerHTML=`<div class="card" style="text-align:center"><div class="done-ic">${ico('ck')}</div><h1>Commande envoyée</h1><p>Commande <b>${esc(o.no)}</b> chez <b>${esc(S.name)}</b> · ${fmt(o.total)}</p><span class="gain">⭐ +${ptsOf(o.total,S.cur)} points de fidélité à la remise</span>
@@ -626,6 +679,7 @@ function railH(L0,o={}){return L0.length?`<div class="rail">${L0.map((i,n)=>pCar
 function nearShops(){const L0=FEED.shops.slice(),g=GEO();return L0.sort((a,b)=>{if(g){const ka=kmOf(a),kb=kmOf(b);if(ka!=null||kb!=null)return(ka==null?1e9:ka)-(kb==null?1e9:kb)}const oa=(openNow(a)||{}).on?1:0,ob=(openNow(b)||{}).on?1:0;return ob-oa||((b.rt&&b.rt.a)||0)-((a.rt&&a.rt.a)||0)})}
 function drawHome(){const F=FEED,me=lsJ('mk:me',{}),nm=String(me.name||'').trim().split(/\s+/)[0];
   setV(`<section class="hello"><h1>${greet()}${nm?' '+esc(nm):''} 👋</h1><p>Que cherchez-vous aujourd’hui ?</p><button type="button" class="fsb" data-act="find">${ico('search')}Chercher un produit dans toutes les boutiques</button>${instCard()}</section>
+  <div id="vrail"></div>
   <div class="ban"><div class="ban-t" id="bant">${slides().join('')}</div><div class="dots" id="bdots"></div></div>
   ${F.cats.length?`<div class="sech"><h2>Catégories</h2><button class="lnk" data-act="find">Tout voir ›</button></div><div class="cats">${F.cats.map((c,n)=>`<button type="button" class="cat" style="--n:${n}" data-act="fcat" data-v="${esc(c.c)}"><span class="ci" style="background:${CBG[n%CBG.length]}">${catIc(c.c)}</span><span>${esc(c.c)}</span></button>`).join('')}</div>`:''}
   ${F.shops.length?`<div class="sech"><h2><em>📍</em>Boutiques proches</h2><button class="lnk" data-act="geo">${GEO()?'Actualiser':'Autour de moi'}</button></div><div class="rail">${nearShops().slice(0,10).map(sCard).join('')}</div>`:''}
@@ -634,7 +688,7 @@ function drawHome(){const F=FEED,me=lsJ('mk:me',{}),nm=String(me.name||'').trim(
   ${F.best.length?`<div class="sech"><h2><em>🏆</em>Les plus vendus</h2><button class="lnk" data-act="fsort" data-v="best">Tout voir ›</button></div>${railH(F.best,{rank:1})}`:''}
   ${F.cheap.length?`<div class="sech"><h2><em>💰</em>Petits prix</h2><button class="lnk" data-act="fsort" data-v="prix">Tout voir ›</button></div>${railH(F.cheap)}`:''}
   <div class="sech"><h2><em>🏪</em>Toutes les boutiques</h2></div><div class="sbox">${ico('search')}<input class="search" id="lq" type="search" placeholder="Chercher une boutique, une ville…" value="${esc(lq)}"></div>
-  <div class="shops" id="shops">${shopsH()}</div>`);banInit()}
+  <div class="shops" id="shops">${shopsH()}</div>`);banInit();vRail()}
 function shopsH(){const L0=(FEED?FEED.shops:LIST).filter(x=>!lq||nrm(x.name+' '+x.city+' '+x.desc).includes(nrm(lq)));return L0.map(sCard).join('')||'<div class="card empty" style="grid-column:1/-1"><b>Aucune boutique trouvée.</b></div>'}
 /* la bannière défile toute seule ; on peut aussi la faire glisser */
 function banInit(){clearInterval(banT);const t=$('#bant'),d=$('#bdots');if(!t)return;const n=t.children.length;d.innerHTML=n>1?'<i></i>'.repeat(n):'';let k=0,hold=0;
@@ -708,11 +762,11 @@ function countUp(){document.querySelectorAll('[data-count]').forEach(e=>{const n
 function nav(ring){const v=view,on=x=>x===v||(x==='home'&&(v==='list'||v==='shop'))||(x==='acct'&&v==='acct')||(x==='mine'&&(v==='mine'||v==='done'));let n=$('#tabs');
   if(!n){n=document.createElement('nav');n.id='tabs';n.className='tabs';document.body.appendChild(n)}
   const fav=FAVS().length,show=!['checkout'].includes(v);n.hidden=!show;document.body.classList.toggle('nav',show);
-  n.innerHTML=[['home','home','Accueil'],['find','search','Chercher'],['fav','heart','Favoris'],['mine','list','Commandes'],['acct','user','Compte']].map(([k,i,l])=>`<button type="button" class="${on(k)?'on':''}" data-act="tab" data-v="${k}">${ico(i)}${l}${k==='fav'&&fav?`<span class="dot" style="background:#e5385a">${fav}</span>`:''}</button>`).join('');
+  n.innerHTML=[['home','home','Accueil'],['vid','play','Vidéos'],['find','search','Chercher'],['fav','heart','Favoris'],['mine','list','Commandes'],['acct','user','Compte']].map(([k,i,l])=>`<button type="button" class="${on(k)?'on':''}" data-act="tab" data-v="${k}"${k==='vid'?' data-vt="1"':''}>${ico(i)}${l}${k==='fav'&&fav?`<span class="dot" style="background:#e5385a">${fav}</span>`:''}</button>`).join('');
   const un=ALS().filter(a=>!a.r).length,b=$('#bellb');if(b){b.innerHTML=ico('bell')+(un?`<span class="dot">${un>9?'9+':un}</span>`:'');if(ring&&un){b.classList.remove('ring');void b.offsetWidth;b.classList.add('ring')}}
   const pc=$('#ptsb');if(pc){const P=points();pc.hidden=!P.ok;pc.innerHTML='⭐ '+P.ok}}
-function go(v,push=true){if(SHI){SHI=null;sheetV()}if(push)history.pushState(null,'',v==='home'?'/marche':'/marche?v='+v);scrollTo(0,0);
-  if(v==='home'){S=null;homeV()}else if(v==='find')findV();else if(v==='fav')favV();else if(v==='mine')mine();else if(v==='acct')accV();else if(v==='notifs')notifsV()}
+function go(v,push=true){if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(push)history.pushState(null,'',v==='home'?'/marche':'/marche?v='+v);scrollTo(0,0);
+  if(v==='home'){S=null;homeV()}else if(v==='find')findV();else if(v==='fav')favV();else if(v==='mine')mine();else if(v==='acct')accV();else if(v==='notifs')notifsV();else if(v==='vid')vidV()}
 function openItem(s,id){if(S&&S.id===s&&view==='shop'){SHI=id;history.replaceState(null,'',itemUrl(s,id).replace(location.origin,''));sheetV(document.querySelector(`[data-it="${CSS.escape(id)}"] .ph img`));return}
   history.pushState(null,'','/marche?b='+encodeURIComponent(s)+'&p='+encodeURIComponent(id));q='';cat='';pendP=id;shopV(s);scrollTo(0,0)}
 /* compte : favoris et boutiques suivies gardés avec le compte */
@@ -721,7 +775,7 @@ function accPush(){if(!SES())return;clearTimeout(accPush.t);accPush.t=setTimeout
 setInterval(()=>{if(document.visibilityState==='visible'&&FOL().length)api('feed',{fol:FOL().join(',')}).then(j=>{FEED=j;LIST=j.shops;alertsFrom(j.fp)}).catch(()=>{})},5*60000);
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches&&e.target.matches('.scard')){e.preventDefault();e.target.click()}});
 
-function route(){const u=new URLSearchParams(location.search),b=sid(),v=u.get('v');if(SHI){SHI=null;sheetV()}if(b){pendP=u.get('p')||'';shopV(b)}else if(['find','fav','mine','acct','notifs'].includes(v))go(v,false);else homeV();setTimeout(instBar,50)}
+function route(){const u=new URLSearchParams(location.search),b=sid(),v=u.get('v');if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(b){pendP=u.get('p')||'';shopV(b)}else if(['find','fav','mine','acct','notifs','vid'].includes(v))go(v,false);else homeV();setTimeout(instBar,50)}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;if(SHI&&['home','mine','checkout','toshop','open','acct'].includes(a)){SHI=null;sheetV()}
   if(a==='tab'){go(el.dataset.v);return}
   if(a==='find'){FIND.cat='';go('find');return}
@@ -761,5 +815,79 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
 document.addEventListener('change',e=>{if(e.target.name==='mode'){const f=$('#cf'),keep={name:f.name.value,tel:f.tel.value};checkoutV.mode=e.target.value;lsS('mk:me',{...lsJ('mk:me',{}),...keep});checkoutV()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;drawGrid()}if(e.target.id==='fq'){FIND.q=e.target.value;clearTimeout(findT);findT=setTimeout(findRun,250)}if(e.target.id==='lq'){lq=e.target.value;const h=$('#shops');if(h)h.innerHTML=shopsH()}});
 document.addEventListener('submit',e=>{if(e.target.id==='cf'){e.preventDefault();send(e.target)}else if(['lm','lc','pf'].includes(e.target.id)){e.preventDefault();accSubmit(e.target)}});
+/* -- fil vidéo « Découvrir » : vidéos verticales des boutiques, « Voir l'article » et « Ajouter au panier » -- */
+IC.play='<path d="M8 5.5v13l10.5-6.5z"/>';IC.vol='<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>';IC.mute='<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>';
+IC.up='<path d="m6 15 6-6 6 6"/>';IC.down='<path d="m6 9 6 6 6-6"/>';
+let VF=null,VFt=0,VI=0,VMUTE=true,vObs=null;
+const DID=()=>{let d=lsJ('mk:did','');if(!/^[0-9a-f]{20}$/.test(d)){d=[...crypto.getRandomValues(new Uint8Array(10))].map(b=>b.toString(16).padStart(2,'0')).join('');lsS('mk:did',d)}return d};
+const vapi=async(a,o={},post)=>{const r=post?await fetch('/api/video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,...o})}):await fetch('/api/video?'+new URLSearchParams({a,...o}));const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j};
+const VLK=()=>lsJ('mk:vlk',[]),VSEEN=()=>lsJ('mk:vseen',[]);
+const vfmt=(n,cur)=>{const S0=S;S={cur:cur||'XOF'};const t=fmt(n);S=S0;return t};
+const kfmt=n=>n>=1e6?(Math.round(n/1e5)/10+'M').replace('.',','):n>=1e3?(Math.round(n/100)/10+'k').replace('.',','):String(n||0);
+async function vLoad(force,id){if(VF&&!force&&Date.now()-VFt<60000&&!id)return VF;const j=await vapi('feed',{fol:FOL().join(','),seen:VSEEN().slice(-80).join(','),...(id?{id}:{})});VF=j.list||[];VFt=Date.now();return VF}
+function vEv(v,e){vapi('ev',{id:v.id,e,d:DID()},true).catch(()=>{})}
+/* petites vignettes des vidéos sur l'accueil */
+function vRail(){const box=$('#vrail');if(!box)return;vLoad().then(L0=>{const b=$('#vrail');if(!b||view!=='list')return;if(!L0.length){b.innerHTML='';return}
+  b.innerHTML=`<div class="sech"><h2><em>🎬</em>Vidéos des boutiques</h2><button class="lnk" data-act="vopen" data-k="0">Regarder ›</button></div><div class="rail vrl">${L0.slice(0,12).map((v,n)=>`<button type="button" class="vc" style="--n:${n}" data-act="vopen" data-k="${n}">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy">`:''}<span class="vpi">${ico('play')}</span>${v.sp?'<span class="vsp2">Sponsorisé</span>':''}<span class="vt"><b>${esc(v.item.name)}</b><span>${esc(v.shop.name)} · ${vfmt(v.item.price,v.shop.cur)}</span></span></button>`).join('')}</div>`}).catch(()=>{const b=$('#vrail');if(b)b.innerHTML=''})}
+function vSlide(v,k){const lk=VLK().includes(v.id),i=v.item,sh=v.shop,inCart=(lsJ('mk:cart:'+sh.id,{})[i.id]||0)>0;
+  return`<section class="vs paused" data-k="${k}" data-id="${esc(v.id)}"><div class="vw">${v.poster?`<div class="vbg" style="background-image:url('${esc(v.poster)}')"></div>`:''}<video playsinline webkit-playsinline loop muted preload="none" ${v.poster?`poster="${esc(v.poster)}"`:''} data-src="${esc(v.url)}"></video>
+   <div class="vgr"></div><span class="vpl">${ico('play')}</span><span class="vbig">❤️</span>${v.sp?'<span class="vsp">Sponsorisé</span>':''}
+   <div class="vside"><button type="button" data-act="vshop" data-k="${k}" aria-label="Voir la boutique ${esc(sh.name)}"><span class="vlg">${sh.logo?`<img src="${esc(sh.logo)}" alt="">`:esc(ini(sh.name))}</span></button>
+    <button type="button" class="vlk${lk?' on':''}" data-act="vlike" data-k="${k}" aria-label="J’aime">${ico('heart')}<span>${kfmt(v.l)}</span></button>
+    <button type="button" data-act="vshare" data-k="${k}" aria-label="Partager">${ico('share')}<span>Partager</span></button></div>
+   <div class="vbot"><button type="button" class="vsh" data-act="vshop" data-k="${k}">@${esc(sh.name)} ${sh.city?`<small>· ${esc(sh.city.split(',').pop().trim())}</small>`:''}</button>${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:'<div style="height:8px"></div>'}
+    <div class="vit"><span class="vim" data-act="vitem" data-k="${k}">${i.img?`<img src="${esc(i.img)}" alt="">`:esc(ini(i.name))}</span><span class="grow" data-act="vitem" data-k="${k}"><b>${esc(i.name)}</b><span class="vpr">${vfmt(i.price,sh.cur)}${i.old?`<s>${vfmt(i.old,sh.cur)}</s>`:''}</span></span></div>
+    <div class="vbtn"><button type="button" class="btn lt" data-act="vitem" data-k="${k}">Voir l’article</button>${i.avail>0?`<button type="button" class="btn main${inCart?' ok':''}" data-act="vcart" data-k="${k}">${inCart?ico('ck')+'Commander':ico('bag')+'Ajouter au panier'}</button>`:'<button type="button" class="btn" disabled>Épuisé</button>'}</div></div>
+   <div class="vprog"><i></i></div></div></section>`}
+function vfClose(){const el=$('#vf');if(el){el.querySelectorAll('video').forEach(x=>{try{x.pause();x.removeAttribute('src');x.load()}catch(e){}});el.remove()}if(vObs){vObs.disconnect();vObs=null}document.body.classList.remove('vfo')}
+async function vidV(start){view='vid';document.title='Vidéos · Marché Boutique Facile';bar();let el=$('#vf');
+  if(!el){el=document.createElement('div');el.id='vf';document.body.appendChild(el)}document.body.classList.add('vfo');
+  const top=`<div class="vf-top"><button type="button" class="vx" data-act="vclose" aria-label="Fermer">${ico('left')}</button><b>Découvrir</b><span class="sp"></span><button type="button" class="vsnd" data-act="vsnd">${ico(VMUTE?'mute':'vol')}${VMUTE?'Activer le son':'Son activé'}</button></div><div class="vf-nav"><button type="button" data-act="vgo" data-d="-1" aria-label="Vidéo précédente">${ico('up')}</button><button type="button" data-act="vgo" data-d="1" aria-label="Vidéo suivante">${ico('down')}</button></div>`;
+  el.innerHTML=top+'<div class="vf-sc" id="vfs"><section class="vs vend"><p class="mute" style="color:#bbb">Chargement des vidéos…</p></section></div>';
+  const want=new URLSearchParams(location.search).get('id')||'';let L0;try{L0=await vLoad(!!want,want)}catch(e){if(view==='vid')$('#vfs').innerHTML='<section class="vs vend"><b>Vidéos indisponibles pour l’instant.</b><p style="opacity:.8">Vérifiez votre connexion et réessayez.</p><button class="btn main" data-act="vretry">Réessayer</button></section>';return}
+  if(view!=='vid')return;
+  if(!L0.length){$('#vfs').innerHTML='<section class="vs vend"><div style="font-size:54px">🎬</div><b style="font-size:20px">Pas encore de vidéos</b><p style="opacity:.8;max-width:320px">Les boutiques du marché publient bientôt leurs vidéos. Revenez vite !</p><button class="btn main" data-act="vclose">Retour à l’accueil</button></section>';return}
+  VI=Math.max(0,Math.min(L0.length-1,+start||0));
+  $('#vfs').innerHTML=L0.map(vSlide).join('')+'<section class="vs vend" data-k="end"><div style="font-size:54px">🎉</div><b style="font-size:20px">Vous avez tout vu !</b><p style="opacity:.8">Revenez plus tard pour de nouvelles vidéos.</p><button class="btn main" data-act="vagain">Revoir depuis le début</button><button class="btn lt" style="background:rgba(255,255,255,.15);color:#fff" data-act="vclose">Retour à l’accueil</button></section>';
+  const sc=$('#vfs');vObs=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&e.intersectionRatio>.6&&e.target.dataset.k!=='end')vAct(+e.target.dataset.k)})},{root:sc,threshold:[.6]});
+  sc.querySelectorAll('.vs').forEach(s=>vObs.observe(s));if(VI)sc.scrollTop=VI*sc.clientHeight;vAct(VI)}
+/* seule la vidéo à l'écran joue ; la suivante se prépare, les lointaines libèrent la mémoire */
+function vAct(k){const L0=VF||[],sc=$('#vfs');if(!sc)return;VI=k;sc.querySelectorAll('.vs[data-id]').forEach(s=>{const j=+s.dataset.k,vd=s.querySelector('video');
+  if(Math.abs(j-k)<=1){if(!vd.getAttribute('src')){vd.src=vd.dataset.src;vd.preload=j===k?'auto':'metadata'}}else if(vd.getAttribute('src')){vd.pause();vd.removeAttribute('src');vd.load()}
+  if(j===k){vd.muted=VMUTE;const p=vd.play();if(p&&p.catch)p.catch(()=>{if(!vd.muted){vd.muted=true;VMUTE=true;vSnd();vd.play().catch(()=>{})}});s.classList.remove('paused');vWatch(s,L0[j])}else{vd.pause();s.classList.add('paused')}});
+  const v=L0[k];if(v&&history.replaceState)history.replaceState(null,'','/marche?v=vid&id='+encodeURIComponent(v.id))}
+function vWatch(s,v){const vd=s.querySelector('video'),bar0=s.querySelector('.vprog i');if(vd._w)return;vd._w=1;
+  vd.addEventListener('timeupdate',()=>{if(vd.duration)bar0.style.width=(vd.currentTime/vd.duration*100)+'%';if(!v._seen&&vd.currentTime>2){v._seen=1;vEv(v,'v');const Z=VSEEN().filter(x=>x!==v.id);Z.push(v.id);lsS('mk:vseen',Z.slice(-200))}});
+  vd.addEventListener('pause',()=>s.classList.add('paused'));vd.addEventListener('play',()=>s.classList.remove('paused'));
+  /* toucher : pause ou lecture ; double toucher : j'aime */
+  let last=0,tm=null;vd.parentNode.addEventListener('click',e=>{if(e.target.closest('[data-act]'))return;const now=Date.now();
+    if(now-last<300){clearTimeout(tm);last=0;const b=s.querySelector('.vbig');b.classList.remove('go');void b.offsetWidth;b.classList.add('go');if(!VLK().includes(v.id))vLike(+s.dataset.k,true);return}
+    last=now;tm=setTimeout(()=>{if(vd.paused){vd.muted=VMUTE;vd.play().catch(()=>{})}else if(VMUTE){VMUTE=false;vSnd();toast('🔊 Son activé')}else vd.pause()},280)})}
+function vSnd(){const b=$('#vf .vsnd');if(b)b.innerHTML=ico(VMUTE?'mute':'vol')+(VMUTE?'Activer le son':'Son activé');document.querySelectorAll('#vf video').forEach(x=>x.muted=VMUTE)}
+function vLike(k,force){const v=(VF||[])[k];if(!v)return;const L0=VLK(),on=force||!L0.includes(v.id);const n=L0.filter(x=>x!==v.id);if(on)n.push(v.id);lsS('mk:vlk',n.slice(-500));
+  v.l=Math.max(0,(v.l||0)+(on?1:-1));const b=document.querySelector(`.vs[data-k="${k}"] .vlk`);if(b){b.classList.toggle('on',on);b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');b.querySelector('span').textContent=kfmt(v.l)}
+  if(navigator.vibrate)navigator.vibrate(12);vapi('like',{id:v.id,d:DID(),on:on?1:0},true).then(j=>{v.l=j.l;if(b)b.querySelector('span').textContent=kfmt(j.l)}).catch(()=>{})}
+/* ajouter au panier depuis la vidéo : le panier de la boutique, et la vidéo qui a fait vendre */
+function vCart(k,el){const v=(VF||[])[k];if(!v)return;const i=v.item,sid=v.shop.id,C=lsJ('mk:cart:'+sid,{});
+  if((C[i.id]||0)>0){vfClose();history.pushState(null,'','/marche?b='+encodeURIComponent(sid));q='';cat='';shopV(sid).then(()=>{if(S&&S.id===sid&&cartN()){checkoutV.mode=null;checkoutV();scrollTo(0,0)}});return}
+  if(!(i.avail>0)){toast('Article épuisé.');return}const st=stepOf(i);C[i.id]=Math.min(i.avail,st);lsS('mk:cart:'+sid,C);
+  const A=lsJ('mk:vat:'+sid,{});A[i.id]=v.id;lsS('mk:vat:'+sid,A);vEv(v,'c');if(navigator.vibrate)navigator.vibrate(15);
+  el.classList.add('ok');el.innerHTML=ico('ck')+'Commander';toast('🛍️ Ajouté au panier de '+v.shop.name+'. Touchez « Commander » pour finir.')}
+function vShare(k){const v=(VF||[])[k];if(!v)return;const u=location.origin+'/marche?v=vid&id='+encodeURIComponent(v.id),t=v.item.name+' à '+vfmt(v.item.price,v.shop.cur)+' chez '+v.shop.name+' : regardez la vidéo sur le Marché Boutique Facile';vEv(v,'s');
+  if(navigator.share)navigator.share({title:'Marché Boutique Facile',text:t,url:u}).catch(()=>{});else window.open(waUrl(t+' '+u),'_blank','noopener')}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,k=+el.dataset.k||0;if(!/^v[a-z]+$/.test(a)||!['vopen','vclose','vsnd','vgo','vlike','vshare','vcart','vitem','vshop','vcap','vagain','vretry'].includes(a))return;e.stopPropagation();
+  if(a==='vopen'){history.pushState(null,'','/marche?v=vid');scrollTo(0,0);vidV(k);return}
+  if(a==='vclose'){vfClose();go('home');return}
+  if(a==='vsnd'){VMUTE=!VMUTE;vSnd();const vd=document.querySelector(`.vs[data-k="${VI}"] video`);if(vd&&vd.paused)vd.play().catch(()=>{});return}
+  if(a==='vgo'){const sc=$('#vfs');if(sc)sc.scrollBy({top:(+el.dataset.d||1)*sc.clientHeight,behavior:'smooth'});return}
+  if(a==='vlike')return vLike(k);if(a==='vshare')return vShare(k);if(a==='vcart')return vCart(k,el);
+  if(a==='vcap'){el.classList.toggle('open');return}
+  if(a==='vagain'){VF=null;vidV(0);return}if(a==='vretry')return vidV(VI);
+  const v=(VF||[])[k];if(!v)return;
+  if(a==='vitem'){vEv(v,'k');vfClose();openItem(v.shop.id,v.item.id);return}
+  if(a==='vshop'){vfClose();history.pushState(null,'','/marche?b='+encodeURIComponent(v.shop.id));q='';cat='';shopV(v.shop.id);scrollTo(0,0)}},true);
+document.addEventListener('keydown',e=>{if(view!=='vid'||!$('#vfs'))return;const sc=$('#vfs');if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();sc.scrollBy({top:sc.clientHeight,behavior:'smooth'})}else if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();sc.scrollBy({top:-sc.clientHeight,behavior:'smooth'})}
+  else if(e.key===' '){e.preventDefault();const vd=document.querySelector(`.vs[data-k="${VI}"] video`);if(vd){if(vd.paused)vd.play().catch(()=>{});else vd.pause()}}else if(e.key==='m'){VMUTE=!VMUTE;vSnd()}else if(e.key==='Escape'){vfClose();go('home')}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')document.querySelectorAll('#vf video').forEach(x=>x.pause());else if(view==='vid'){const vd=document.querySelector(`.vs[data-k="${VI}"] video`);if(vd)vd.play().catch(()=>{})}});
 addEventListener('popstate',route);route()}
 </script></body></html>

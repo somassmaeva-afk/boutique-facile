@@ -169,6 +169,8 @@ module.exports=async(req,res)=>{
       try{const e=q.ses&&await sesUser(q.ses);if(e){const u=addOrd(await getUser(e),[{sid:id,id:oid,tk,no:order.no,t:order.t,shop:sh.name,tel:sh.tel,cur:sh.cur}]);if(!u.name)u.name=name;if(!u.tel)u.tel=tel;if(adr)u.adr=adr;await putUser(e,u)}}catch(x){}
       /* alerte sonore sur les téléphones de la boutique (propriétaire et vendeurs), même application fermée */
       try{await AL.newOrder(id,order,sh)}catch(x){}
+      /* articles commandés après une vidéo du fil « Découvrir » : comptés dans les statistiques de la vidéo */
+      try{await require('./video.js').attrib(id,order,q.vat)}catch(x){}
       return L.ok(res,{order:pubOrder(order),id:oid,tk,shop:{id,name:sh.name,tel:sh.tel}})}
     /* le client demande à être prévenu sur son téléphone quand ses commandes avancent */
     if(a==='osub'){if(req.method!=='POST')return L.err(res,405,'method');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('osub:'+ip,60,3600))return L.err(res,429,'too_many');
@@ -178,4 +180,4 @@ module.exports=async(req,res)=>{
     return L.err(res,400,'action')
   }catch(e){return L.err(res,500,'server')}
 };
-module.exports.holds=holds;module.exports.pubShop=pubShop;
+module.exports.holds=holds;module.exports.pubShop=pubShop;module.exports.buildAll=buildAll;
