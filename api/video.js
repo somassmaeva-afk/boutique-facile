@@ -33,10 +33,10 @@ async function merchant(q){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec)return null;return{sid,rec}}
 async function shIdx(sid){try{const o=JSON.parse(await L.kv1('GET','bf:vsh:'+sid)||'null');if(isO(o))return{ids:Array.isArray(o.ids)?o.ids:[],ts:Array.isArray(o.ts)?o.ts:[]}}catch(e){}return{ids:[],ts:[]}}
 const putIdx=(sid,o)=>L.kv1('SET','bf:vsh:'+sid,JSON.stringify({ids:o.ids.slice(-200),ts:o.ts.filter(t=>Date.now()-t<8*L.DAY).slice(-60)}));
-const quotaOf=rec=>QUOTA[rec.plan]||QUOTA.gratuit;
+const quotaOf=rec=>QUOTA[L.effPlan(rec)]||QUOTA.gratuit;
 async function mine(m){const I=await shIdx(m.sid),V=(await Promise.all(I.ids.map(getVid))).filter(Boolean),St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),S=await L.settings();
   const wk=I.ts.filter(t=>Date.now()-t<7*L.DAY),qt=quotaOf(m.rec);
-  return{blob:blobOk(),plan:m.rec.plan||'',quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,contact:S.contact||'',payUrl:S.payUrl||'',
+  return{blob:blobOk(),plan:m.rec.plan||'',quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
     list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,pid:v.pid,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
 async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(res,403,'key');
   if(a==='mine')return L.ok(res,await mine(m));
@@ -120,7 +120,7 @@ async function admin(a,b,res){
     await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
 const MER=['mine','tok','add','vset','boost','unboost'];
-module.exports=async(req,res)=>{res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
+module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(a==='feed')return await feed(q,res);
     if(a==='poster')return await poster(q,res);
@@ -128,4 +128,4 @@ module.exports=async(req,res)=>{res.setHeader('Cache-Control','no-store');if(!L.
     if(a==='like')return await like(q,req,res);
     if(MER.includes(a))return await merch(a,q,req,res);
     return L.err(res,400,'action')}catch(e){console.error('video',e&&e.message);return L.err(res,500,'server')}};
-module.exports.attrib=attrib;module.exports.admin=admin;
+module.exports.attrib=attrib;module.exports.admin=admin;module.exports.vcfg=cfg;

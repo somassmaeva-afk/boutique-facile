@@ -158,7 +158,10 @@ async function rate(q,req,res){if(req.method!=='POST')return L.err(res,405,'meth
   if(!o||!/^[0-9a-f]{16,40}$/.test(tk)||!L.same(o.tkh||'',L.sha(tk)))return L.err(res,403,'order');if(!(o.st==='remise'||o.st==='livree'))return L.err(res,409,'state');if(n<1||n>5)return L.err(res,400,'n');
   await L.kv1('HSET','bf:mkrate:'+id,o.id,String(n));const a=await L.kv1('HVALS','bf:mkrate:'+id)||[];const S0=a.reduce((t,v)=>t+(+v||0),0);
   await L.kv1('HSET','bf:mkrt',id,JSON.stringify({n:a.length,s:S0}));return L.ok(res,{rt:rtOf(JSON.stringify({n:a.length,s:S0}))})}
-module.exports=async(req,res)=>{
+/* frais de service Boutique Facile, figés sur la commande au moment où elle est passée (seulement si la commission ou la part livraison est allumée) :
+   c : % de commission sur les articles, ca : montant · d : % sur les frais de livraison, da : montant. Jamais sur les ventes en caisse. */
+function bfOf(sub,fee){const M=L.moneyNow(),b={};if(M.com.on&&M.com.pct>0){b.c=M.com.pct;b.ca=Math.round(sub*M.com.pct/100)}if(M.dlv.on&&M.dlv.pct>0&&fee>0){b.d=M.dlv.pct;b.da=Math.round(fee*M.dlv.pct/100)}return b.c||b.d?{bf:b}:{}}
+module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
@@ -205,7 +208,7 @@ module.exports=async(req,res)=>{
         const items=pubItems(d.P,O),by=new Map(items.map(i=>[i.id,i])),lines=[];bad=null;
         for(const w of want){const it=isO(w)&&by.get(String(w.pid));const n=Math.round((+w.qty||0)*1000)/1000;if(!it||!(n>0)){bad={error:'item'};return}if(n>it.avail+1e-9){bad={error:'stock',name:it.name,avail:it.avail};return}lines.push({pid:it.id,name:it.name,unit:it.unit,qty:n,price:it.price})}
         const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0)),df=mode==='livraison'?dFee(sh,sub,pos):{fee:0,km:null};if(df.far){bad={error:'far',km:df.km,max:sh.dk.x};return}const fee=df.fee;O.seq=(+O.seq||0)+1;
-        order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{})};
+        order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{}),...bfOf(sub,fee)};
         O.list.push(order);if(O.list.length>800)O.list=O.list.filter(x=>holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
       if(bad&&bad.error==='far')return L.err(res,400,'far');if(bad)return L.err(res,409,bad.error==='stock'?'stock':'item');if(!ok||!order)return L.err(res,503,'busy');
       try{const e=q.ses&&await sesUser(q.ses);if(e){const u=addOrd(await getUser(e),[{sid:id,id:oid,tk,no:order.no,t:order.t,shop:sh.name,tel:sh.tel,cur:sh.cur}]);if(!u.name)u.name=name;if(!u.tel)u.tel=tel;if(adr)u.adr=adr;await putUser(e,u)}}catch(x){}
