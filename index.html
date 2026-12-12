@@ -1086,6 +1086,44 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
 .mv-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.mv-o{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;cursor:pointer;border:1.5px solid var(--line)}.mv-o:hover{border-color:var(--brand,#4f5bd5)}
 .mk-pl{max-height:320px;overflow:auto;border:1px solid var(--line,#e5e5e5);border-radius:10px;padding:4px 10px;margin-top:8px}.mk-pl .check{display:flex;gap:8px;align-items:center}.mk-o{margin-bottom:10px}.mk-o.mk-late{border:2px solid #e5484d}.mk-tl{margin:6px 0}.mk-tl summary{cursor:pointer}.mk-tl-r{display:flex;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line,#eee);font-size:14px}.mk-tl-r>span:first-child{white-space:nowrap;min-width:92px}.mk-cour{margin:8px 0}.mk-cour select{width:100%}.mk-it{border-top:1px solid var(--line,#eee);margin-top:6px;padding-top:4px}
 .hold-bar{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 12px;padding:10px 14px;border-radius:16px;border:1.5px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel));color:inherit;font:inherit;cursor:pointer}
+/* pastilles compactes : commandes en retard, en cours, ventes en attente · elles ouvrent une fenêtre */
+.mk-chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 10px}
+.mk-chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border-radius:999px;border:1.5px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s cubic-bezier(.2,1.4,.4,1);max-width:100%;text-align:left}
+.mk-chip b{font-weight:800}.mk-ct{min-width:0}
+/* sonnerie des nouvelles commandes : bandeau fin en haut */
+#almBar{padding:6px 8px 6px 12px!important;gap:8px!important;border-radius:14px!important;width:min(560px,calc(100% - 16px))!important;font-size:13px}#almBar .alm-i{font-size:18px}#almBar b{font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#almBar small{display:block;font-size:12px;opacity:.92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#almBar .grow{min-width:0}#almBar .btn.sm{min-height:34px;padding:0 12px}
+.mk-chip.warn{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 13%,var(--panel))}
+.mk-chip.info{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--panel))}
+.mk-chip:active{transform:scale(.94)}
+.mk-chip-go{opacity:.55;font-weight:800}
+.mk-chips .alm-card,.mk-chips>.lic{flex-basis:100%}
+/* fenêtre « Vendre » */
+.spk-l{display:flex;flex-direction:column;gap:6px;margin:10px 0 0;padding-bottom:6px}
+.spk-r{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:14px;background:var(--panel);padding:4px 6px 4px 4px;animation:spkIn .18s ease both}
+.spk-r.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,var(--panel))}
+.spk-r.out{opacity:.55}
+.spk-p{flex:1;min-width:0;display:flex;align-items:center;gap:10px;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:6px;cursor:pointer;border-radius:10px}
+.spk-p:active{transform:scale(.98)}
+.spk-p b{display:block;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.spk-p small{color:var(--mute);font-size:12.5px}
+.spk-p .grow{min-width:0}
+.spk-plus{width:36px;height:36px;display:grid;place-items:center;border-radius:50%;background:linear-gradient(135deg,var(--b1),var(--b2));color:#fff;font-weight:800;flex:none;pointer-events:none}
+.spk-q{display:flex;align-items:center;gap:4px;flex:none}
+.spk-q button{width:36px;height:36px;border-radius:50%;border:1.5px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+.spk-q button:last-child{background:linear-gradient(135deg,var(--b1),var(--b2));color:#fff;border-color:transparent}
+.spk-q b{min-width:26px;text-align:center}
+.spk-f{position:sticky;bottom:-26px;margin:8px -18px -26px;z-index:2;padding:12px 18px calc(14px + env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;background:var(--panel);border-top:1.5px solid var(--line)}
+.spk-f small{display:block;color:var(--mute)}
+@keyframes spkIn{from{opacity:0;transform:translateY(6px)}}
+.pt.pt-pop{animation:ptPop .42s cubic-bezier(.2,1.5,.4,1)}
+@keyframes ptPop{0%{transform:scale(.9)}55%{transform:scale(1.07)}100%{transform:scale(1)}}
+/* plus rapide : animations d'écran raccourcies, pas de flou coûteux sur téléphone */
+.pg-in>*{animation-duration:.26s!important}.pg-in>*:nth-child(n+2){animation-delay:.02s!important}
+.pg-in .pos-tiles>.pt,#view.pg-in .tiles>*{animation-duration:.3s!important;animation-delay:0s!important}
+.sheet{animation-duration:.24s!important}
+.sheet>*{animation-duration:.22s!important}.sheet>*:nth-child(n+2){animation-delay:.03s!important}
+@media(pointer:coarse){.modal{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+@media(prefers-reduced-motion:reduce){.spk-r,.pt.pt-pop{animation:none}}
 .hold-bar small{display:block;color:var(--mute)}.hb-i{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--warn);color:#fff}.hb-i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .wt{padding:4px 8px}.wt-r{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 4px;color:inherit;font:inherit;cursor:pointer}.wt-r:last-child{border-bottom:0}
 .wt-r small{display:block;color:var(--mute);margin-top:2px}.wt-i{flex:none;width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--tint)}.wt-i svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -1395,7 +1433,7 @@ async function syncRun(manual){if(!SYNC_OK()||!shop||!shop.sk||syncing)return;if
     try{for(const[n,{v,rev}]of Object.entries(j.docs||{})){const loc=localDoc(n);let val=v;if(still.includes(n))val=mrg(!j.ro&&n in push&&!fl.includes(n)?push[n].c:lsJ('bf:sb:'+n,undefined),v,loc);
       if(JSON.stringify(val)!==JSON.stringify(loc)){applyDoc(n,val,sid);changed=true}lsS('bf:sb:'+n,v);revs[n]=rev}}finally{syncApplying=false}
     lsS('bf:srev:'+sid,revs);sdSet(sid,still);if(!j.ro&&!still.some(n=>n.startsWith(sid+'_m')))pendClear();syncLast=Date.now();syncErr='';
-    if(changed){memo={};P=cache[K('products')]||P;if(demoPurge())render();if(!$('#modal').innerHTML&&$('#drawer').hidden){if(typing())pendR=true;else render()}}
+    if(changed){memo={};P=cache[K('products')]||P;if(demoPurge())render();if(!$('#modal').innerHTML&&$('#drawer').hidden){if(typing())pendR=true;else softRender()}else mkPopRefresh()}
     sync('ok');if(manual)toast(changed?'Synchronisé : les nouvelles données sont arrivées.':'Synchronisé : tout est à jour.');
     if(still.length&&!j.ro){clearTimeout(syncT);syncT=setTimeout(syncNow,3000)}
   }catch(e){syncErr=String(e.code||e.message);if(e.code==='revoked'){if(!lsJ('bf:revoked:'+sid,0)){lsS('bf:revoked:'+sid,Date.now());if(shop&&shop.id===sid&&stage==='app'&&!$('#modal').innerHTML)render()}return}if(manual)toast(e.code==='not_configured'?'Le serveur de synchronisation n’est pas encore prêt.':'Synchronisation impossible pour l’instant, nouvel essai automatique.');}
@@ -2992,14 +3030,14 @@ function gridHtml(){
 function vCaisse(){
   const T=stats(tperiod).S.slice().sort((a,b)=>b.t-a.t),today=stats('jour');
   const xT=xCan(),tl=(v,i,l,n)=>`<button type="button" class="pt" data-act="csub" data-v="${v}" aria-pressed="${csub===v}"><span class="pt-i" aria-hidden="true">${ic(i)}</span><span class="pt-l">${l}</span>${n?`<span class="pt-n">${n}</span>`:''}</button>`;
-  const head=`<div class="cz-top"><h1><span class="step-n">4</span>Caisse et ventes</h1>${regPill()}</div><div class="pos-tiles${xT?'':' n3'}" role="group" aria-label="Caisse">${tl('vendre','plus','Vendre')}${tl('dispo','tag','Produits')}${xT?`<button type="button" class="pt x" data-act="xline"><span class="pt-i" aria-hidden="true">${ic('edit')}</span><span class="pt-l">Article non enregistré</span></button>`:''}${tl('tickets','receipt','Reçus',today.S.length)}</div>`;
+  const head=`<div class="cz-top"><h1><span class="step-n">4</span>Caisse et ventes</h1>${regPill()}</div><div class="pos-tiles${xT?'':' n3'}" role="group" aria-label="Caisse">${tl('vendre','plus','Vendre').replace('data-act="csub"','data-act="sellpop"')}${tl('dispo','tag','Produits')}${xT?`<button type="button" class="pt x" data-act="xline"><span class="pt-i" aria-hidden="true">${ic('edit')}</span><span class="pt-l">Article non enregistré</span></button>`:''}${tl('tickets','receipt','Reçus',today.S.length)}</div>`;
   if(csub==='dispo')return head+vDispo();
   if(csub==='web')return head+`<button type="button" class="btn sm" data-act="csub" data-v="vendre" style="margin-bottom:10px">← ${esc(L('Retour à la caisse'))}</button>`+vWeb();
   if(csub==='tickets')return head+regHistBtn()+`<div class="chips">${[['jour','Aujourd’hui'],['7j','7 jours'],['mois','Ce mois']].map(([v,l])=>`<button class="chip" data-act="tperiod" data-v="${v}" aria-pressed="${tperiod===v}">${l}</button>`).join('')}</div>
     <div class="card verdict" style="margin-bottom:12px"><small>Encaissé · ${T.length} vente${T.length>1?'s':''}</small><div class="big" style="color:#fff;margin-top:6px;font-size:clamp(30px,6vw,40px)">${fmt(sum(T,'total'))}</div></div>
     <div class="card">${T.slice(0,60).map(v=>`<div class="row"><button class="grow link" data-act="receipt" data-id="${esc(v.id)}"><b>Reçu n° ${esc(v.no||'—')}</b><small>${esc(dstr(v.t))} · ${esc(v.pay)}${cName(v)?' · '+esc(cName(v)):''}${v.refunds?.length?' · <span class="tag low">retour</span>':''}${saleDue(v)?' · <span class="tag out">reste '+esc(fmt(saleDue(v)))+'</span>':''} · ${esc(v.items.map(i=>i.qty+' × '+i.name).join(', '))}</small></button><b class="num">${fmt(v.total)}</b></div>`).join('')||'<p>Aucune vente sur cette période.</p>'}${T.length>60?'<p class="mute">Les 60 dernières ventes sont affichées.</p>':''}</div>`;
   if(!P.list.length&&!xCan())return head+`<div class="card"><p>Ajoutez d’abord vos produits dans le catalogue.</p><div class="actions"><button class="btn main" data-act="go" data-t="catalogue">Aller au catalogue</button></div></div>`;
-  return head+mkBar()+holdBar()+`<div class="pos"><section class="pos-pick"><div class="fold-b"><div class="pk-bar" role="search"><div class="pk-s">${SEARCH}<input id="q" type="search" placeholder="Choisir les articles…" enterkeyhint="search" autocomplete="off" aria-label="Choisir les articles : nom, code ou catégorie" value="${esc(q)}"></div>${dict?`<button type="button" class="mic pk-tool" data-act="fieldmic" data-for="q" aria-label="Dicter le nom de l’article" title="Dicter le nom de l’article">${MIC}<span>Micro</span></button>`:''}<button type="button" class="pk-tool pk-scan" data-act="scan" aria-label="Scanner un code-barres ou un code QR" title="Scanner un code-barres ou un code QR">${ic('scan')}<span>Scanner</span></button></div><div class="qsug" id="qSug" ${q.trim()?'':'hidden'}>${qSugHtml()}</div><details class="qgrid" id="pgrid" ${gridOpen||q?'open':''}><summary>${ic('tag')}<span class="grow"><b>Accès rapide : mes produits</b><small>Touchez une carte pour choisir la quantité · + / − pour ajuster</small></span><span class="pg-n">${P.list.length}</span><span class="pg-c" aria-hidden="true">›</span></summary><div class="grid" id="grid">${gridHtml()}</div></details></div></section><section class="pos-sale" id="sale">${saleHtml()}</section></div><div class="sale-bar" id="saleBar">${saleBarHtml()}</div>`;
+  return head+((a,b)=>a||b?`<div class="mk-chips">${a}${b}</div>`:'')(mkBar(),holdBar())+`<div class="pos"><section class="pos-pick"><div class="fold-b"><div class="pk-bar" role="search"><div class="pk-s">${SEARCH}<input id="q" type="search" placeholder="Choisir les articles…" enterkeyhint="search" autocomplete="off" aria-label="Choisir les articles : nom, code ou catégorie" value="${esc(q)}"></div>${dict?`<button type="button" class="mic pk-tool" data-act="fieldmic" data-for="q" aria-label="Dicter le nom de l’article" title="Dicter le nom de l’article">${MIC}<span>Micro</span></button>`:''}<button type="button" class="pk-tool pk-scan" data-act="scan" aria-label="Scanner un code-barres ou un code QR" title="Scanner un code-barres ou un code QR">${ic('scan')}<span>Scanner</span></button></div><div class="qsug" id="qSug" ${q.trim()?'':'hidden'}>${qSugHtml()}</div><details class="qgrid" id="pgrid" ${gridOpen||q?'open':''}><summary>${ic('tag')}<span class="grow"><b>Accès rapide : mes produits</b><small>Touchez une carte pour choisir la quantité · + / − pour ajuster</small></span><span class="pg-n">${P.list.length}</span><span class="pg-c" aria-hidden="true">›</span></summary><div class="grid" id="grid">${gridHtml()}</div></details></div></section><section class="pos-sale" id="sale">${saleHtml()}</section></div><div class="sale-bar" id="saleBar">${saleBarHtml()}</div>`;
 }
 function cartHtml(){return''}
 function oldCartHtml(){
@@ -3687,9 +3725,12 @@ function render(){
   $('#view').innerHTML=licBanner()+revokedBanner()+supBanner()+mkBanner()+notifBanner()+geoSellerNote()+({bord:vBord,catalogue:vCatalogue,caisse:vCaisse,finance:vFinance,entreprise:vEntreprise})[tab]();document.body.classList.toggle('ro-mode',ro());
   {const cc=$('.cat-chips');if(cc){cc.scrollLeft=ccx;const a=cc.querySelector('[aria-pressed=true]');if(a&&(a.offsetLeft<cc.scrollLeft||a.offsetLeft+a.offsetWidth>cc.scrollLeft+cc.clientWidth))cc.scrollLeft=a.offsetLeft-cc.clientWidth/2+a.offsetWidth/2}}
   {const pk=tab+'/'+(tab==='caisse'?csub:tab==='finance'?fsub:''),v=$('#view');if(pk!==pageKey){pageKey=pk;v.classList.remove('pg-in');void v.offsetWidth;v.classList.add('pg-in');clearTimeout(pageT);pageT=setTimeout(()=>v.classList.remove('pg-in'),900)}}
-  gridAnim=false;renderCart();
+  gridAnim=false;renderCart();mkPopRefresh();
 }
 let pageKey='',pageT=null;
+/* rafraîchissements en arrière-plan : jamais pendant un toucher, pour ne pas perdre l'appui */
+let ptrT=0,ptrDn=false;addEventListener('pointerdown',()=>{ptrDn=true;ptrT=Date.now()},{capture:true,passive:true});addEventListener('pointerup',()=>{ptrDn=false;ptrT=Date.now()},{capture:true,passive:true});addEventListener('pointercancel',()=>{ptrDn=false},{capture:true,passive:true});
+let softT=null;function softRender(){clearTimeout(softT);if(ptrDn||Date.now()-ptrT<600||typing()){softT=setTimeout(softRender,500);return}render()}
 /* effet d'onde au toucher des boutons */
 document.addEventListener('pointerdown',e=>{const b=e.target.closest&&e.target.closest('.btn,.chip');if(!b||b.disabled)return;const r=b.getBoundingClientRect(),d=Math.max(r.width,r.height)*2.2,s=document.createElement('span');s.className='rip';s.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;b.appendChild(s);setTimeout(()=>s.remove(),600)},{passive:true});
 function renderCart(){
@@ -4117,7 +4158,7 @@ function holdTake(hid){const h=holds().find(x=>x.id===hid);if(!h)return;
 function holdModal(){const a=holds().slice().reverse();
   modal('Ventes en attente',`<p class="mute">${esc(L('Factures mises de côté sur cet appareil : client parti chercher de l’argent, autre client à servir… Le stock n’est retiré qu’au moment où la vente est enregistrée.'))}</p>
   ${a.map(h=>`<div class="row"><div class="grow"><b>${esc(h.client&&h.client.name||L('Client de passage'))} · ${fmt(h.total)}</b><small>${esc(dstr(h.t))}${h.by?' · '+esc(h.by):''} · ${esc(h.lines||'')}</small></div><button type="button" class="btn hot" data-act="holdtake" data-id="${esc(h.id)}">${esc(L('Reprendre'))}</button><button type="button" class="btn" data-act="holddel" data-id="${esc(h.id)}" aria-label="${esc(L('Supprimer cette vente en attente'))}">${ic('trash')}</button></div>`).join('')||`<p class="mute">${esc(L('Aucune vente en attente.'))}</p>`}`)}
-function holdBar(){const n=holds().length;return n?`<button type="button" class="hold-bar" data-act="holdlist"><span class="hb-i">${ic('hist')}</span><span class="grow"><b>${n} ${esc(L(n>1?'ventes en attente':'vente en attente'))}</b><small>${esc(L('Touchez pour reprendre une facture mise de côté'))}</small></span><span aria-hidden="true">›</span></button>`:''}
+function holdBar(){const n=holds().length;return n?`<button type="button" class="mk-chip warn" data-act="holdlist" title="${esc(L('Touchez pour reprendre une facture mise de côté'))}"><span aria-hidden="true">⏸</span><span class="mk-ct"><b>${n}</b> ${esc(L(n>1?'ventes en attente':'vente en attente'))}</span><span class="mk-chip-go" aria-hidden="true">›</span></button>`:''}
 
 /* -- crédit client : plafond, délai de paiement, retards et relances -- */
 const credCfg=()=>{const c=shop.cred||{};return{max:Math.max(0,+c.max||0),days:Math.max(1,Math.round(+c.days)||30)}};
@@ -4353,10 +4394,29 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.da
     /* alerte sur le téléphone du livreur, une fois la course enregistrée sur le serveur */
     const oid=o.id,cid=x.id;setTimeout(()=>{syncNow();setTimeout(()=>opsCall('cping',{cid,oid}).catch(()=>{}),4000)},300)}});
 /* bandeau : nouvelles commandes (hors Caisse) et barre d'accès dans la Caisse */
-function mkBanner(){const N=mkNew(),R=mkOpen().filter(mkLate),D=((MK&&MK.list)||[]).filter(o=>o.disp&&o.disp.st==='ouvert'),F=mkOpen().filter(o=>o.cref&&!o.cour&&['acceptee','prete'].includes(o.st));if((!N.length&&!R.length&&!D.length&&!F.length)||(tab==='caisse'&&csub==='web'))return'';
-  return`<div class="lic ${R.length||D.length||F.length?'warn':'info'}" role="status">${ic('globe')}<div class="grow"><b>${[N.length?N.length+' '+esc(L(N.length>1?'nouvelles commandes en ligne':'nouvelle commande en ligne')):'',R.length?R.length+' '+esc(L(R.length>1?'commandes en retard':'commande en retard')):'',D.length?D.length+' '+esc(L(D.length>1?'problèmes signalés par des clients':'problème signalé par un client')):'',F.length?F.length+' '+esc(L(F.length>1?'courses refusées par un livreur':'course refusée par un livreur')):''].filter(Boolean).join(' · ')}</b><small>${[...new Set([...F,...R,...N])].slice(0,3).map(o=>esc(o.no+' · '+(o.client&&o.client.name||'')+' · '+L(MK_ST[o.st]||o.st)+(mkLate(o)?' '+L('depuis')+' '+mkDur(Math.floor((Date.now()-mkSince(o))/6e4)):''))).join('<br>')}</small></div><button type="button" class="btn sm main" data-act="mkgo">${esc(L('Voir'))}</button></div>`}
-function mkBar(){const O=mkOpen();if(!O.length&&!mkCfg().on)return'';const n=mkNew().length;
-  return(almState()==='off'?almCard():'')+`<button type="button" class="hold-bar" data-act="mkgo"><span class="hb-i">${ic('globe')}</span><span class="grow"><b>${O.length?O.length+' '+esc(L(O.length>1?'commandes en ligne en cours':'commande en ligne en cours')):esc(L('Commandes en ligne'))}</b><small>${n?n+' '+esc(L(n>1?'à accepter':'à accepter')):esc(L('Touchez pour voir les commandes de vos clients'))}</small></span></button>`}
+function mkBanner(){const N=mkNew(),R=mkOpen().filter(mkLate),D=((MK&&MK.list)||[]).filter(o=>o.disp&&o.disp.st==='ouvert'),F=mkOpen().filter(o=>o.cref&&!o.cour&&['acceptee','prete'].includes(o.st));if((!N.length&&!R.length&&!D.length&&!F.length)||(tab==='caisse'&&(csub==='web'||(csub==='vendre'&&P.list.length))))return'';
+  const ch=(A,k,cl,i,a,b)=>A.length?`<button type="button" class="mk-chip ${cl}" data-act="mkpop" data-v="${k}"><span aria-hidden="true">${i}</span><span class="mk-ct"><b>${A.length}</b> ${esc(L(A.length>1?b:a))}</span><span class="mk-chip-go" aria-hidden="true">›</span></button>`:'';
+  return`<div class="mk-chips" role="status">${ch(R,'late','warn','⏰','commande en retard','commandes en retard')}${ch(F,'ref','warn','🛵','course refusée par un livreur','courses refusées par un livreur')}${ch(D,'disp','warn','⚠️','problème signalé par un client','problèmes signalés par des clients')}${ch(N,'new','info','🛎️','nouvelle commande en ligne','nouvelles commandes en ligne')}</div>`}
+function mkBar(){const O=mkOpen();if(!O.length&&!mkCfg().on)return'';const n=mkNew().length,lt=O.filter(mkLate).length;
+  return(almState()==='off'?almCard():'')+`<button type="button" class="mk-chip ${lt?'warn':n?'info':''}" data-act="mkpop" data-v="open"><span aria-hidden="true">🌐</span><span class="mk-ct">${O.length?`<b>${O.length}</b> ${esc(L(O.length>1?'commandes en ligne en cours':'commande en ligne en cours'))}`:esc(L('Commandes en ligne'))}${n?` · <b>${n}</b> ${esc(L('à accepter'))}`:''}${lt?` · <b>${lt}</b> ${esc(L('en retard'))}`:''}</span><span class="mk-chip-go" aria-hidden="true">›</span></button>`}
+/* -- fenêtre des commandes : en retard, nouvelles, problèmes, en cours -- */
+let MKPOP=null;
+const MKPOP_T={late:'Commandes en retard',new:'Nouvelles commandes',disp:'Problèmes signalés par des clients',ref:'Courses refusées par un livreur',open:'Commandes en ligne en cours'};
+function mkPopList(k){const A=(MK&&MK.list)||[],O=mkOpen();
+  const L0=k==='late'?O.filter(mkLate).sort((a,b)=>mkLate(b)-mkLate(a)):k==='new'?mkNew():k==='disp'?A.filter(o=>o.disp&&o.disp.st==='ouvert'):k==='ref'?O.filter(o=>o.cref&&!o.cour&&['acceptee','prete'].includes(o.st)):O.slice().sort((a,b)=>(mkLate(b)?1:0)-(mkLate(a)?1:0)||(b.st==='nouvelle')-(a.st==='nouvelle')||a.t-b.t);
+  return L0}
+function mkPopHtml(k){const L0=mkPopList(k);
+  return(L0.length?L0.slice(0,40).map(mkCard).join(''):`<div class="card"><p class="mute" style="margin:0">✓ ${esc(L('Aucune commande ici. Tout est traité.'))}</p></div>`)+`<div class="actions" style="justify-content:flex-start"><button type="button" class="btn sm" data-act="mkgo">${esc(L('Toutes les commandes en ligne'))} ›</button></div>`}
+function mkPop(k){MKPOP=k;modal(L(MKPOP_T[k]||'Commandes en ligne'),`<div id="mkPopB">${mkPopHtml(k)}</div>`,null,'',true)}
+function mkPopRefresh(){if(!MKPOP)return;const b=$('#mkPopB');if(!b){MKPOP=null;return}const a=document.activeElement;if(a&&a.tagName==='SELECT'&&b.contains(a))return;const sh=b.closest('.sheet'),y=sh?sh.scrollTop:0;b.innerHTML=mkPopHtml(MKPOP);if(sh)sh.scrollTop=y}
+/* -- fenêtre « Vendre » : chercher et toucher les articles à vendre -- */
+let spkQ='';
+function spkRows(){const LL=P.list.filter(p=>matchQ(p,spkQ)).sort((a,b)=>a.name.localeCompare(b.name,'fr')),M=60;
+  return LL.slice(0,M).map(p=>{const n=cart[p.id]||0,left=r4(avail(p)-n);return`<div class="spk-r${n?' on':''}${p.qty<=0?' out':''}"><button type="button" class="spk-p" data-act="spkadd" data-id="${esc(p.id)}" ${left<=0?'disabled':''} aria-label="${esc(L('Ajouter à la facture')+' : '+p.name)}">${pav(p)}<span class="grow"><b>${esc(p.name)}</b><small>${fmt(p.price)} · ${p.qty<=0?esc(L('Épuisé')):esc(L('Stock'))+' '+esc(qtxt(left,p.unit))}</small></span></button>${n?`<span class="spk-q"><button type="button" data-act="spksub" data-id="${esc(p.id)}" aria-label="${esc(L('Retirer 1')+' '+p.name)}">−</button><b>${esc(qtxt(n))}</b><button type="button" data-act="spkadd" data-id="${esc(p.id)}" ${left<=0?'disabled':''} aria-label="${esc(L('Ajouter 1')+' '+p.name)}">+</button></span>`:`<span class="spk-plus" aria-hidden="true">＋</span>`}</div>`}).join('')+(LL.length>M?`<p class="mute">${LL.length-M} ${esc(L('autres articles : précisez la recherche.'))}</p>`:'')||`<p class="mute">${esc(L('Aucun produit trouvé.'))}</p>`}
+function spkFoot(){const ids=cartIds(),n=r4(ids.reduce((a,id)=>a+cart[id],0));return`<span class="grow"><b>${ids.length?esc(qtxt(n))+' '+esc(L(n>1?'articles':'article')):esc(L('Aucun article pour l’instant'))}</b><small>${ids.length?esc(L('Total'))+' '+fmt(cartTotal()):esc(L('Touchez un produit pour l’ajouter.'))}</small></span><button type="button" class="btn main" data-act="spkdone" ${ids.length?'':'disabled'}>${esc(L('Voir la facture'))} ›</button>`}
+function spkPaint(){const l=$('#spkL'),f=$('#spkF');if(l)l.innerHTML=spkRows();if(f)f.innerHTML=spkFoot()}
+function sellPick(){spkQ='';modal(L('Que voulez-vous vendre ?'),`<div class="sell-pk"><div class="fld"><div class="search grow">${SEARCH}<input id="spkQ" type="search" placeholder="${esc(L('Chercher un produit, un code ou une catégorie…'))}" autocomplete="off" enterkeyhint="search" aria-label="${esc(L('Chercher un produit'))}"></div>${micBtn('spkQ')}<button type="button" class="btn scan-b" data-act="scan" aria-label="${esc(L('Scanner'))}">${ic('scan')}</button></div><div class="spk-l" id="spkL">${spkRows()}</div><div class="spk-f" id="spkF">${spkFoot()}</div></div>`,null,'',true);
+  const i=$('#spkQ');if(i)i.addEventListener('input',()=>{spkQ=i.value;const l=$('#spkL');if(l)l.innerHTML=spkRows()})}
 /* -- alertes sonores des commandes en ligne (propriétaire et vendeurs) --
    - sonnerie de caisse, bien distincte, qui se répète toutes les 25 secondes tant qu'une commande attend d'être acceptée ou refusée ;
    - vibration, bandeau en haut de l'écran, notification du téléphone quand l'application est en arrière-plan ;
@@ -4379,8 +4439,8 @@ function almBar(N){let b=document.getElementById('almBar');const show=N.length&&
   if(!show){if(b)b.remove();return}
   if(!b){b=document.createElement('div');b.id='almBar';b.setAttribute('role','alert');document.body.appendChild(b)}
   const muted=Date.now()<ALM.mute,web=tab==='caisse'&&csub==='web';
-  b.innerHTML=`<span class="alm-i" aria-hidden="true">🛎️</span><div class="grow"><b>${N.length>1?N.length+' '+esc(L('commandes attendent votre réponse')):esc(L('Une commande attend votre réponse'))}</b><small>${N.slice(0,2).map(o=>esc(o.no+' · '+(o.client&&o.client.name||'')+' · '+fmt(o.total))).join('<br>')}${muted?'<br>🔕 '+esc(L('Sonnerie coupée jusqu’à'))+' '+new Date(ALM.mute).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):!acReady()&&almSnd()?'<br>👆 '+esc(L('Touchez l’écran une fois pour entendre la sonnerie')):''}</small></div>
-  ${web?'':`<button type="button" class="btn sm main" data-act="mkgo">${esc(L('Voir'))}</button>`}<button type="button" class="btn sm" data-act="almmute" title="${esc(L('Couper la sonnerie 10 minutes'))}">${muted?'🔔':'🔕 10 min'}</button>`}
+  b.innerHTML=`<span class="alm-i" aria-hidden="true">🛎️</span><div class="grow"><b>${N.length>1?N.length+' '+esc(L('commandes attendent votre réponse')):esc(L('Une commande attend votre réponse'))}</b><small>${N.slice(0,1).map(o=>esc(o.no+' · '+(o.client&&o.client.name||'')+' · '+fmt(o.total))).join('')}${muted?'<br>🔕 '+esc(L('Sonnerie coupée jusqu’à'))+' '+new Date(ALM.mute).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):!acReady()&&almSnd()?'<br>👆 '+esc(L('Touchez l’écran une fois pour entendre la sonnerie')):''}</small></div>
+  ${web?'':`<button type="button" class="btn sm main" data-act="mkpop" data-v="new">${esc(L('Voir'))}</button>`}<button type="button" class="btn sm" data-act="almmute" title="${esc(L('Couper la sonnerie 10 minutes'))}">${muted?'🔔':'🔕 10 min'}</button>`}
 function mkAlarm(){if(stage!=='app'||!shop||!MK){almBar([]);return}
   if(location.hash==='#commandes'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}closeDrawer();tab='caisse';csub='web';render()}
   const N=mkNew();if(!ALM.seen||ALM.sid!==shop.id){ALM.sid=shop.id;ALM.seen=new Set(lsJ(almK(),[]))}
@@ -4388,7 +4448,7 @@ function mkAlarm(){if(stage!=='app'||!shop||!MK){almBar([]);return}
   if(fresh.length){fresh.forEach(o=>ALM.seen.add(o.id));lsS(almK(),[...ALM.seen].slice(-300));
     const m=fresh.length>1?fresh.length+' '+L('nouvelles commandes en ligne'):L('Nouvelle commande')+' '+fresh[0].no+' · '+((fresh[0].client&&fresh[0].client.name)||'');toast('🛎️ '+m);
     if(document.visibilityState!=='visible'||!acReady())almNote('🛎️ '+m,L('Touchez pour accepter ou refuser.'),'o-'+fresh[0].id);
-    if(tab==='caisse'&&csub==='web'&&!document.querySelector('.modal, dialog[open]'))render()}
+    if(tab==='caisse'&&csub==='web'&&!document.querySelector('.modal, dialog[open]'))softRender();else mkPopRefresh()}
   if(N.length&&Date.now()>ALM.mute&&(fresh.length||Date.now()-ALM.last>=25000)){ALM.last=Date.now();if(almSnd())shopRing();almVib()}
   almBar(N)}
 setInterval(mkAlarm,5000);
@@ -4453,7 +4513,7 @@ const agoM=t=>{const m=Math.max(0,Math.floor((Date.now()-t)/6e4));return m<1?L('
 async function mkLiveLoad(force){if(!shop||!shop.sk||!SYNC_OK()||MKCS.busy||(!force&&Date.now()-MKCS.t<20000)){const el=$('#mkLive');if(el)el.innerHTML=mkLiveH();return}
   MKCS.busy=true;const first=!MKCS.t;try{const j=await opsCall('cstat');MKCS.m={};(j.list||[]).forEach(x=>MKCS.m[x.id]=x);MKCS.t=Date.now()}catch(e){}MKCS.busy=false;
   /* premier chargement : les commandes affichent aussi l'état et la position des livreurs */
-  if(first&&MKCS.t&&tab==='caisse'&&csub==='web'&&!document.querySelector('.modal, dialog[open]')){render();return}const el=$('#mkLive');if(el)el.innerHTML=mkLiveH()}
+  if(first&&MKCS.t&&tab==='caisse'&&csub==='web'&&!document.querySelector('.modal, dialog[open]')){softRender();return}const el=$('#mkLive');if(el)el.innerHTML=mkLiveH()}
 function mkLiveH(){const CS=mkCours(),today=new Date().toDateString(),all=(MK&&MK.list)||[];
   return`<div class="row" style="border:0;padding:0 0 6px"><b class="grow">🛵 ${esc(L('Mes livreurs en direct'))}</b><button type="button" class="btn sm" data-act="mklive">${esc(L('Actualiser'))}</button></div>${CS.map(x=>{const st=MKCS.m[x.id]||{},mine=all.filter(o=>o.cour&&o.cour.id===x.id),run=mine.filter(o=>['acceptee','prete','livraison'].includes(o.st)),wait=run.filter(o=>!o.cour.ok),go=run.filter(o=>o.st==='livraison'),
       dn=mine.filter(o=>o.rem&&new Date(o.rem.t).toDateString()===today),owe=mine.filter(o=>o.st==='remise'&&o.rem&&o.rem.pay!=='mobile').reduce((a,o)=>a+(+o.total||0),0);
@@ -4710,8 +4770,13 @@ document.addEventListener('click',e=>{
     case'akgo':akGo();break;
     case'holdput':holdPut();break;
     case'holdlist':holdModal();break;
+    case'mkpop':closeDrawer();mkPop(v||'open');break;
+    case'sellpop':{if(!(tab==='caisse'&&csub==='vendre')){csub='vendre';render()}const t=document.querySelector('.pos-tiles .pt[data-v="vendre"]');if(t){t.classList.remove('pt-pop');void t.offsetWidth;t.classList.add('pt-pop')}if(!P.list.length){toast(L('Ajoutez d’abord vos produits dans le catalogue.'));break}sellPick();break}
+    case'spkadd':{const p=prod(id);if(p&&(cart[id]||0)<avail(p)){cart[id]=qround(Math.min(avail(p),(cart[id]||0)+qstep(p.unit)),p.unit);renderCart();spkPaint()}else if(p)toast(L('Stock disponible : ')+qtxt(avail(p),p.unit)+'.');break}
+    case'spksub':{if(cart[id]>1)cart[id]--;else{delete cart[id];delete cartPrice[id]}renderCart();spkPaint();break}
+    case'spkdone':{closeM();setTimeout(()=>{const sl=$('#sale');if(sl)sl.scrollIntoView({behavior:'smooth',block:'start'})},60);break}
     case'almon':case'almtest':case'almmute':almAct(a,el);break;
-    case'mkgo':closeDrawer();tab='caisse';csub='web';render();scrollTo(0,0);break;
+    case'mkgo':closeDrawer();closeM();tab='caisse';csub='web';render();scrollTo(0,0);break;
     case'mkset':closeDrawer();tab='entreprise';render();setTimeout(()=>rubGo('mk'),50);break;
     case'mkpuball':{const on=v==='1';P.list.forEach(p=>{p.pub=on});save(K('products'));audit('action',on?'Tous les articles affichés en ligne':'Tous les articles retirés de la boutique en ligne');render();rubGo('mk');toast(L(on?'Tous les articles sont affichés en ligne.':'Aucun article n’est affiché en ligne.'));break}
     case'mkacc':{const o=mkOrder(id);if(o&&o.st==='nouvelle'){mkSet(o,'acceptee');render();toast(L('Commande')+' '+o.no+' '+L('acceptée : le client le voit dans son suivi.'))}break}
