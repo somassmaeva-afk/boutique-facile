@@ -4,7 +4,10 @@
    Chaque ligne : [identifiant, pays, ville, nom, latitude, longitude, rayon en mètres] */
 const SEED=[
   /* Bénin */
-  ['bj-dantokpa','Bénin','Cotonou','Marché Dantokpa',6.3685,2.4345,450],
+  ['bj-dantokpa','Bénin','Cotonou','Marché Dantokpa (Tokpa)',6.3685,2.4345,450],
+  /* nouveaux marchés modernes (Agence nationale de gestion des marchés) : une partie des commerçants de Dantokpa y est relogée */
+  ['bj-tokpa-yoyo','Bénin','Cotonou','Tokpa Yôyô (pôle Mathieu Kérékou, Kouhounou)',6.3835,2.3905,300],
+  ['bj-midombo','Bénin','Cotonou','Marché Midombo (Akpakpa)',6.3700,2.4650,200],
   ['bj-missebo','Bénin','Cotonou','Marché Missèbo',6.3605,2.4285,200],
   ['bj-ganhi','Bénin','Cotonou','Marché Ganhi',6.3555,2.4290,200],
   ['bj-st-michel','Bénin','Cotonou','Marché Saint-Michel',6.3634,2.4196,250],
@@ -15,9 +18,12 @@ const SEED=[
   ['bj-cadjehoun','Bénin','Cotonou','Marché Cadjèhoun',6.3580,2.3870,150],
   ['bj-calavi','Bénin','Abomey-Calavi','Marché de Calavi (Kpota)',6.4485,2.3550,250],
   ['bj-godomey','Bénin','Abomey-Calavi','Marché de Godomey',6.4060,2.3320,250],
+  ['bj-cococodji','Bénin','Abomey-Calavi','Marché moderne de Cococodji',6.3930,2.2730,300],
+  ['bj-tokpa-daho','Bénin','Abomey-Calavi','Tokpa Daho (marché de gros d’Akassato)',6.5000,2.3650,400],
   ['bj-ouando','Bénin','Porto-Novo','Marché Ouando',6.4950,2.6280,300],
   ['bj-adjina','Bénin','Porto-Novo','Grand marché Adjina',6.4900,2.6120,250],
   ['bj-ouidah','Bénin','Ouidah','Marché central de Ouidah',6.3630,2.0850,200],
+  ['bj-pahou','Bénin','Ouidah','Marché régional moderne de Pahou',6.3840,2.1700,300],
   ['bj-come','Bénin','Comè','Marché de Comè',6.4050,1.8820,200],
   ['bj-lokossa','Bénin','Lokossa','Marché de Lokossa',6.6400,1.7180,200],
   ['bj-bohicon','Bénin','Bohicon','Marché de Bohicon',7.1780,2.0660,300],
