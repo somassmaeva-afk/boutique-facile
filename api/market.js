@@ -1,5 +1,5 @@
 /* Boutique Facile · Marché en ligne : boutiques et articles publiés, commandes des clients · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),AL=require('./_alerts.js'),PU=require('./_push.js');
+const L=require('./_lib.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
@@ -14,8 +14,10 @@ async function shopData(id){if(!/^[\w-]{4,40}$/.test(id))return null;const r=awa
 const hm=x=>/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x||''))?String(x):'';
 const openOf=m=>{const d=Array.isArray(m.days)?[...new Set(m.days.map(n=>Math.round(+n)).filter(n=>n>=0&&n<=6))]:[];const o=hm(m.o),c=hm(m.c);return o&&c&&d.length?{days:d,o,c,tz:/^[A-Za-z_]+(\/[A-Za-z_+-]+){0,2}$/.test(String(m.tz||''))?String(m.tz).slice(0,40):''}:null};
 const geoOf=g=>{if(!isO(g))return null;const la=+g.lat,ln=+g.lng;return isFinite(la)&&isFinite(ln)&&Math.abs(la)<=90&&Math.abs(ln)<=180&&(la||ln)?{lat:Math.round(la*1e4)/1e4,lng:Math.round(ln*1e4)/1e4}:null};
+/* marché physique choisi par le commerçant : identifiant du marché et allée ou stand, ou « hors marché » */
+const placeOf=m=>{const p=isO(m.place)?m.place:null;if(!p)return{mkt:'',stall:''};const id=String(p.m||'');return{mkt:!p.out&&/^[\w-]{2,40}$/.test(id)?id:'',stall:p.out?'':s(p.st,60)}};
 function pubShop(T,IX){const h=T.shop,m=h.mk;return{open:openOf(m),geo:geoOf(m.geo),cover:IX&&IX._cover&&IX._cover[0]?imgUrl(h.id,'_cover',1,IX._cover[0]):'',id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
-  desc:s(m.desc,300),hours:s(m.hours,120),retrait:m.retrait!==false,livraison:!!m.livraison,fee:Math.max(0,Math.round(+m.fee||0)),zone:s(m.zone,160),logo:typeof h.logo==='string'&&h.logo.length<60000&&/^data:image\//.test(h.logo)?h.logo:''}}
+  desc:s(m.desc,300),hours:s(m.hours,120),retrait:m.retrait!==false,livraison:!!m.livraison,fee:Math.max(0,Math.round(+m.fee||0)),zone:s(m.zone,160),...placeOf(m),logo:typeof h.logo==='string'&&h.logo.length<60000&&/^data:image\//.test(h.logo)?h.logo:''}}
 function reservedBy(O){const m={};(O.list||[]).filter(holds).forEach(o=>(o.items||[]).forEach(i=>{m[i.pid]=(m[i.pid]||0)+(+i.qty||0)}));return m}
 const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0)-(res[p.id]||0));
 /* photos de la vitrine : servies comme de vraies images (mises en cache), gardées hors des données synchronisées */
@@ -83,7 +85,7 @@ async function account(a,q,req,res){
   return L.err(res,400,'action')}
 const ACC=['cfg','login','verify','me','mesave','logout'];
 /* ---------- accueil du marché : toutes les boutiques et tous leurs articles, gardés 2 minutes en mémoire ---------- */
-const FEED_K='bf:mk:feed2';
+const FEED_K='bf:mk:feed3';
 const pad2=n=>String(n).padStart(2,'0'),mkey=d=>d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1);
 const logoUrl=(id,logo)=>logo?'/api/market?a=logo&id='+encodeURIComponent(id)+'&v='+vOf(logo):'';
 const rtOf=v=>{try{const o=JSON.parse(v||'null');return o&&o.n>0?{n:o.n,a:Math.round(o.s/o.n*10)/10}:null}catch(e){return null}};
@@ -96,11 +98,28 @@ async function buildAll(){const raw=await L.kv1('GET',FEED_K);if(raw){try{return
     const sold={};const[m1,m0]=await L.pipe([['HGET',d.D,id+'_m'+ms[0]],['HGET',d.D,id+'_m'+ms[1]]]);
     for(const m of[m1,m0]){let M=null;try{M=JSON.parse(m||'null')}catch(e){}for(const sl of(M&&M.sales)||[])if(isO(sl)&&!sl.void)for(const i of sl.items||[])if(isO(i)&&i.pid)sold[i.pid]=(sold[i.pid]||0)+(+i.qty||0)}
     for(const o of d.O.list||[])if(isO(o)&&(o.st==='remise'||o.st==='livree'))for(const i of o.items||[])if(isO(i))sold[i.pid]=(sold[i.pid]||0)+(+i.qty||0);
-    shops.push({id,name:sh.name,city:sh.city,country:sh.country,cur:sh.cur,desc:sh.desc.slice(0,140),hours:sh.hours,logo:logoUrl(id,x.logo),cover:sh.cover,retrait:sh.retrait,livraison:sh.livraison,fee:sh.fee,open:sh.open,geo:sh.geo,rt:RT[id]||null,n:its.length,t:x.t||0});
+    shops.push({id,name:sh.name,city:sh.city,country:sh.country,cur:sh.cur,desc:sh.desc.slice(0,140),hours:sh.hours,logo:logoUrl(id,x.logo),cover:sh.cover,retrait:sh.retrait,livraison:sh.livraison,fee:sh.fee,open:sh.open,geo:sh.geo,mkt:sh.mkt,stall:sh.stall,rt:RT[id]||null,n:its.length,t:x.t||0});
     for(const i of its)items.push({s:id,id:i.id,name:i.name,cat:i.cat,unit:i.unit,price:i.price,old:i.old||0,img:i.img,avail:i.avail,t0:i.t0||0,sold:Math.round((sold[i.id]||0)*1000)/1000})}catch(e){}}));
   shops.sort((a,b)=>b.t-a.t);let F={t:Date.now(),shops,items:items.slice(0,4000)},js=JSON.stringify(F);
   while(js.length>900000&&F.items.length>200){F.items=F.items.slice(0,Math.floor(F.items.length*.8));js=JSON.stringify(F)}
   try{await L.kv1('SET',FEED_K,js,'EX','120')}catch(e){}return F}
+/* ---------- marchés : nombre de boutiques par marché, boutiques d'un marché et boutiques proches ---------- */
+const KM=(a,b)=>{const r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lng-a.lng),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+async function idxAll(){const all=await L.kv1('HGETALL','bf:mk:idx')||[],idx=[];for(let i=0;i<all.length;i+=2){try{idx.push(JSON.parse(all[i+1]))}catch(e){}}return idx}
+async function places(){let raw=await L.kv1('GET','bf:places:c');if(raw){try{return JSON.parse(raw)}catch(e){}}
+  const list=PL.pubList(await PL.all(L)),ids=new Set(list.map(m=>m.id)),n={},out={};
+  for(const x of await idxAll()){if(x.mkt&&ids.has(x.mkt))n[x.mkt]=(n[x.mkt]||0)+1;else if(x.country)out[x.country]=(out[x.country]||0)+1}
+  const P={list,n,out,t:Date.now()};try{await L.kv1('SET','bf:places:c',JSON.stringify(P),'EX','120')}catch(e){}return P}
+async function cardOf(x){const d=await shopData(String(x.id||''));if(!d)return null;const id=d.T.shop.id,IX=await imgIdx(id),sh=pubShop(d.T,IX),its=pubItems(d.P,d.O,IX,id),rt=rtOf(await L.kv1('HGET','bf:mkrt',id));
+  return{id,name:sh.name,city:sh.city,country:sh.country,cur:sh.cur,desc:sh.desc.slice(0,140),hours:sh.hours,logo:logoUrl(id,x.logo),cover:sh.cover,retrait:sh.retrait,livraison:sh.livraison,fee:sh.fee,open:sh.open,geo:sh.geo,mkt:sh.mkt,stall:sh.stall,rt,n:its.length,t:x.t||0}}
+async function market(q,res){const id=String(q.id||'');if(!/^[\w-]{2,40}$/.test(id))return L.err(res,400,'id');const CK='bf:mkt:c:'+id;
+  const raw=await L.kv1('GET',CK);if(raw){res.setHeader('Content-Type','application/json');res.statusCode=200;return res.end(raw)}
+  const P=await places(),m=P.list.find(x=>x.id===id);if(!m)return L.err(res,404,'mkt');const idx=await idxAll();
+  /* dans le marché : le commerçant l'a choisi ; près du marché : boutique hors marché à moins de 2 km */
+  const inM=idx.filter(x=>x.mkt===id),near=idx.filter(x=>x.mkt!==id&&x.geo&&KM(m,x.geo)<=2).sort((a,b)=>KM(m,a.geo)-KM(m,b.geo));
+  const build=async L0=>(await Promise.all(L0.slice(0,60).map(x=>cardOf(x).catch(()=>null)))).filter(Boolean);
+  const out=JSON.stringify({mkt:{...m,n:inM.length},shops:await build(inM),near:await build(near.slice(0,20))});
+  try{await L.kv1('SET',CK,out,'EX','60')}catch(e){}res.setHeader('Content-Type','application/json');res.statusCode=200;return res.end(out)}
 const nrm=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const disc=i=>i.old>0?(i.old-i.price)/i.old:0;
 async function feed(q,res){const F=await buildAll(),live=F.items.filter(i=>i.avail>0),top=(L0,f,n)=>L0.slice().sort(f).slice(0,n);
@@ -137,6 +156,15 @@ module.exports=async(req,res)=>{
       /* photo de couverture de chaque boutique (les 60 premières) */
       await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:out})}
     if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=pubShop(d.T,IX);sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+    /* annuaire des marchés : pays, villes, marchés (gardé 5 minutes en mémoire) */
+    if(a==='places')return L.ok(res,await places());
+    if(a==='mkt')return await market(q,res);
+    /* un commerçant propose un marché qui manque : le super administrateur le valide */
+    if(a==='psug'){if(req.method!=='POST')return L.err(res,405,'method');const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return L.err(res,403,'key');const ko=await L.keyOf(k);if(!ko||ko.r!=='a')return L.err(res,403,'role');
+      const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec||L.isRO(rec))return L.err(res,403,'shop');
+      const name=PL.s(q.name,80),city=PL.s(q.city,60),c=PL.s(q.country,40);if(name.length<3||city.length<2||!c)return L.err(res,400,'name');
+      if(await L.limited('psug:'+sid,10,86400))return L.err(res,429,'too_many');
+      const id='p-'+L.rnd(5),g=PL.geo(q.lat,q.lng);await L.kv1('HSET','bf:places:sug',id,JSON.stringify({id,name,city,c,...(g||{}),sid,shop:s(rec.name,80),t:Date.now()}));return L.ok(res,{id})}
     if(a==='img')return await imgGet(q,res);
     if(a==='feed')return await feed(q,res);
     if(a==='find')return await find(q,res);
@@ -180,4 +208,4 @@ module.exports=async(req,res)=>{
     return L.err(res,400,'action')
   }catch(e){return L.err(res,500,'server')}
 };
-module.exports.holds=holds;module.exports.pubShop=pubShop;module.exports.buildAll=buildAll;
+module.exports.holds=holds;module.exports.placesData=places;module.exports.pubShop=pubShop;module.exports.buildAll=buildAll;

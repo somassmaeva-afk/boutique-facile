@@ -33,6 +33,21 @@ module.exports=async(req,res)=>{
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     /* vidéos du Marché : mises en avant, modération, tarifs */
     if(typeof a==='string'&&a.startsWith('v_'))return await require('./video.js').admin(a,b,res);
+    /* marchés : propositions des commerçants à valider, corrections, ajouts et retraits */
+    if(typeof a==='string'&&a.startsWith('p_')){const PL=require('./_places.js'),drop=()=>L.kv1('DEL','bf:places:c');
+      const rd=async(K,id)=>{try{return JSON.parse(await L.kv1('HGET',K,id)||'null')}catch(e){return null}};
+      const fields=(o={})=>{const g=PL.geo(b.lat,b.lng),r=Math.round(+b.r||0);return{...o,...(b.name!=null?{name:PL.s(b.name,80)}:{}),...(b.city!=null?{city:PL.s(b.city,60)}:{}),...(b.c!=null?{c:PL.s(b.c,40)}:{}),...(g||{}),...(r>=50&&r<=3000?{r}:{})}};
+      if(a==='p_list'){const sa=await L.kv1('HGETALL','bf:places:sug')||[],sug=[];for(let i=0;i<sa.length;i+=2){try{sug.push(JSON.parse(sa[i+1]))}catch(e){}}sug.sort((x,y)=>y.t-x.t);
+        const P=await require('./market.js').placesData();return L.ok(res,{sug,list:(await PL.all(L)).map(m=>({...m,n:P.n[m.id]||0})),out:P.out})}
+      const id=String(b.id||'');
+      if(a==='p_ok'){const S0=await rd('bf:places:sug',id);if(!S0)return L.err(res,404,'sug');const m=fields({name:S0.name,city:S0.city,c:S0.c,lat:S0.lat,lng:S0.lng,r:250,t:Date.now(),by:S0.shop||''});
+        if(!m.name||!m.city||!m.c)return L.err(res,400,'name');if(!(isFinite(m.lat)&&isFinite(m.lng)))return L.err(res,400,'geo');await L.pipe([['HSET','bf:places',id,JSON.stringify(m)],['HDEL','bf:places:sug',id]]);await drop();return L.ok(res,{ok:true})}
+      if(a==='p_no'){await L.kv1('HDEL','bf:places:sug',id);return L.ok(res,{ok:true})}
+      if(a==='p_add'){const m=fields({r:250,t:Date.now()});if(!m.name||!m.city||!m.c)return L.err(res,400,'name');if(!(isFinite(m.lat)&&isFinite(m.lng)))return L.err(res,400,'geo');await L.kv1('HSET','bf:places','p-'+L.rnd(5),JSON.stringify(m));await drop();return L.ok(res,{ok:true})}
+      if(!/^[\w-]{2,40}$/.test(id))return L.err(res,400,'id');const base=PL.BASE.find(x=>x.id===id),cur=await rd('bf:places',id);if(!base&&!cur)return L.err(res,404,'mkt');
+      if(a==='p_edit'){const m=fields(cur&&!cur.x?cur:{});await L.kv1('HSET','bf:places',id,JSON.stringify(m));await drop();return L.ok(res,{ok:true})}
+      if(a==='p_del'){if(base)await L.kv1('HSET','bf:places',id,JSON.stringify({x:1}));else await L.kv1('HDEL','bf:places',id);await drop();return L.ok(res,{ok:true})}
+      return L.err(res,400,'action')}
     if(a==='list'){const all=await L.kv1('HGETALL','bf:shops')||[],S=await L.settings(),list=[];
       for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);r.hasSk=!!r.sk;delete r.sk;delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
       list.sort((x,y)=>(y.seen||0)-(x.seen||0));return L.ok(res,{list,settings:S,now:Date.now()})}
