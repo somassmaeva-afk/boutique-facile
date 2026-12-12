@@ -2418,22 +2418,26 @@ async function boot(){
   if(user)enterApp(true);else{stage='auth';render()}
 }
 
-/* dictée du navigateur (version en ligne, hors aperçu Claude) */
-function dictScore(tx){const n=norm(tx);let sc=/\d/.test(tx)?0.3:0;try{(P&&P.list||[]).forEach(p=>{const w=norm(p.name).split(/\s+/)[0];if(w&&w.length>2&&n.includes(w))sc+=1})}catch(e){}return sc}
-function webDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition,MOB=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);let r=null,on=false,want=false,lastF='',tries=0,rej=null,t0=0;const H={p:[],f:[],s:[]},emit=(k,x)=>H[k].forEach(f=>{try{f(x)}catch(e){}});
+/* dictée du navigateur (version en ligne, hors aperçu Claude) : français fr-FR, plusieurs propositions comparées, reprise automatique */
+const VW=/\b(vends?|vendu|vendre|ouvr\w*|va|aller|affiche|montre|prix|combien|stock|recu|depense|paye|nouveau|entreprise|catalogue|caisse|recus|finance|clients?|fournisseurs?)\b/;
+function dictScore(tx){const n=norm(tx);let sc=/\d/.test(tx)?0.3:0;if(VW.test(n))sc+=0.4;try{(P&&P.list||[]).forEach(p=>{const w=norm(p.name).split(/\s+/)[0];if(w&&w.length>2&&n.includes(w))sc+=1})}catch(e){}return sc}
+function webDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition,MOB=/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);let r=null,on=false,want=false,lastF='',lastP='',tries=0,rej=null,resF=null,t0=0;const H={p:[],f:[],s:[]},emit=(k,x)=>H[k].forEach(f=>{try{f(x)}catch(e){}});
   const best=R=>{let b=R[0].transcript,bs=-1;for(let j=0;j<R.length;j++){const sc=dictScore(R[j].transcript)+(R[j].confidence||0)*0.5-(j*0.05);if(sc>bs){bs=sc;b=R[j].transcript}}return b};
-  const mk=()=>{const x=new SR();x.lang=lang==='en'?'en-US':'fr-FR';x.interimResults=true;x.continuous=!MOB;x.maxAlternatives=4;
-    x.onstart=()=>{if(rej){rej=null;resF&&resF()}if(!on){on=true;emit('s',{state:'listening'})}};
-    x.onresult=e=>{let im='';for(let i=e.resultIndex;i<e.results.length;i++){const R=e.results[i];if(R.isFinal){const t=best(R).trim();if(t&&norm(t)!==norm(lastF)){lastF=t;tries=0;emit('f',{text:t})}}else im+=R[0].transcript}if(im.trim())emit('p',{text:im})};
-    x.onerror=e=>{const er=e.error;if(er==='no-speech'&&want&&tries<3){tries++;emit('s',{state:'listening',hint:'nospeech'});return}if(er==='aborted'&&want)return;
-      want=false;const c=/not-allowed|service-not-allowed/.test(er)?'not_granted':er==='network'?'network':er==='audio-capture'?'no_mic':er==='no-speech'||er==='aborted'?'stopped':'upstream_error';
+  /* une phrase entendue mais jamais « finalisée » par le navigateur (micro arrêté trop tôt, réseau lent) n'est plus perdue */
+  const flushP=()=>{const t=lastP.trim();lastP='';if(t&&norm(t)!==norm(lastF)){lastF=t;emit('f',{text:t})}};
+  const mk=()=>{const x=new SR();x.lang=lang==='en'?'en-US':'fr-FR';x.interimResults=true;x.continuous=!MOB;x.maxAlternatives=5;
+    /* chaque écouteur ne répond que pour la reconnaissance en cours : un ancien micro qui s'arrête ne relance plus rien */
+    x.onstart=()=>{if(x!==r)return;if(rej){rej=null;resF&&resF()}if(!on){on=true;emit('s',{state:'listening',hint:'ready'})}};
+    x.onspeechstart=()=>{if(x===r)emit('s',{state:'listening',hint:'speech'})};
+    x.onresult=e=>{if(x!==r)return;let im='';for(let i=e.resultIndex;i<e.results.length;i++){const R=e.results[i];if(R.isFinal){const t=best(R).trim();lastP='';if(t&&norm(t)!==norm(lastF)){lastF=t;tries=0;emit('f',{text:t})}}else im+=R[0].transcript}if(im.trim()){lastP=im;emit('p',{text:im})}};
+    x.onerror=e=>{if(x!==r)return;const er=e.error;if(er==='no-speech'&&want&&tries<4){tries++;emit('s',{state:'listening',hint:'nospeech'});return}if(er==='aborted'&&want)return;
+      if(lastP)flushP();want=false;const c=/not-allowed|service-not-allowed/.test(er)?'not_granted':er==='network'?'network':er==='audio-capture'?'no_mic':er==='no-speech'||er==='aborted'?'stopped':'upstream_error';
       if(rej){const f=rej;rej=null;on=false;f({code:c});return}const was=on;on=false;if(was)emit('s',{state:'idle',reason:c})};
-    x.onend=()=>{if(want&&Date.now()-t0<60000){try{r=mk();r.start();return}catch(e){}}want=false;if(on){on=false;emit('s',{state:'idle',reason:'stopped'})}};
+    x.onend=()=>{if(x!==r)return;if(lastP)flushP();if(want&&Date.now()-t0<60000){try{r=mk();r.start();return}catch(e){}}want=false;if(on){on=false;emit('s',{state:'idle',reason:'stopped'})}};
     return x};
-  let resF=null;
-  return{onPartial:f=>H.p.push(f),onFinal:f=>H.f.push(f),onState:f=>H.s.push(f),active:()=>on,
-   start(){return new Promise((res,rj)=>{try{if(r){try{r.abort()}catch(e){}}want=true;lastF='';tries=0;t0=Date.now();resF=res;rej=rj;r=mk();emit('s',{state:'starting'});r.start()}catch(e){want=false;rj({code:'unavailable'})}})},
-   stop(){want=false;if(r&&on){emit('s',{state:'finishing'});try{r.stop()}catch(e){}}return Promise.resolve()}}}
+  return{onPartial:f=>H.p.push(f),onFinal:f=>H.f.push(f),onState:f=>H.s.push(f),active:()=>on||want,
+   start(){return new Promise((res,rj)=>{try{const old=r;r=null;if(old){try{old.abort()}catch(e){}}on=false;want=true;lastF='';lastP='';tries=0;t0=Date.now();resF=res;rej=rj;r=mk();emit('s',{state:'starting'});r.start()}catch(e){want=false;rj({code:'unavailable'})}})},
+   stop(){want=false;if(r&&on){emit('s',{state:'finishing'});try{r.stop()}catch(e){}}else if(r){const x=r;r=null;try{x.abort()}catch(e){}if(lastP)flushP();emit('s',{state:'idle',reason:'stopped'})}return Promise.resolve()}}}
 async function init(){
   const c=window.claude;
   if(c&&c.use){
@@ -3606,21 +3610,66 @@ async function demo(){
 function wipe(){P.list=[];P.mv=[];SUP.list=[];SUP.moves=[];const ks=[K('products'),K('sup')];months().forEach(([k,m])=>{m.sales=[];m.exp=[];ks.push(k)});cart={};save(...ks);tab='catalogue';render();toast('Les données de cette entreprise ont été effacées.')}
 
 /* ---------- voix : dictée ---------- */
-let target=null,vaBusy=false,autoT=null,lastFix=[];
+/* Chaque micro a son rôle : le micro de la caisse comprend une vente, les micros de recherche cherchent,
+   les micros de quantité ou de prix ne gardent que le nombre, ceux d'un numéro ne gardent que les chiffres.
+   Un micro peut aussi annoncer son rôle avec data-voice="vente|cherche|nombre|chiffres|mail|texte". */
+let target=null,vaBusy=false,autoT=null,silT=null,lastFix=[];
+const MIC_ROLE={q:'vente',sq:'cherche',dq:'cherche',c_ifu:'chiffres',c_tel:'chiffres',f_tel:'chiffres'};
+function micRole(id){if(!id)return'texte';if(id==='va')return'va';
+  const b=document.querySelector(`.mic[data-for="${CSS.escape(id)}"]`),el=document.getElementById(id);
+  const v=(b&&b.dataset.voice)||(el&&el.dataset.voice);if(v)return v;if(MIC_ROLE[id])return MIC_ROLE[id];if(/^q_/.test(id))return'nombre';if(!el)return'texte';
+  const im=el.getAttribute('inputmode')||'';if(el.type==='tel'||/tel|phone|whats/i.test(id))return'chiffres';if(el.type==='email'||/mail/i.test(id))return'mail';
+  if(el.dataset.num||el.type==='number'||/numeric|decimal/.test(im))return'nombre';return'texte'}
+const MIC_HINT={vente:'Dites la vente : « 2 riz et 1 huile, Mobile Money »',cherche:'Dites le nom de l’article',nombre:'Dites le nombre',chiffres:'Dites les chiffres un par un'};
+/* nombres parlés : « deux et demi » = 2,5 ; « trois virgule cinq » = 3,5 */
+function spokenNum(t){let s=words2num(t).replace(/(\d+) (?:virgule|point) (\d+)/g,'$1.$2').replace(/(\d+)\s*(?:et )?(?:demi|demie)\b/g,(m,a)=>String(+a+.5)).replace(/(\d+)\s*(?:et )?(?:quart)\b/g,(m,a)=>String(+a+.25)).replace(/^\s*(?:un )?(?:demi|demie)\b/,'0.5');const m=s.match(/\d+(?:[.,]\d+)?/);return m?parseFloat(m[0].replace(',','.')):null}
+function spokenDigits(t){const D={zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,one:1,two:2,three:3,four:4,five:5,seven:7,eight:8,nine:9,o:0,oh:0};
+  return norm(t).split(/[\s,.;-]+/).map(w=>w in D?String(D[w]):/\d/.test(w)?w.replace(/\D/g,''):(w in NW?words2num(w).replace(/\D/g,''):'')).join('')}
+function spokenMail(t){return norm(t).replace(/\s*(arobase|arrobase|at)\s*/g,'@').replace(/\s*(point|dot)\s*/g,'.').replace(/\s*(tiret|tiret du six)\s*/g,'-').replace(/\s*(tiret bas|underscore)\s*/g,'_').replace(/\s+/g,'')}
+function cleanSearch(t){let s=norm(words2num(t)).replace(/[?.!,;]/g,' ').replace(/\s+/g,' ').trim(),o;
+  do{o=s;s=s.replace(/^(je |j )?(cherche|chercher|recherche|rechercher|trouve|trouver|montre( moi)?|affiche|donne( moi)?|ou est|ou sont|il y a|y a t il|avez vous|vous avez|tu as|est ce que|le prix d[eu]s?|prix d[eu]s?|prix|stock d[eu]s?|search|find|show( me)?)\s+/,'').replace(/^(du|de la|de l|des|de|d|le|la|les|l|un|une|the|a|an|some)\s+/,'')}while(s!==o);
+  return fixText(s)}
+/* micro de la caisse : la phrase est une vente, les articles reconnus vont directement sur la facture */
+function voiceSale(raw){const fx=fixText(raw),r=localParse(fx,'vente'),a=r.actions.find(x=>x.type==='vente');
+  if(!a){const w=cleanSearch(fx.replace(/\d+([.,]\d+)?/g,' ')),el=$('#q');if(el&&w){el.value=w;el.dispatchEvent(new Event('input',{bubbles:true}))}
+    const m=w?`Je ne trouve pas « ${w} » dans vos produits : choisissez dans la liste ou dites le nom autrement.`:'Je n’ai pas compris la vente. Dites par exemple « 2 riz et 1 huile ».';toast(m);speak(m);return}
+  const ok=[],ko=[];
+  for(const i of a.items){const p=prod(i.pid);if(!p)continue;const left=r4(avail(p)-(cart[p.id]||0));if(left<=0){ko.push(p.name);continue}
+    const qq=qround(Math.min(left,i.qty||1),p.unit);if(!(qq>0)){ko.push(p.name);continue}cart[p.id]=qround((cart[p.id]||0)+qq,p.unit);
+    if(i.price>0&&i.price!==p.price&&isAdm())cartPrice[p.id]=i.price;ok.push(qtxt(qq,p.unit)+' × '+p.name+(qq<(i.qty||1)?' ('+L('stock limité')+')':''))}
+  if(a.payHit&&PAYS.some(x=>x[0]===a.pay))pay=a.pay;if(a.client)client={...client,name:a.client};
+  q='';const el=$('#q');if(el)el.value='';const sg=$('#qSug');if(sg)sg.hidden=true;renderCart();
+  const m=(ok.length?'Ajouté à la facture : '+ok.join(', ')+'.':'')+(ko.length?' Stock épuisé : '+ko.join(', ')+'.':'')+(a.payHit?' Paiement : '+pay+'.':'')+(a.client?' Client : '+a.client+'.':'');toast(m.trim());speak(ok.length?'Ajouté : '+ok.join(', '):m)}
+function fillField(id,text){const el=document.getElementById(id);if(!el)return;const role=micRole(id),t=String(text).replace(/[.!?]+$/,'').trim();
+  if(role==='vente'){voiceSale(t);return}
+  if(role==='nombre'){const n=spokenNum(t);if(n==null){toast('Je n’ai pas entendu de nombre. Réessayez.');return}el.value=String(n).replace('.',lang==='en'?'.':',')}
+  else if(role==='chiffres'){const d=spokenDigits(t);if(!d){toast('Je n’ai pas entendu de chiffres. Réessayez.');return}el.value=(el.value||'')+d}
+  else if(role==='mail')el.value=spokenMail(t);
+  else if(role==='cherche')el.value=cleanSearch(t);
+  else{const x=el.value&&!/\s$/.test(el.value)?' '+t:t;el.value=el.value?el.value+x:x.charAt(0).toUpperCase()+x.slice(1)}
+  el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));
+  if(el.id==='f_act2new')addAct2();if(el.id==='f_quart'||el.id==='f_commune')geoAuto(el.id)}
+function beep(){try{navigator.vibrate&&navigator.vibrate(25)}catch(e){}if(cfg&&cfg.voice===false)return;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const c=beep.c||(beep.c=new C()),o=c.createOscillator(),g=c.createGain();o.frequency.value=880;g.gain.setValueAtTime(.0001,c.currentTime);g.gain.exponentialRampToValueAtTime(.12,c.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,c.currentTime+.16);o.connect(g);g.connect(c.destination);o.start();o.stop(c.currentTime+.18)}catch(e){}}
 function wireDict(){
-  dict.onPartial(({text})=>{if(target==='va'){clearTimeout(autoT);const el=$('#vaLive');if(el)el.textContent=text;showHits(($('#vaText')?.value||'')+' '+text)}});
-  dict.onFinal(({text})=>{
-    if(target==='va'){const ta=$('#vaText');if(ta){ta.value=fixText(ta.value.trim()?ta.value.replace(/\s*$/,' ')+text.trim():text.trim())}const l=$('#vaLive');if(l)l.textContent='';showHits(ta?ta.value:text);clearTimeout(autoT);autoT=setTimeout(()=>{if(target==='va'&&dict&&dict.active())dict.stop().catch(()=>{})},1800)}
-    else if(target){const el=document.getElementById(target);if(el){if(el.dataset.num){const n=firstNum(text);if(n!=null)el.value=n}else{const t=text.replace(/[.!?]+$/,'');el.value=el.value?el.value+t:t.trimStart()}el.dispatchEvent(new Event('input',{bubbles:true}));if(el.id==='f_act2new')addAct2();if(el.id==='f_quart'||el.id==='f_commune')geoAuto(el.id)}dict.stop().catch(()=>{})}
+  dict.onPartial(({text})=>{clearTimeout(silT);
+    if(target==='va'){clearTimeout(autoT);const el=$('#vaLive');if(el)el.textContent=text;showHits(($('#vaText')?.value||'')+' '+text);silT=setTimeout(()=>{if(target==='va'&&dict&&dict.active())dict.stop().catch(()=>{})},2600)}
+    else if(target){const b=document.querySelector(`.mic[data-for="${CSS.escape(target)}"]`);if(b)b.title=text;silT=setTimeout(()=>{if(target&&dict&&dict.active())dict.stop().catch(()=>{})},1500)}});
+  dict.onFinal(({text})=>{clearTimeout(silT);
+    if(target==='va'){const ta=$('#vaText');if(ta){ta.value=fixText(ta.value.trim()?ta.value.replace(/\s*$/,' ')+text.trim():text.trim())}const l=$('#vaLive');if(l)l.textContent='';showHits(ta?ta.value:text);clearTimeout(autoT);
+      /* une commande de navigation (« ouvre entreprise ») s'exécute tout de suite */
+      const nv=navCmd(ta?ta.value:text);if(nv){stopDict();doNav(nv);return}
+      autoT=setTimeout(()=>{if(target==='va'&&dict&&dict.active())dict.stop().catch(()=>{})},1600)}
+    else if(target){const t=target;fillField(t,text);if(target===t)dict.stop().catch(()=>{})}
   });
   dict.onState(({state,reason,hint})=>{
     const on=state!=='idle';
     document.querySelectorAll('.mic').forEach(b=>b.classList.toggle('on',on&&b.dataset.for===target));
     document.querySelectorAll('.va-mic').forEach(b=>b.classList.toggle('on',on&&target==='va'));
-    const s=$('#vaStatus');if(s&&target==='va')s.textContent=state==='starting'?'Préparation du micro…':state==='listening'?'Je vous écoute… touchez le micro quand vous avez fini.':state==='finishing'?'Je termine…':'Touchez le micro pour parler encore, ou corrigez le texte.';if(hint==='nospeech'&&s&&target==='va')s.textContent='Je n’entends rien : rapprochez le téléphone de votre bouche et parlez normalement.';
-    if(state==='idle'){
+    if(state==='listening'&&hint==='ready'){beep();if(target&&target!=='va'){const h=MIC_HINT[micRole(target)];if(h)toast(h)}}
+    const s=$('#vaStatus');if(s&&target==='va')s.textContent=state==='starting'?'Préparation du micro…':state==='listening'?(hint==='speech'?'Je vous entends…':'Parlez maintenant… je m’arrête tout seul quand vous avez fini.'):state==='finishing'?'Je termine…':'Touchez le micro pour parler encore, ou corrigez le texte.';if(hint==='nospeech'&&s&&target==='va')s.textContent='Je n’entends rien : rapprochez le téléphone de votre bouche et parlez normalement.';
+    if(state==='idle'){clearTimeout(silT);
       if(target==='va'&&(reason==='stopped'||reason==='viewer_stopped')&&$('#vaText')?.value.trim())analyze();
-      if(reason==='network')toast('La dictée vocale a besoin d’internet. Écrivez votre demande, ou réessayez une fois connecté.');else if(reason==='no_mic')toast('Aucun micro détecté sur cet appareil.');else if(reason==='not_granted')toast('Micro refusé : écrivez, ou utilisez le micro de votre clavier.');
+      if(reason==='network')toast('La dictée vocale a besoin d’internet. Écrivez votre demande, ou réessayez une fois connecté.');else if(reason==='no_mic')toast('Aucun micro détecté sur cet appareil.');else if(reason==='not_granted')toast('Micro refusé : autorisez le micro pour ce site dans les réglages du navigateur, ou utilisez le micro de votre clavier.');
       else if(['unavailable','upstream_error','rate_limited'].includes(reason))toast('La dictée ne répond pas. Écrivez, ou utilisez le micro de votre clavier.');
       if(target!=='va')target=null;
       if(reason==='unavailable'){dict=null;if(!$('#modal').innerHTML)render()}
@@ -3629,17 +3678,75 @@ function wireDict(){
 }
 function startDict(t){
   if(!dict)return false;
-  if(dict.active()){const was=target;dict.stop().catch(()=>{});if(was===t)return true}
-  target=t;dict.start({language:lang==='en'?'en':'fr'}).catch(e=>{if(e.code==='not_granted')toast('Micro refusé : écrivez votre demande ou utilisez le micro du clavier.');else if(e.code!=='stopped')toast('La dictée n’a pas pu démarrer. Réessayez ou écrivez.')});
+  if(dict.active()){const was=target;dict.stop().catch(()=>{});if(was===t){target=null;return true}}
+  try{speechSynthesis.cancel()}catch(e){}
+  target=t;dict.start({language:lang==='en'?'en':'fr'}).catch(e=>{if(e.code==='not_granted')toast('Micro refusé : autorisez le micro pour ce site, ou utilisez le micro du clavier.');else if(e.code!=='stopped')toast('La dictée n’a pas pu démarrer. Réessayez ou écrivez.')});
   return true;
 }
-function stopDict(){if(dict&&dict.active())dict.stop().catch(()=>{});target=null}
+function stopDict(){clearTimeout(silT);clearTimeout(autoT);if(dict&&dict.active())dict.stop().catch(()=>{});target=null}
+
+/* ---------- voix : navigation par la voix (micro central) ---------- */
+/* « ouvre entreprise », « va dans les dépenses », « montre les reçus », « retour à la caisse »… */
+const NAV=[
+  [/tableau de bord|accueil|dashboard|statistiques?|page d accueil/,{tab:'bord',l:'Tableau de bord',bare:1}],
+  [/ventes? en attente|factures? en attente/,{act:'holdlist',l:'Ventes en attente',bare:1}],
+  [/boutique en ligne|commandes? en ligne|commandes? (internet|du marche|des clients en ligne)|ma vitrine/,{act:'mkgo',l:'Boutique en ligne',bare:1}],
+  [/produits? disponibles?|disponibilites?/,{tab:'caisse',csub:'dispo',l:'Produits disponibles',bare:1}],
+  [/\brecus?\b|tickets?|historique des ventes|liste des ventes|mes ventes|factures/,{tab:'caisse',csub:'tickets',l:'Reçus',bare:1}],
+  [/nouvelle vente|\bcaisse\b|\bvendre\b|faire une vente|point de vente/,{tab:'caisse',csub:'vendre',l:'Caisse',bare:1}],
+  [/catalogue|mes produits|les produits|liste des produits|mes articles|les articles|\bstock\b|\bproduits\b/,{tab:'catalogue',l:'Catalogue',bare:1}],
+  [/depenses?|charges/,{tab:'finance',fsub:'depenses',l:'Dépenses',adm:1}],
+  [/fournisseurs?|grossistes?/,{tab:'finance',fsub:'fournisseurs',l:'Fournisseurs',adm:1,bare:1}],
+  [/\bclients?\b|clientes?|creances?/,{tab:'finance',fsub:'clients',l:'Clients',adm:1,bare:1}],
+  [/finances?|comptabilite|tresorerie|compte de resultat|bilan/,{tab:'finance',fsub:'resume',l:'Finance',adm:1,bare:1}],
+  [/equipe|vendeurs|droits|employes/,{act:'team',l:'Équipe et droits',adm:1}],
+  [/historique des actions|journal des actions/,{act:'audit',l:'Historique des actions',adm:1}],
+  [/couleurs?|theme/,{act:'theme',l:'Couleurs de l’application'}],
+  [/scanner|scan|code barre|code qr/,{act:'scan',l:'Scanner'}],
+  [/\bmenu\b/,{act:'drawer',l:'Menu'}],
+  [/entreprise|mon compte|\bcompte\b|parametres?|reglages?|profil|ma boutique|ma societe|informations/,{tab:'entreprise',l:'Entreprise',bare:1}]
+];
+const NAVV=/^(ouvr[a-z]*|va|vas|aller|allez|allons|accede[a-z]*|acceder|affiche[a-z]*|montre[a-z]*|voir|retour[a-z]*|retourne[a-z]*|reviens|revenir|passe|passer|emmene[a-z]*|amene[a-z]*|lance[a-z]*|go|open|show)\b/;
+const NAVFILL=/^(je veux|je voudrais|j aimerais|peux tu|tu peux|pouvez vous|s il te plait|s il vous plait|stp|svp|moi|maintenant|a|au|aux|a la|a l|sur|dans|vers|la|le|les|l|mon|ma|mes|notre|nos|page|onglet|rubrique|section|partie|ecran|espace|de|du|des|d|en|y)\s+/;
+function navCmd(raw){let s=norm(raw).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();if(!s||s.split(' ').length>9)return null;
+  let o;do{o=s;s=s.replace(NAVFILL,'')}while(s!==o);
+  const m=s.match(NAVV),verb=!!m;let body=verb?s.slice(m[0].length).trim():s;
+  do{o=body;body=body.replace(NAVFILL,'')}while(body!==o);body=body.replace(/\s+(s il te plait|s il vous plait|stp|svp|merci|maintenant)$/,'').trim();
+  /* un nombre, une question ou un article précis : ce n'est pas une navigation (« passe le prix du riz à 600 », « montre le stock du sucre ») */
+  if(!body||/\d/.test(body))return null;
+  if(/(aujourd|hier|semaine|mois|annee|combien|quel|quels|quelle|qui |doi[st]?|plus vendu|moins vendu|prix)/.test(body+' '))return null;
+  if(!verb&&body.split(' ').length>3)return null;
+  const strong=verb&&/^(ouvr|va|vas|aller|allez|allons|acced|retour|reviens|revenir|go|open|lance)/.test(m[1]);let hit=null;
+  for(const[re,t]of NAV)if(re.test(' '+body+' ')&&(verb||t.bare)){hit={...t};break}
+  if(!strong){try{if(bestMatch(' '+body+' ',P.list))return null}catch(e){}}
+  if(hit)return hit;
+  if(!verb)return null;
+  /* sinon : un titre de section, un onglet ou un raccourci qui ressemble aux mots dits */
+  return{find:body}}
+const NAV_SAFE=/^(go|csub|fsub|mkgo|tickets|holdlist|theme|team|audit|scan|quicksale|drawer|newexp|newprod|newsup|neworder|mkset|plans|inventaire|whs|editbiz|editftr|tperiod|dper)$/;
+function navFind(words){const W=toks(words).filter(w=>w.length>=3);if(!W.length)return null;
+  const box=document.createElement('div');box.hidden=true;try{box.innerHTML=qaHtml()}catch(e){}document.body.appendChild(box);
+  const C=[...document.querySelectorAll('nav.tabs [data-act], #view .pt[data-act], #view [data-act="fsub"], #view summary, #view h1, #view h2, #view h3'),...box.querySelectorAll('[data-act]')];
+  let best=null,bs=0;for(const el of C){const T=toks(el.textContent||el.getAttribute('aria-label')||'');if(!T.length)continue;let sc=0;W.forEach(w=>{let x=0;T.forEach(t=>x=Math.max(x,wscore(w,t)));sc+=x});sc=sc/W.length-(T.length>6?.1:0);if(sc>bs){bs=sc;best=el}}
+  const ok=best&&bs>=.7?best:null;return{el:ok,box}}
+function doNav(nv){const say=m=>{toast(m);speak(m)};
+  if(nv.adm&&!isAdm()){closeM();say('« '+nv.l+' » est réservé à l’administrateur.');return}
+  if(nv.find){closeM();const{el,box}=navFind(nv.find)||{};const done=()=>box&&box.remove();
+    if(!el){done();say(`Je ne trouve pas « ${nv.find} ». Dites par exemple « ouvre entreprise », « va dans la caisse » ou « montre les reçus ».`);return}
+    if(/^(SUMMARY)$/.test(el.tagName)){const d=el.closest('details');if(d)d.open=true;el.scrollIntoView({behavior:'smooth',block:'start'});done();say('J’ouvre '+el.textContent.trim().slice(0,40)+'.');return}
+    if(/^H[123]$/.test(el.tagName)){el.scrollIntoView({behavior:'smooth',block:'start'});done();say(el.textContent.trim().slice(0,40)+'.');return}
+    const a=el.dataset.act;if(!NAV_SAFE.test(a)){done();say(`Je ne trouve pas « ${nv.find} ».`);return}
+    const lab=(el.textContent||'').trim().slice(0,40);if(box.contains(el)){box.hidden=false;box.style.cssText='position:fixed;left:-9999px;top:0'}el.click();done();say('J’ouvre '+lab+'.');return}
+  closeM();
+  if(nv.act){const b=document.createElement('button');b.type='button';b.dataset.act=nv.act;b.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(b);b.click();b.remove()}
+  else{if(tab!==nv.tab){prevTab=tab;prevSub=csub}tab=nv.tab;if(nv.csub)csub=nv.csub;if(nv.fsub)fsub=nv.fsub;render();scrollTo(0,0)}
+  say('J’ouvre '+nv.l+'.')}
 
 /* ---------- voix : assistant intelligent ---------- */
-const EX=['Vends 2 riz et 1 huile par Mobile Money','J’ai reçu 20 sucres à 600 chez le grossiste, à crédit','Quel est le prix du lait ?','Le prix de vente de l’huile passe à 1 400','J’ai payé 20 000 au grossiste','Dépense transport 2 000','Nouveau produit biscuits, achat 100, vente 150, 30 en stock','Quel est mon bénéfice cette semaine ?','Quels produits se vendent le moins ?','Quel stock dois-je renouveler ?','Compare les ventes de ce mois avec le mois précédent','Prépare un rapport pour mon fournisseur'];
+const EX=['Ouvre l’entreprise','Va dans la caisse','Montre les reçus','Vends 2 riz et 1 huile par Mobile Money','J’ai reçu 20 sucres à 600 chez le grossiste, à crédit','Quel est le prix du lait ?','Le prix de vente de l’huile passe à 1 400','J’ai payé 20 000 au grossiste','Dépense transport 2 000','Nouveau produit biscuits, achat 100, vente 150, 30 en stock','Quel est mon bénéfice cette semaine ?','Quels produits se vendent le moins ?','Quel stock dois-je renouveler ?','Compare les ventes de ce mois avec le mois précédent','Prépare un rapport pour mon fournisseur'];
 let plan=[];
 function openVoice(fromClick){
-  modal('Assistant vocal',`<div class="va-state">${dict?`<button type="button" class="va-mic" data-act="vamic" aria-label="Parler ou arrêter">${MIC}</button>`:''}<div class="grow"><b id="vaStatus">${dict?'Touchez le micro et parlez naturellement.':'Écrivez votre demande, ou touchez le micro de votre clavier pour dicter.'}</b><div class="mute" id="vaLive"></div></div></div><div class="chips" id="vaHits" aria-live="polite"></div>
+  modal('Assistant vocal',`<div class="va-state">${dict?`<button type="button" class="va-mic" data-act="vamic" aria-label="Parler ou arrêter">${MIC}</button>`:''}<div class="grow"><b id="vaStatus">${dict?'Touchez le micro et parlez naturellement : une vente, une question ou « ouvre entreprise ».':'Écrivez votre demande, ou touchez le micro de votre clavier pour dicter.'}</b><div class="mute" id="vaLive"></div></div></div><div class="chips" id="vaHits" aria-live="polite"></div>
     <label for="vaText">Votre demande (corrigée automatiquement, modifiable)</label><textarea id="vaText" placeholder="Ex. : vends 3 sardines et 2 savons, payé par Mobile Money"></textarea>
     <div class="actions" style="margin-top:10px"><button type="button" class="btn main wide" data-act="analyze">Comprendre ma demande</button></div>
     <div id="vaOut" aria-live="polite"></div>
@@ -3658,7 +3765,7 @@ function words2num(s){
 }
 function firstNum(t){const m=words2num(t).match(/\d+(?:[.,]\d+)?/);return m?parseFloat(m[0].replace(',','.')):null}
 /* reconnaissance tolérante : fautes de dictée, pluriels, sons proches */
-const STOP=new Set(['the','and','sell','sold','price','prices','have','you','your','there','how','much','many','what','with','for','from','left','stock','add','received','paid','pay','cost','new','product','item','items','some','any','cash','card','credit','expense','supplier','wholesaler','please','bag','bags','piece','pieces','bottle','bottles','box','boxes','pack','packs','les','des','une','pour','par','avec','chez','sur','dans','mon','mes','ton','tes','son','ses','vous','nous','est','sont','que','qui','quoi','quel','quelle','quels','combien','prix','achat','vente','vend','vends','vendu','vendre','vendus','recu','recus','recois','ajoute','ajouter','ajoutes','stock','stocks','paye','payer','credit','mobile','money','momo','orange','carte','especes','cash','depense','depenses','reste','restent','coute','coutent','cout','nouveau','nouvel','nouvelle','produit','produits','article','articles','fournisseur','grossiste','francs','franc','fcfa','naira','nairas','mille','cent','cents','avez','avons','existe','dispo','disponible','encore','client','cliente','aujourd','hui','benefice','total','fait','faire','mets','met','passe','change','maintenant','donne','verse','rembourse','regle','livre','livraison','rentre','pas','plus','moins','tout','tous','bien','merci','alors','euh','bon','voila','aussi','unite','unites','piece','pieces','sac','sacs','carton','cartons','paquet','paquets','boite','boites','bouteille','bouteilles','litre','litres','sachet','sachets','kilo','kilos','gramme','grammes',...Object.keys(NW)]);
+const STOP=new Set(['the','and','sell','sold','price','prices','have','you','your','there','how','much','many','what','with','for','from','left','stock','add','received','paid','pay','cost','new','product','item','items','some','any','cash','card','credit','expense','supplier','wholesaler','please','bag','bags','piece','pieces','bottle','bottles','box','boxes','pack','packs','les','des','une','pour','par','avec','chez','sur','dans','mon','mes','ton','tes','son','ses','vous','nous','est','sont','que','qui','quoi','quel','quelle','quels','combien','prix','achat','vente','vend','vends','vendu','vendre','vendus','recu','recus','recois','ajoute','ajouter','ajoutes','stock','stocks','paye','payer','credit','mobile','money','momo','orange','carte','especes','cash','depense','depenses','reste','restent','coute','coutent','cout','nouveau','nouvel','nouvelle','produit','produits','article','articles','fournisseur','grossiste','francs','franc','fcfa','naira','nairas','mille','cent','cents','avez','avons','existe','dispo','disponible','encore','client','cliente','aujourd','hui','benefice','total','fait','faire','mets','met','passe','change','maintenant','donne','verse','rembourse','regle','livre','livraison','rentre','pas','plus','moins','tout','tous','bien','merci','alors','euh','bon','voila','aussi','unite','unites','piece','pieces','sac','sacs','carton','cartons','paquet','paquets','boite','boites','bouteille','bouteilles','litre','litres','sachet','sachets','kilo','kilos','gramme','grammes','ouvre','ouvrir','ouvrez','aller','allez','page','onglet','rubrique','section','menu','entreprise','catalogue','caisse','tableau','bord','accueil','recus','tickets','finance','finances','depense','clients','fournisseurs','fournisseur','boutique','ligne','commandes','commande','parametres','reglages','compte','equipe','theme','couleurs','scanner','retour','montre','affiche','attente','disponibles','vendeurs','historique','demi','virgule',...Object.keys(NW)]);
 const pk=w=>norm(w).replace(/ph/g,'f').replace(/qu/g,'k').replace(/c([aou])/g,'k$1').replace(/eau|au/g,'o').replace(/ai|ei/g,'e').replace(/y/g,'i').replace(/h/g,'').replace(/(.)\1+/g,'$1').replace(/[esxzt]+$/,'');
 function lev(a,b){if(a===b)return 0;let p=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[b.length]}
 function wscore(w,t){if(w===t)return 1;const a=pk(w),b=pk(t);if(a.length<2||b.length<2)return 0;if(a===b)return .95;const L=Math.min(a.length,b.length),d=lev(a,b);if(a[0]!==b[0])return 0;
@@ -3679,23 +3786,27 @@ function showHits(text){const el=$('#vaHits');if(!el)return;
   const sN=' '+norm(words2num(text))+' ',cl=findClient(sN),sp=bestMatch(sN,SUP.list),nb=(words2num(text).match(/\d+(?:[.,]\d+)?/g)||[]).slice(0,4),[,,pl]=qPeriod(sN);
   const intent=/^ *(vends?|vendre|sell)/.test(sN)?'Vente':/(recu|ajoute|livr|received|restock)/.test(sN)?'Entrée de stock':/depense|expense/.test(sN)?'Dépense':isQ(sN)?'Question':'';
   el.innerHTML=(intent?`<span class="hit int">${esc(intent)}${intent==='Question'&&/(aujourd|hier|semaine|mois|today|yesterday|week|month)/.test(sN)?' · '+esc(pl):''}</span>`:'')+ps.slice(0,6).map(p=>`<span class="hit"><span class="ok-i">✓</span> ${esc(p.name)} · <b>${esc(fmt(p.price))}</b> · stock ${p.qty}</span>`).join('')+(cl?`<span class="hit"><span class="ok-i">✓</span> Client : ${esc(cl.name)}${cl.due?' · doit '+esc(fmt(cl.due)):''}</span>`:'')+(sp?`<span class="hit"><span class="ok-i">✓</span> Fournisseur : ${esc(sp.name)}</span>`:'')+(nb.length?`<span class="hit mute">Nombres : ${nb.map(esc).join(' · ')}</span>`:'')+lastFix.slice(0,4).map(([a,b])=>`<span class="hit mute">corrigé : ${esc(a)} → ${esc(b)}</span>`).join('');}
-function localParse(raw){
-  const s=' '+words2num(raw)+' ',acts=[],nums=x=>(x.match(/\d+(?:[.,]\d+)?/g)||[]).map(n=>parseFloat(n.replace(',','.')));
+function localParse(raw,ctx){
+  const s=(' '+words2num(raw)+' ').replace(/(\d+(?:[.,]\d+)?)( [a-z]+)? et (demi|demie|quart)\b/g,(m,n,u,f)=>String(parseFloat(n.replace(',','.'))+(f==='quart'?.25:.5))+(u||'')),acts=[],FS=ctx==='vente',nums=x=>(x.match(/\d+(?:[.,]\d+)?/g)||[]).map(n=>parseFloat(n.replace(',','.')));
   const sup=bestMatch(s,SUP.list),segs=s.split(/ et | and |,|;| puis | then /).map(x=>' '+x.trim()+' ').filter(x=>x.trim());
-  if(/nouveau produit|nouvel article|cree|new product|new item/.test(s)){const n=s.replace(/.*(nouveau produit|nouvel article|cree|new product|new item)\s*:?\s*/,'').split(/,| achat| vente| prix| cost| price| bought| sell|\d/)[0].trim();const c=(s.match(/(?:achat|cost|bought)\D*(\d+(?:[.,]\d+)?)/)||[])[1],v=(s.match(/(?:vente|price|sell)\D*(\d+(?:[.,]\d+)?)/)||[])[1],q=(s.match(/(\d+)\s*(en stock|pieces|unites|in stock|units)/)||[])[1];if(n)acts.push({type:'nouveau',name:n[0].toUpperCase()+n.slice(1),cost:+c||0,price:+v||0,qty:+q||0,min:5})}
-  else if(/depense|expense|spent/.test(s)){const a=Math.max(0,...nums(s));const l=s.replace(/.*(depenses?|expenses?|spent)\s*(de|pour|for|on|:)?\s*/,'').replace(/\d.*$/,'').trim();if(a)acts.push({type:'depense',label:l?l[0].toUpperCase()+l.slice(1):'Dépense',amount:a})}
-  else if(/(paye|regle|verse|rembourse|donne|paid|pay )/.test(s)&&sup&&!/client|customer/.test(s)){const a=Math.max(0,...nums(s));if(a)acts.push({type:'paiement',sid:sup.id,amount:a,note:'Noté par la voix'})}
-  else if(/prix|price/.test(s)&&/(passe|change|mets|met |maintenant|nouveau prix|devient| now |set |becomes|new price)/.test(s)){const p=bestMatch(s,P.list),n=nums(s).pop();if(p&&n)acts.push({type:'prix',pid:p.id,[/achat|cost|buying/.test(s)?'cost':'price']:n})}
-  else if(/(prix|combien|coute|cout|reste|avez|as tu|avons|existe|y a t il|il y a|est ce qu|dispo|en stock|stock de|stock du|vous avez|tu as|on a |price|how much|how many|cost|do you have|have you|is there|any |in stock|available|left)/.test(s)&&!/(vends|vendu |j ai vendu|recu|ajoute|sold|sell |received|add )/.test(s)){const ps=[...new Set(segs.map(g=>bestMatch(g,P.list)).filter(Boolean))];if(ps.length)acts.push({type:'consulter',pids:ps.map(p=>p.id)});else{const w=s.replace(/.*(prix d[eu]s?|prix de la|prix de l|prix|combien coute|combien|avez vous|avez|as tu|existe|il y a|y a t il|stock de|stock du|dispo|price of|price|how much is|how much|do you have|have you got|is there|any)\s*/,'').replace(/[?.!]/g,'').replace(/^(du|de la|de l|des|de|le|la|les|l|un|une|d|the|a|an|some|any)\s+/,'').replace(/\s+(left|in stock|available)$/,'').trim();return{actions:[],message:w?`Je ne trouve pas « ${w} » dans votre catalogue. Vous pouvez dire « nouveau produit ${w}, achat …, vente … » pour l’ajouter.`:'Quel article cherchez-vous ?'}}}
-  else if(/(recu|ajoute|reapprovision|livr|rentre|received|receive|restock|delivered|add )/.test(s)||(/achete|bought/.test(s)&&!/client|customer/.test(s))){
+  if(!FS&&/nouveau produit|nouvel article|cree|new product|new item/.test(s)){const n=s.replace(/.*(nouveau produit|nouvel article|cree|new product|new item)\s*:?\s*/,'').split(/,| achat| vente| prix| cost| price| bought| sell|\d/)[0].trim();const c=(s.match(/(?:achat|cost|bought)\D*(\d+(?:[.,]\d+)?)/)||[])[1],v=(s.match(/(?:vente|price|sell)\D*(\d+(?:[.,]\d+)?)/)||[])[1],q=(s.match(/(\d+)\s*(en stock|pieces|unites|in stock|units)/)||[])[1];if(n)acts.push({type:'nouveau',name:n[0].toUpperCase()+n.slice(1),cost:+c||0,price:+v||0,qty:+q||0,min:5})}
+  else if(!FS&&(/depense|expense|spent/.test(s)||(ctx==='depense'&&/\d/.test(s)&&!bestMatch(s,P.list)))){const a=Math.max(0,...nums(s));const l=s.replace(/.*(depenses?|expenses?|spent)\s*(de|pour|for|on|:)?\s*/,'').replace(/^\s*(une |la |le |de |d )/,'').replace(/\d.*$/,'').trim();if(a)acts.push({type:'depense',label:l?l[0].toUpperCase()+l.slice(1):'Dépense',amount:a})}
+  else if(!FS&&/(paye|regle|verse|rembourse|donne|paid|pay )/.test(s)&&sup&&!/client|customer/.test(s)){const a=Math.max(0,...nums(s));if(a)acts.push({type:'paiement',sid:sup.id,amount:a,note:'Noté par la voix'})}
+  else if(!FS&&/prix|price/.test(s)&&/(passe|change|mets|met |maintenant|nouveau prix|devient| now |set |becomes|new price)/.test(s)){const p=bestMatch(s,P.list),n=nums(s).pop();if(p&&n)acts.push({type:'prix',pid:p.id,[/achat|cost|buying/.test(s)?'cost':'price']:n})}
+  else if(!FS&&/(prix|combien|coute|cout|reste|avez|as tu|avons|existe|y a t il|il y a|est ce qu|dispo|en stock|stock de|stock du|vous avez|tu as|on a |price|how much|how many|cost|do you have|have you|is there|any |in stock|available|left)/.test(s)&&!/(vends|vendu |j ai vendu|recu|ajoute|sold|sell |received|add )/.test(s)){const ps=[...new Set(segs.map(g=>bestMatch(g,P.list)).filter(Boolean))];if(ps.length)acts.push({type:'consulter',pids:ps.map(p=>p.id)});else{const w=s.replace(/.*(prix d[eu]s?|prix de la|prix de l|prix|combien coute|combien|avez vous|avez|as tu|existe|il y a|y a t il|stock de|stock du|dispo|price of|price|how much is|how much|do you have|have you got|is there|any)\s*/,'').replace(/[?.!]/g,'').replace(/^(du|de la|de l|des|de|le|la|les|l|un|une|d|the|a|an|some|any)\s+/,'').replace(/\s+(left|in stock|available)$/,'').trim();return{actions:[],message:w?`Je ne trouve pas « ${w} » dans votre catalogue. Vous pouvez dire « nouveau produit ${w}, achat …, vente … » pour l’ajouter.`:'Quel article cherchez-vous ?'}}}
+  else if(!FS&&/(recu|ajoute|reapprovision|livr|rentre|received|receive|restock|delivered|add )/.test(s)||(/achete|bought/.test(s)&&!/client|customer/.test(s))){
     const credit=/(credit|dois|doit|pas (encore )?paye|owe|not (yet )?paid)/.test(s);
     for(const g of segs){const p=bestMatch(g,P.list);if(!p)continue;const c=(g.match(/ (?:a|at) (\d+(?:[.,]\d+)?)/)||[])[1],qty=nums(g.replace(/ (?:a|at) \d+(?:[.,]\d+)?/,''))[0]||0;if(qty)acts.push({type:'stock',pid:p.id,qty,cost:c?parseFloat(c):null,sid:sup?.id||null,credit:!!(credit&&sup)})}
   }else{
-    const how=/momo pay/.test(s)?'MoMo Pay':/moov|flooz/.test(s)?'Moov Money':/celtiis/.test(s)?'Celtiis Cash':/mobile|momo|orange money|mtn|wave|airtel/.test(s)?'Mobile Money':/cheque|check/.test(s)?'Chèque':/virement|transfer/.test(s)?'Virement':/carte|card/.test(s)?'Carte':/credit/.test(s)?'Crédit client':'Espèces',items=[];
+    const how=/momo pay/.test(s)?'MoMo Pay':/moov|flooz/.test(s)?'Moov Money':/celtiis/.test(s)?'Celtiis Cash':/mobile|momo|orange money|mtn|wave|airtel/.test(s)?'Mobile Money':/cheque|check/.test(s)?'Chèque':/virement|transfer/.test(s)?'Virement':/carte|card/.test(s)?'Carte':/credit/.test(s)?'Crédit client':'Espèces',items=[],payHit=/(momo|moov|flooz|celtiis|mobile|orange money|mtn|wave|airtel|cheque|check|virement|transfer|carte|card|credit|espece|cash|liquide)/.test(s);
     const cm=s.match(/ (?:a|pour|au client|a la cliente|to|for) ([a-z][a-z' -]{1,40}?)(?: par | en | payee? | paid | by |$)/),known=findClient(s);let cli=known?known.name:'';
     if(!cli&&cm){const w=cm[1].trim();if(w&&!bestMatch(' '+w+' ',P.list)&&!/^(credit|mobile|momo|carte|card|cash|espece)/.test(w))cli=w.replace(/\b\w/g,c=>c.toUpperCase())}
-    for(const g of segs){const g2=cli?g.replace(new RegExp(' (a|pour|to|for) '+norm(cli)+'.*$'),' '):g;const p=bestMatch(g2,P.list);if(!p)continue;items.push({pid:p.id,qty:nums(g2)[0]||1})}
-    if(items.length)acts.push({type:'vente',items,pay:how,client:cli});
+    for(const g of segs){let g2=cli?g.replace(new RegExp(' (a|pour|to|for) '+norm(cli)+'.*$'),' '):g;const p=bestMatch(g2,P.list);if(!p)continue;
+      /* « 2 riz à 600 » : 600 est le prix unitaire, 2 la quantité */
+      const pm=g2.match(/ (?:a|au prix de|at) (\d+(?:[.,]\d+)?)(?= |$)(?! (?:kg|kilos?|g|grammes?|litres?|l|sacs?|pieces?|unites?) )/),pr=pm?parseFloat(pm[1].replace(',','.')):null;if(pm&&pr>=5)g2=g2.replace(pm[0],' ');
+      const dm=g2.match(/(\d+(?:[.,]\d+)?)\s*(?:[a-z]+ )?(?:et )?(demi|demie|quart)\b/);const qv=dm?parseFloat(dm[1].replace(',','.'))+(dm[2]==='quart'?.25:.5):/(^| )(un |une )?(demi|demie)( |$)/.test(g2)&&!nums(g2).length?.5:nums(g2)[0]||1;
+      items.push({pid:p.id,qty:qv,price:pr&&pr>=5?pr:null})}
+    if(items.length)acts.push({type:'vente',items,pay:how,client:cli,payHit});
   }
   return{actions:acts,message:acts.length?'':'Je n’ai pas compris. Essayez par exemple « vends 2 riz » ou « prix du sucre ».'};
 }
@@ -3817,10 +3928,11 @@ function quickAnswer(raw){const s=' '+norm(words2num(raw))+' ',q=isQ(s)||/^ *(ve
   return null}
 async function analyze(){
   const ta=$('#vaText');if(!ta||vaBusy)return;const txt=ta.value.trim();if(!txt){ta.focus();return}
+  {const nv=navCmd(txt);if(nv){doNav(nv);return}}
   vaBusy=true;$('#vaOut').innerHTML='<p class="mute" style="margin-top:12px">Un instant…</p>';$('#vaEx')?.remove();
   {const sq2=quickAnswer(txt)||smartQ(txt);if(sq2){vaBusy=false;plan=[];$('#vaOut').innerHTML=`<p style="margin-top:14px;font-weight:600" id="vaMsg"></p>${sq2.html}`;$('#vaMsg').textContent=L(sq2.msg);if(lang==='en')trNode($('#vaOut'));speak(sq2.msg);return}}
   const fx=fixText(txt);if(fx!==txt)ta.value=fx;
-  let res=localParse(fx),smart=false;const force=aiForce;aiForce=false;
+  let res=localParse(fx,tab==='finance'&&fsub==='depenses'?'depense':''),smart=false;const force=aiForce;aiForce=false;
   if(smp&&(force||!res.actions.length)){try{const r=await Promise.race([smp.json(vaPrompt(fx),{modelTier:'quick'}),new Promise((_,rj)=>setTimeout(()=>rj({code:'timeout'}),9000))]);if(r&&Array.isArray(r.actions)){res=r;smart=true}}catch(e){if(['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'].includes(e.code))smp=null}}
   vaBusy=false;if(!$('#vaOut'))return;
   const looks=[...new Set(res.actions.filter(a=>a&&a.type==='consulter').flatMap(a=>Array.isArray(a.pids)?a.pids.map(String):[]))].map(prod).filter(Boolean);
