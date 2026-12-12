@@ -31,6 +31,8 @@ module.exports=async(req,res)=>{
       SU.salt=L.rnd(16);SU.hash=L.pwHash(pw,SU.salt);await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);return L.ok(res,{login:SU.login})}
     if(!(await sess(b.token)))return L.err(res,401,'session');
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
+    /* vidéos du Marché : mises en avant, modération, tarifs */
+    if(typeof a==='string'&&a.startsWith('v_'))return await require('./video.js').admin(a,b,res);
     if(a==='list'){const all=await L.kv1('HGETALL','bf:shops')||[],S=await L.settings(),list=[];
       for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);r.hasSk=!!r.sk;delete r.sk;delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
       list.sort((x,y)=>(y.seen||0)-(x.seen||0));return L.ok(res,{list,settings:S,now:Date.now()})}

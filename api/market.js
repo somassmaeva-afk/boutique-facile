@@ -167,8 +167,10 @@ module.exports=async(req,res)=>{
         O.list.push(order);if(O.list.length>800)O.list=O.list.filter(x=>holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
       if(bad)return L.err(res,409,bad.error==='stock'?'stock':'item');if(!ok||!order)return L.err(res,503,'busy');
       try{const e=q.ses&&await sesUser(q.ses);if(e){const u=addOrd(await getUser(e),[{sid:id,id:oid,tk,no:order.no,t:order.t,shop:sh.name,tel:sh.tel,cur:sh.cur}]);if(!u.name)u.name=name;if(!u.tel)u.tel=tel;if(adr)u.adr=adr;await putUser(e,u)}}catch(x){}
+      /* articles commandés après une vidéo du fil « Découvrir » : comptés dans les statistiques de la vidéo */
+      try{await require('./video.js').attrib(id,order,q.vat)}catch(x){}
       return L.ok(res,{order:pubOrder(order),id:oid,tk,shop:{id,name:sh.name,tel:sh.tel}})}
     return L.err(res,400,'action')
   }catch(e){return L.err(res,500,'server')}
 };
-module.exports.holds=holds;module.exports.pubShop=pubShop;
+module.exports.holds=holds;module.exports.pubShop=pubShop;module.exports.buildAll=buildAll;
