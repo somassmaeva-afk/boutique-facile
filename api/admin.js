@@ -62,7 +62,7 @@ module.exports=async(req,res)=>{
         part.forEach((r,j)=>{let O;try{O=JSON.parse(vals[j]||'null')}catch(e){O=null}for(const o of(O&&Array.isArray(O.list)?O.list:[])){if(!o||typeof o!=='object')continue;
           if(!OPEN.includes(o.st)&&now-(o.done||o.t||0)>days*L.DAY)continue;
           out.push({sid:r.id,shop:r.name||'',stel:r.tel||'',id:o.id,no:o.no,t:o.t,st:o.st,mode:o.mode,client:o.client||{},total:o.total,why:o.why||'',done:o.done||0,
-            h:(Array.isArray(o.h)?o.h:[]).slice(-20),cour:o.cour&&o.cour.name?{id:o.cour.id||'',name:o.cour.name,tel:o.cour.tel||''}:null,disp:o.disp||null,rem:o.rem||null,sale:o.sale||''})}})}
+            h:(Array.isArray(o.h)?o.h:[]).slice(-20),cour:o.cour&&o.cour.name?{id:o.cour.id||'',name:o.cour.name,tel:o.cour.tel||'',ok:+o.cour.ok||0}:null,cref:o.cref||null,disp:o.disp||null,rem:o.rem||null,sale:o.sale||''})}})}
       out.sort((x,y)=>y.t-x.t);return L.ok(res,{list:out.slice(0,5000),now})}
     if(a==='disputes'){const all=await L.kv1('HGETALL','bf:disp')||[],list=[];for(let i=0;i<all.length;i+=2){try{list.push({key:all[i],...JSON.parse(all[i+1])})}catch(e){}}
       list.sort((x,y)=>(x.st==='ouvert'?0:1)-(y.st==='ouvert'?0:1)||y.t-x.t);return L.ok(res,{list:list.slice(0,500)})}
@@ -77,10 +77,12 @@ module.exports=async(req,res)=>{
       const cours=[];for(let i=0;i<(ca||[]).length;i+=2){try{const x=JSON.parse(ca[i+1]);cours.push({id:x.cid,name:x.name,tel:x.tel||'',t:x.t})}catch(e){}}
       return L.ok(res,{users,cours})}
     if(a==='cours'){const all=await L.kv1('HGETALL','bf:cour')||[],list=[],names={};for(let i=0;i<all.length;i+=2){try{const x=JSON.parse(all[i+1]);if(x&&!x.x)list.push({id:x.cid,sid:x.sid,name:x.name,tel:x.tel||'',t:x.t})}catch(e){}}
-      for(const x of list){if(!(x.sid in names)){const r=await L.getShop(x.sid);names[x.sid]=r?r.name||'':''}x.shop=names[x.sid]}return L.ok(res,{list})}
+      for(const x of list){if(!(x.sid in names)){const r=await L.getShop(x.sid);names[x.sid]=r?r.name||'':''}x.shop=names[x.sid]}
+      /* disponible ou en pause, dernière connexion, position pendant une livraison, alertes activées */
+      const st=await require('./ops.js').cState(list.map(x=>x.id));list.forEach(x=>Object.assign(x,st[x.id]||{}));return L.ok(res,{list,now:Date.now()})}
     if(a==='courdel'){const r=await L.getShop(String(b.sid||''));if(!r||!r.ns)return L.err(res,404,'shop');const raw=await L.kv1('HGET',r.ns+':cour',String(b.cid||''));if(!raw)return L.err(res,404,'cour');const x=JSON.parse(raw);
       const motif=String(b.why||'').replace(/\s+/g,' ').trim().slice(0,160);if(motif.length<5)return L.err(res,400,'why');
-      await L.pipe([['HDEL','bf:cour',x.kh],['HDEL',r.ns+':cour',x.cid]]);const now=Date.now(),m='Livreur '+x.name+' retiré';
+      await L.pipe([['HDEL','bf:cour',x.kh],['HDEL',r.ns+':cour',x.cid],['HDEL','bf:cpush',x.cid],['HDEL','bf:cst',x.cid],['HDEL','bf:cpos',x.cid]]);const now=Date.now(),m='Livreur '+x.name+' retiré';
       r.log=[...(r.log||[]),{t:now,m:m+' · motif : '+motif}].slice(-30);r.sup=[...(r.sup||[]),{t:now,m,why:motif}].slice(-10);await L.putShop(r);return L.ok(res,{ok:true})}
     return L.err(res,400,'action')
   }catch(e){return L.err(res,500,'server')}
