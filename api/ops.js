@@ -22,7 +22,7 @@ async function orders(ns,sid){const v=await L.kv1('HGET',ns+':d',sid+'_orders');
 async function shopName(ns,sid){try{const T=JSON.parse(await L.kv1('HGET',ns+':d','team')||'null');const h=T&&T.shop;return{name:s(h&&h.name,80),tel:h&&h.tel?s(((h.telCode||'')+' '+h.tel).trim(),30):'',cur:s(h&&h.cur||'XOF',4)}}catch(e){return{name:'',tel:'',cur:'XOF'}}}
 /* ce que voit le livreur d'une commande : jamais le code du client */
 const courOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
-  items:(o.items||[]).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price})),sub:o.sub,fee:o.fee,total:o.total,h:(o.h||[]).slice(-12),rem:o.rem||null,
+  items:(o.items||[]).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price})),sub:o.sub,fee:o.fee,km:o.km,pos:isO(o.cpos)?{lat:+o.cpos.lat,lng:+o.cpos.lng}:null,total:o.total,h:(o.h||[]).slice(-12),rem:o.rem||null,
   ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,arr:o.arr||0,cash:o.cash||null,done:o.done||0});
 const MINE_ST=['acceptee','prete','livraison','remise'];
 /* état du livreur : disponible ou en pause (bf:cst), dernière connexion (bf:cseen), dernière position pendant une livraison (bf:cpos) */

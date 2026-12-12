@@ -55,7 +55,7 @@ nav.bn button span{font-size:21px;line-height:1.1}nav.bn button[aria-current=tru
 footer{text-align:center;color:var(--mute);font-size:13px;margin-top:26px}
 details summary{cursor:pointer}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
-</style></head><body>
+.dk{margin-top:4px;font-size:13px}</style></head><body>
 <header class="top"><img src="/livreur-192.png" alt=""><div class="who"><b id="hn">Livreur</b><small id="hs">Boutique Facile</small></div>
 <button type="button" class="hb av" data-act="avail" id="avb" hidden><i></i><span>Disponible</span></button><button type="button" class="hb inst" data-act="inst" id="instb" hidden>⬇ Installer</button></header>
 <main id="v"><p class="mute">Chargement…</p></main>
@@ -78,6 +78,9 @@ const clean=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const api=async(a,o={})=>{const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,c:cur,...o})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j};
 const tel=t=>String(t||'').replace(/[^\d+]/g,''),wa=(t,m)=>{let n=tel(t).replace(/^\+/,'');if(n.startsWith('00'))n=n.slice(2);return'https://wa.me/'+n+'?text='+encodeURIComponent(m)};
 const route=a=>'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(a||'');
+/* itinéraire vers la position exacte partagée par le client quand il l'a donnée, sinon vers l'adresse écrite */
+const routeOf=o=>o.pos&&isFinite(o.pos.lat)&&isFinite(o.pos.lng)?route(o.pos.lat+','+o.pos.lng):route(o.client.adr);
+const kmF=k=>String(k).replace('.',',');
 const STEP={nouvelle:'Commande reçue',acceptee:'Acceptée par la boutique',prete:'Prête',livraison:'Partie en livraison',remise:'Remise au client',livree:'Encaissée par la boutique',cour:'Course confiée',cacc:'Course acceptée',cref:'Course refusée',arrive:'Arrivé chez le client',echec:'Livraison impossible',litige:'Problème signalé',litige_ok:'Problème réglé'};
 const isNew=o=>['acceptee','prete'].includes(o.st)&&!o.ok,isRun=o=>['acceptee','prete','livraison'].includes(o.st)&&!isNew(o),isDone=o=>o.st==='remise'||o.st==='livree';
 const payOf=o=>o.rem&&o.rem.pay==='mobile'?'mobile':'especes',doneT=o=>(o.rem&&o.rem.t)||o.done||o.t;
@@ -151,13 +154,13 @@ function card(o){const c=o.client,nw=isNew(o),go=o.st==='livraison',done=isDone(
   const badge=nw?'<span class="st new">Nouvelle course</span>':`<span class="st ${esc(o.st)}">${esc({acceptee:'En préparation',prete:'Prête : à récupérer',livraison:o.arr?'Arrivé chez le client':'En route',remise:'Remise ✓',livree:'Encaissée ✓'}[o.st]||o.st)}</span>`;
   return`<div class="card${nw?' new':go?' go':''}"><div class="row" style="border:0;padding:0"><div><b>Commande ${esc(o.no)}</b><br><small class="mute">${esc(dt(o.t))} · ${esc(ME.shop)}</small></div>${badge}</div>
   ${nw||done?'':stepsH(o)}
-  <div class="pin"><span>📍</span><div class="grow"><div class="adr">${esc(c.adr||'Adresse non précisée')}</div><small><b>${esc(c.name)}</b>${c.tel?' · '+esc(c.tel):''}</small></div></div>
+  <div class="pin"><span>📍</span><div class="grow"><div class="adr">${esc(c.adr||'Adresse non précisée')}</div><small><b>${esc(c.name)}</b>${c.tel?' · '+esc(c.tel):''}</small>${o.km!=null||o.fee?`<div class="dk">🛵 ${o.km!=null?`<b>${kmF(o.km)} km</b> · `:''}frais de livraison <b>${o.fee?fmt(o.fee):'offerts'}</b></div>`:''}</div></div>
   ${o.note?`<p class="note">📝 ${esc(o.note)}</p>`:''}${last&&o.st==='prete'?`<p class="note">Dernier essai : ${esc(last.n||'')}</p>`:''}
   <details><summary class="mute">${o.items.length} article(s)</summary>${o.items.map(i=>`<div class="row"><span>${qtx(i.qty)} × ${esc(i.name)}</span><span>${fmt(i.qty*i.price)}</span></div>`).join('')}${o.fee?`<div class="row"><span>Frais de livraison</span><span>${fmt(o.fee)}</span></div>`:''}</details>
   <div class="row" style="border:0"><span>${done?'Encaissé':'À encaisser à la livraison'}<br><small class="mute">${done?esc(PAY[payOf(o)]):'Espèces ou Mobile Money'}</small></span><span class="tot">${fmt(o.total)}</span></div>
   ${nw?`${o.st==='acceptee'?'<p class="mute"><small>La boutique prépare la commande.</small></p>':'<p class="mute"><small>La commande est prête à la boutique.</small></p>'}<div class="acts"><button class="btn main big" data-act="ok" data-id="${esc(o.id)}">✅ Accepter</button><button class="btn ghost big" data-act="no" data-id="${esc(o.id)}">Refuser</button></div>`
   :done?`<p class="ok">Remise ${o.rem?'à '+esc(hm(o.rem.t))+' ('+esc(o.rem.how||'')+')':''}. ${o.st==='remise'&&payOf(o)==='especes'?'Remettez l’argent à la boutique.':o.st==='remise'?'La boutique vérifie le paiement Mobile Money.':''}</p>`
-  :`<div class="acts">${c.tel?`<a class="btn" href="tel:${esc(tel(c.tel))}">📞 Appeler</a><a class="btn" href="${esc(wa(c.tel,'Bonjour '+c.name+', je suis '+ME.name+', livreur de '+ME.shop+'. '+(go?'J’arrive avec votre commande '+o.no+'.':'Je vais livrer votre commande '+o.no+'.')))}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${c.adr?`<a class="btn" href="${esc(route(c.adr))}" target="_blank" rel="noopener">🗺️ Itinéraire</a>`:''}</div>
+  :`<div class="acts">${c.tel?`<a class="btn" href="tel:${esc(tel(c.tel))}">📞 Appeler</a><a class="btn" href="${esc(wa(c.tel,'Bonjour '+c.name+', je suis '+ME.name+', livreur de '+ME.shop+'. '+(go?'J’arrive avec votre commande '+o.no+'.':'Je vais livrer votre commande '+o.no+'.')))}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${c.adr||o.pos?`<a class="btn" href="${esc(routeOf(o))}" target="_blank" rel="noopener">🗺️ Itinéraire</a>`:''}</div>
     <div class="acts">${go?`${o.arr?'':`<button class="btn" data-act="arrive" data-id="${esc(o.id)}">📍 Je suis arrivé</button>`}<button class="btn main big" data-act="deliver" data-id="${esc(o.id)}">✅ Remettre et encaisser</button><button class="btn ghost" data-act="fail" data-id="${esc(o.id)}">Problème</button>`
       :`<button class="btn main big" data-act="take" data-id="${esc(o.id)}">🛵 J’ai le colis, je pars</button>${ME.stel?`<a class="btn ghost" href="tel:${esc(tel(ME.stel))}">📞 Boutique</a>`:''}`}</div>`}
   <details class="tl"><summary>Étapes</summary>${(o.h||[]).map(x=>`<div>${esc(dt(x.t))} · ${esc(STEP[x.st]||x.st)}${x.by?' · '+esc(x.by):''}${x.n?' · '+esc(x.n):''}</div>`).join('')||'—'}</details></div>`}
