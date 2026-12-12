@@ -46,6 +46,10 @@
  ],
  "rewrites": [
   {
+   "source": "/pro",
+   "destination": "/index.html"
+  },
+  {
    "source": "/f/:id",
    "destination": "/api/doc?id=:id"
   }

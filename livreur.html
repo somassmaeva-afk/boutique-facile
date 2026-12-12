@@ -108,16 +108,17 @@ function pushCard(){const s=pushState();if(s==='on')return'';
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.t==='push'&&cur&&ME)load()});
 
 /* ---------- installer l'application sur l'écran d'accueil ---------- */
-let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;instBtns()});
+let instEv=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;lsS('lv:installed',0);instBtns()});
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-const canInst=()=>!standalone&&!lsJ('lv:installed',0);
+const own=(()=>{try{if(/[?&]app=1\b/.test(location.search))sessionStorage.setItem('lv:own','1');return sessionStorage.getItem('lv:own')==='1'}catch(e){return false}})();
+const canInst=()=>!(standalone&&own)&&!(!standalone&&lsJ('lv:installed',0)&&!instEv);
 function instBtns(){const b=$('#instb');if(b)b.hidden=!canInst();document.querySelectorAll('.instc').forEach(c=>{if(!canInst())c.remove()})}
 const instCard=()=>canInst()?`<button type="button" class="instc" data-act="inst"><img src="/livreur-192.png" alt=""><span><b>Installer l’application Livreur</b><small>Une icône sur votre écran d’accueil et les alertes des nouvelles courses.</small></span><span class="go">Installer</span></button>`:'';
 function instHelp(){const and=/android/i.test(navigator.userAgent);
   const ios=`<h3>Sur iPhone (Safari)</h3><ol><li>Touchez le bouton <span class="k">Partager ⬆️</span> en bas de l’écran.</li><li>Faites défiler et touchez <span class="k">Sur l’écran d’accueil ➕</span>.</li><li>Touchez <span class="k">Ajouter</span> en haut à droite.</li><li>Ouvrez <b>Livreur</b> depuis l’écran d’accueil, puis touchez <span class="k">Activer les alertes</span>.</li></ol><p class="mute"><small>Sur iPhone, l’installation se fait seulement depuis Safari. Si le lien s’est ouvert dans WhatsApp ou Chrome, ouvrez-le d’abord dans Safari.</small></p>`,
     an=`<h3>Sur Android (Chrome)</h3><ol><li>Touchez le menu <span class="k">⋮</span> en haut à droite.</li><li>Touchez <span class="k">Installer l’application</span> ou <span class="k">Ajouter à l’écran d’accueil</span>.</li><li>Confirmez avec <span class="k">Installer</span>.</li></ol><p class="mute"><small>Si vous avez ouvert le lien dans WhatsApp, touchez ⋮ puis « Ouvrir dans Chrome » d’abord.</small></p>`;
   sheet(`<div class="ihelp"><div style="display:flex;gap:12px;align-items:center"><img src="/livreur-192.png" alt="" style="width:58px;height:58px;border-radius:16px"><div><h2 style="margin:0">Installer Livreur</h2><small class="mute">Gratuit · sans magasin d’applications · moins de 1 Mo</small></div></div>
-  ${isIOS?ios+an:and?an+ios:an.replace('Sur Android (Chrome)','Sur ordinateur ou Android (Chrome, Edge)')+ios}</div><button class="btn main wide" data-act="close">J’ai compris</button>`)}
+  ${standalone&&!own?`<div class="note" style="background:#fff7e6;border:1px solid #f2d7a6;border-radius:14px;padding:11px 13px;margin:10px 0"><b>Vous êtes dans une autre application Boutique Facile.</b> Pour installer Livreur à part, ouvrez <b>boutique-facile.vercel.app/livreur</b> dans Chrome (ou Safari sur iPhone), puis touchez Installer.</div><button type="button" class="btn wide" data-act="cplink" style="margin-bottom:8px">Copier le lien</button>`:''}${isIOS?ios+an:and?an+ios:an.replace('Sur Android (Chrome)','Sur ordinateur ou Android (Chrome, Edge)')+ios}</div><button class="btn main wide" data-act="close">J’ai compris</button>`)}
 addEventListener('appinstalled',()=>{lsS('lv:installed',1);instEv=null;instBtns();toast('🎉 L’application Livreur est installée !')});
 
 /* ---------- connexion avec le code livreur ---------- */
@@ -233,6 +234,7 @@ async function act(el,a,id,ok){if(busy)return;busy=true;el.disabled=true;try{awa
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id,o=id&&LIST.find(x=>x.id===id);
   if(a==='ovbg'){if(e.target===el)closeOv();return}
   if(a==='close'){closeOv();return}
+  if(a==='cplink'){const u=location.origin+'/livreur';(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Lien copié : collez-le dans Chrome ou Safari')).catch(()=>toast(u));return}
   if(a==='inst'){if(instEv){const ev=instEv;ev.prompt();ev.userChoice.then(c=>{if(c&&c.outcome==='accepted')lsS('lv:installed',1)}).finally(()=>{instEv=null;instBtns()})}else instHelp();return}
   if(a==='use'){enter(el.dataset.c);return}
   if(a==='other'){geoStop();cur='';lsS('lv:cur','');loginV();return}
