@@ -1,17 +1,19 @@
 {
  "name": "Livreur Boutique Facile",
  "short_name": "Livreur",
- "description": "Vos courses de livraison : client, adresse, montant à encaisser et confirmation de remise.",
+ "description": "Vos courses de livraison : alerte à chaque nouvelle course, itinéraire, encaissement à la livraison et gains du jour.",
  "id": "/livreur",
  "start_url": "/livreur",
  "scope": "/livreur",
  "display": "standalone",
- "background_color": "#f4f5fb",
+ "orientation": "portrait",
+ "background_color": "#0f6b55",
  "theme_color": "#17804a",
  "lang": "fr",
+ "categories": ["business", "productivity"],
  "icons": [
-  {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
-  {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
-  {"src": "/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  {"src": "/livreur-192.png", "sizes": "192x192", "type": "image/png"},
+  {"src": "/livreur-512.png", "sizes": "512x512", "type": "image/png"},
+  {"src": "/livreur-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
  ]
 }

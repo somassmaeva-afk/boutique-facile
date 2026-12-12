@@ -145,7 +145,10 @@ module.exports=async(req,res)=>{
     if(a==='imgput'||a==='imgdel'){if(req.method!=='POST')return L.err(res,405,'method');return await imgSet(q,res,a==='imgdel')}
     if(a==='imgs'){const id=String(q.id||'');if(!/^[\w-]{4,40}$/.test(id))return L.err(res,400,'id');const IX=await imgIdx(id),out={};for(const[k,v]of Object.entries(IX))out[k]=(v||[]).map((x,j)=>x?imgUrl(id,k,j+1,x):'');return L.ok(res,{list:out})}
     if(a==='track'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const tk=String(q.tk||''),ids=String(q.o||'').split(',').slice(0,20),out=[];
-      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{name:s(o.cour.name,60),tel:s(o.cour.tel,30)}:null,disp:o.disp||null})}
+      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{id:s(o.cour.id,20),name:s(o.cour.name,60),tel:s(o.cour.tel,30),ok:+o.cour.ok||0}:null,arr:o.st==='livraison'?+o.arr||0:0,pay:o.rem&&o.rem.pay||'',disp:o.disp||null})}
+      /* position du livreur, seulement pendant la livraison et si elle a moins de 15 minutes */
+      const en=out.filter(o=>o.st==='livraison'&&o.cour&&o.cour.id);if(en.length){const pv=await L.kv1('HMGET','bf:cpos',...en.map(o=>o.cour.id))||[];en.forEach((o,j)=>{try{const p=JSON.parse(pv[j]||'null');if(p&&Date.now()-p.t<15*6e4)o.pos={lat:p.lat,lng:p.lng,t:p.t}}catch(e){}})}
+      out.forEach(o=>{if(o.cour)delete o.cour.id});
       if(out.length){const rv=await L.kv1('HMGET','bf:mkrate:'+d.T.shop.id,...out.map(o=>o.id))||[];out.forEach((o,j)=>{if(rv[j])o.rate=+rv[j]})}return L.ok(res,{orders:out})}
     if(a==='order'){if(req.method!=='POST')return L.err(res,405,'method');
       const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mko:'+ip,15,3600))return L.err(res,429,'too_many');
