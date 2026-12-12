@@ -1,5 +1,5 @@
 /* Boutique Facile · synchronisation entre appareils (Upstash Redis) · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),{pipe}=L,KV_URL=L.KV_URL,KV_TOK=L.KV_TOK;
+const L=require('./_lib.js'),AL=require('./_alerts.js'),{pipe}=L,KV_URL=L.KV_URL,KV_TOK=L.KV_TOK;
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function mrg(b,s,c){
@@ -73,6 +73,7 @@ module.exports=async(req,res)=>{
     /* Envoi sans doublon : chaque envoi porte un numéro (id) et le numéro du dernier envoi dont l'appareil a reçu la réponse (ack).
        Le serveur garde, pour chaque appareil et document, le dernier envoi appliqué. Si l'appareil n'a pas reçu la réponse de cet envoi
        (coupure de connexion), on part de ce qu'il avait envoyé au lieu de son ancienne base : rien n'est compté deux fois. */
+    const evs={};/* commandes en ligne qui ont changé d'étape : le client est prévenu */
     if(!ro)for(const n of names){const p=push[n];let c=p&&p.c;if(c===undefined)continue;const id=dev&&idOk(p.id)?p.id:'',ack=typeof p.ack==='string'?p.ack:'';
       let b0=p.b;
       if(role==='v'){if(/_audit$/.test(n))b0={list:[]};else if(n==='team')b0=vView(n,b0);else{c=vView(n,c);b0=vView(n,b0)}}
@@ -81,7 +82,8 @@ module.exports=async(req,res)=>{
       const ok=await L.update(D,R,n,(cur,rec)=>{let base=b0;if(id&&rec){try{const x=JSON.parse(rec);if(x&&x.id&&x.id!==ack)base=x.c}catch(e){}}
         const cv=cur==null?undefined:JSON.parse(cur);
         if(role==='v'&&n==='team')return cv===undefined?undefined:JSON.stringify(vTeam(cv,c,base));
-        const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);return JSON.stringify(m)},o);if(!ok)fail.push(n)}
+        const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);if(/_orders$/.test(n)){try{evs[n]=AL.diff(cv,m)}catch(e){}}return JSON.stringify(m)},o);if(!ok){fail.push(n);delete evs[n]}}
+    for(const[n,ev]of Object.entries(evs)){if(ev&&ev.length){try{await AL.clientEvents(ns,n.replace(/_orders$/,''),ev)}catch(e){}}}
     /* Marché en ligne : la liste publique des boutiques suit le réglage « boutique en ligne » de l'administrateur */
     if(role==='a'&&sid&&names.includes('team')&&!fail.includes('team')){try{const[tv]=await pipe([['HGET',D,'team']]);const T=JSON.parse(tv||'null'),h=T&&T.shop;
       if(isO(h)&&h.id===sid&&isO(h.mk)&&h.mk.on&&!ro){const ps=require('./market.js').pubShop(T);await pipe([['HSET','bf:mk:idx',sid,JSON.stringify({id:sid,name:ps.name,city:ps.city,country:ps.country,cur:ps.cur,desc:ps.desc.slice(0,140),logo:ps.logo.length<15000?ps.logo:'',retrait:ps.retrait,livraison:ps.livraison,t:Date.now()})]])}

@@ -1,4 +1,4 @@
-/* Boutique Facile · alertes sur le téléphone du livreur (Web Push, sans service extérieur) · © 2026 MESMIN — Tous droits réservés
+/* Boutique Facile · alertes sur les téléphones : livreurs, boutiques et clients (Web Push, sans service extérieur) · © 2026 MESMIN — Tous droits réservés
    - clés VAPID créées une seule fois et gardées dans la base ;
    - chaque message est chiffré pour le téléphone qui l'a demandé (RFC 8291, aes128gcm) ;
    - un abonnement refusé par le service du téléphone (404 ou 410) est oublié. */
@@ -27,12 +27,15 @@ function cleanSub(s){if(!s||typeof s!=='object'||!s.keys)return null;let u;try{u
   if(u.protocol!=='https:'||!PUSH_HOST.test(u.hostname)||String(s.endpoint).length>800)return null;const p=String(s.keys.p256dh||''),a=String(s.keys.auth||'');
   if(!/^[\w-]{80,100}$/.test(p)||!/^[\w-]{16,32}$/.test(a))return null;return{endpoint:String(s.endpoint),keys:{p256dh:p,auth:a}}}
 async function send1(sub,msg){const V=await vapid(),u=new URL(sub.endpoint);
-  const r=await fetch(sub.endpoint,{method:'POST',headers:{'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',TTL:'3600',Urgency:'high',Topic:String(msg.tag||'bf').replace(/[^\w-]/g,'').slice(0,32)||'bf',Authorization:'vapid t='+jwt(u.origin,V.key)+', k='+V.pub},body:encrypt(sub,JSON.stringify(msg))});
+  const r=await fetch(sub.endpoint,{method:'POST',signal:AbortSignal.timeout(7000),headers:{'Content-Type':'application/octet-stream','Content-Encoding':'aes128gcm',TTL:String(msg.ttl||3600),Urgency:'high',Topic:String(msg.tag||'bf').replace(/[^\w-]/g,'').slice(0,32)||'bf',Authorization:'vapid t='+jwt(u.origin,V.key)+', k='+V.pub},body:encrypt(sub,JSON.stringify(msg))});
   return r.status}
-/* abonnements d'un livreur : bf:cpush, un tableau par livreur (5 téléphones au plus) */
-async function subsOf(cid){try{const a=JSON.parse(await L.kv1('HGET','bf:cpush',cid)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
-async function addSub(cid,s){const sub=cleanSub(s);if(!sub)return false;const a=(await subsOf(cid)).filter(x=>x.endpoint!==sub.endpoint);a.push(sub);await L.kv1('HSET','bf:cpush',cid,JSON.stringify(a.slice(-5)));return true}
-async function pushTo(cid,msg){const a=await subsOf(cid);if(!a.length)return 0;let n=0;const keep=[];
+/* abonnements (téléphones qui reçoivent les alertes), rangés par liste :
+   bf:cpush (un livreur, 5 téléphones), bf:spush (une boutique : propriétaire et vendeurs, 20 téléphones), bf:opush (une commande d'un client, 3 téléphones) */
+const MAX={'bf:cpush':5,'bf:spush':20,'bf:opush':3};
+async function subsOf(cid,H='bf:cpush'){try{const a=JSON.parse(await L.kv1('HGET',H,cid)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+async function addSub(cid,s,H='bf:cpush',extra){const sub=cleanSub(s);if(!sub)return false;const a=(await subsOf(cid,H)).filter(x=>x.endpoint!==sub.endpoint);a.push(extra?{...sub,...extra}:sub);await L.kv1('HSET',H,cid,JSON.stringify(a.slice(-(MAX[H]||5))));return true}
+async function delSub(cid,endpoint,H){const a=await subsOf(cid,H),b=a.filter(x=>x.endpoint!==endpoint);if(b.length!==a.length)await L.kv1('HSET',H,cid,JSON.stringify(b));return a.length-b.length}
+async function pushTo(cid,msg,H='bf:cpush'){const a=await subsOf(cid,H);if(!a.length)return 0;let n=0;const keep=[];
   await Promise.all(a.map(async s=>{let st=0;try{st=await send1(s,msg)}catch(e){st=0}if(st>=200&&st<300)n++;if(st!==404&&st!==410)keep.push(s)}));
-  if(keep.length!==a.length)await L.kv1('HSET','bf:cpush',cid,JSON.stringify(keep));return n}
-module.exports={vapid,encrypt,jwt,cleanSub,addSub,pushTo,subsOf,b64u,ub64};
+  if(keep.length!==a.length)await L.kv1('HSET',H,cid,JSON.stringify(keep));return n}
+module.exports={vapid,encrypt,jwt,cleanSub,addSub,delSub,pushTo,subsOf,b64u,ub64};

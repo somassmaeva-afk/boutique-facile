@@ -1,0 +1,15 @@
+# Boutique Facile · rappels des alertes toutes les 5 minutes (gratuit : dépôt public)
+# Rappelle aux boutiques les commandes sans réponse ou en retard, et aux livreurs les courses pas encore acceptées.
+name: Rappels des alertes
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Envoyer les rappels
+        run: curl -fsS --max-time 60 -X POST -H 'Content-Type: application/json' -d '{"a":"tick"}' https://boutique-facile.vercel.app/api/ops || true
