@@ -1057,6 +1057,15 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
 @media(max-width:360px){.pos-tiles{gap:7px}.pt{border-radius:18px;font-size:12px}.pt .pt-i{width:38px;height:38px}.pt.x .pt-l{font-size:10.5px}}
 .mk-days{display:flex;flex-wrap:wrap;gap:2px 14px;margin:4px 0}.mk-days .check{margin:4px 0}
 .mk-slots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 4px}.mk-slots.cover{grid-template-columns:1fr}.mk-slot{display:flex;flex-direction:column;gap:6px;align-items:stretch}.mk-slot img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;border:1px solid var(--line)}.mk-slots.cover .mk-slot img{aspect-ratio:16/7}.mk-add{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;aspect-ratio:1;border:2px dashed var(--fieldLine);border-radius:12px;cursor:pointer;color:var(--brand);text-align:center;padding:6px}.mk-slots.cover .mk-add{aspect-ratio:16/7}.mk-add span{font-size:26px;line-height:1}.mk-add small{font-size:12px;color:var(--mute)}.mk-add:hover{border-color:var(--brand);background:var(--tint)}
+.mv-k{grid-template-columns:repeat(4,minmax(0,1fr))!important;margin:8px 0}@media(max-width:520px){.mv-k{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+.mv-list{display:grid;gap:10px;margin-top:10px}.mv-c{display:flex;gap:12px;align-items:flex-start;padding:10px}.mv-c .grow{min-width:0;flex:1}.mv-c b{display:block}
+.mv-th{flex:none;width:74px;height:132px;border-radius:12px;overflow:hidden;position:relative;border:0;padding:0;background:#1b1d2b;cursor:pointer}.mv-th img{width:100%;height:100%;object-fit:cover}
+.mv-th span{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:22px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.mv-cap{display:block;margin:2px 0 4px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.mv-tags{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.mv-tags .tag.mv-sp{background:linear-gradient(135deg,#ef5a36,#ff8a3d);color:#fff}.mv-st{display:block;margin-top:4px;color:var(--mute)}
+.mv-pv{display:flex;justify-content:center;background:#0b0c16;border-radius:14px;overflow:hidden;margin:8px 0}.mv-pv video{max-width:100%;max-height:60vh;display:block}
+.mv-bar{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:6px 0}.mv-bar i{display:block;height:100%;width:0;background:var(--grad,#4f5bd5);transition:width .2s}
+.mv-opts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0}.mv-o{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px 8px;cursor:pointer;border:1.5px solid var(--line)}.mv-o:hover{border-color:var(--brand,#4f5bd5)}
 .mk-pl{max-height:320px;overflow:auto;border:1px solid var(--line,#e5e5e5);border-radius:10px;padding:4px 10px;margin-top:8px}.mk-pl .check{display:flex;gap:8px;align-items:center}.mk-o{margin-bottom:10px}.mk-o.mk-late{border:2px solid #e5484d}.mk-tl{margin:6px 0}.mk-tl summary{cursor:pointer}.mk-tl-r{display:flex;gap:10px;padding:4px 0;border-bottom:1px dashed var(--line,#eee);font-size:14px}.mk-tl-r>span:first-child{white-space:nowrap;min-width:92px}.mk-cour{margin:8px 0}.mk-cour select{width:100%}.mk-it{border-top:1px solid var(--line,#eee);margin-top:6px;padding-top:4px}
 .hold-bar{display:flex;align-items:center;gap:12px;width:100%;text-align:left;margin:0 0 12px;padding:10px 14px;border-radius:16px;border:1.5px solid var(--warn);background:color-mix(in srgb,var(--warn) 12%,var(--panel));color:inherit;font:inherit;cursor:pointer}
 .hold-bar small{display:block;color:var(--mute)}.hb-i{flex:none;width:34px;height:34px;border-radius:11px;display:grid;place-items:center;background:var(--warn);color:#fff}.hb-i svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -1515,7 +1524,7 @@ const saDur=m=>m<60?m+' min':m<1440?Math.floor(m/60)+' h '+String(m%60).padStart
 const saOpenO=o=>SA_OPEN.includes(o.st)&&!(o.st==='nouvelle'&&Date.now()-o.t>2*DAY);
 const saTel=t=>String(t||'').replace(/[^\d+]/g,'');
 function saTabs(){const late=SA.O.filter(saLate).length,dsp=SA.D.filter(x=>x.st==='ouvert').length;
-  const T=[['shops','Boutiques',SA.list.length],['orders','Commandes',SA.O.filter(saOpenO).length],['late','En retard',late],['disp','Problèmes',dsp],['clients','Clients',''],['cours','Livreurs','']];
+  const T=[['shops','Boutiques',SA.list.length],['orders','Commandes',SA.O.filter(saOpenO).length],['late','En retard',late],['disp','Problèmes',dsp],['clients','Clients',''],['cours','Livreurs',''],['vids','Vidéos','']];
   return`${late||dsp?`<div class="lic warn" role="status">${ic('globe')}<div class="grow"><b>${[late?late+' commande(s) en retard':'',dsp?dsp+' problème(s) signalé(s) par des clients':''].filter(Boolean).join(' · ')}</b><small>Relancez la boutique par WhatsApp ou réglez le problème avec le client.</small></div><button type="button" class="btn sm main" data-act="sa_tab" data-v="${late?'late':'disp'}">Voir</button></div>`:''}
   <div class="chips sa-tabs" role="tablist">${T.map(([k,l,n])=>`<button class="chip" role="tab" data-act="sa_tab" data-v="${k}" aria-pressed="${SA.tab===k}" aria-selected="${SA.tab===k}">${l}${n!==''?` (${n})`:''}</button>`).join('')}</div>`}
 function saTL(o){const H=[{st:'nouvelle',t:o.t,by:(o.client&&o.client.name)||'client'},...(o.h||[]).filter(x=>x&&x.st!=='nouvelle')];
@@ -1528,6 +1537,7 @@ function saOrd(o){const c=o.client||{},lt=saLate(o),wS=o.stel?waUrl(o.stel,'Bonj
 function saOther(){const tb=SA.tab,q=norm(SA.oq||''),now=Date.now();
   const bar=(ph)=>`<div class="fld" style="margin-bottom:12px"><input id="sa_oq" type="search" placeholder="${ph}" value="${esc(SA.oq)}"><button class="btn" data-act="sa_oreload">Actualiser</button></div>`;
   const mq=o=>!q||norm([o.shop,o.no,o.client&&o.client.name,o.client&&o.client.tel,o.cour&&o.cour.name].join(' ')).includes(q);
+  if(tb==='vids')return saVids(bar);
   if(tb==='orders'||tb==='late'){const O=SA.O,op=O.filter(saOpenO),d30=O.filter(o=>!SA_OPEN.includes(o.st));
     const F=[['open','En cours',op.length],['late','En retard',O.filter(saLate).length],['done','Remises',O.filter(o=>o.st==='livree').length],['ref','Refusées ou expirées',O.filter(o=>o.st==='refusee'||(o.st==='nouvelle'&&!saOpenO(o))).length],['all','Toutes (30 j)',O.length]];
     const f=tb==='late'?'late':SA.of,vis=O.filter(o=>f==='all'||(f==='open'&&saOpenO(o))||(f==='late'&&saLate(o))||(f==='done'&&o.st==='livree')||(f==='ref'&&(o.st==='refusee'||(o.st==='nouvelle'&&!saOpenO(o))))).filter(mq);
@@ -1563,9 +1573,9 @@ async function saClick(a,el){const id=el.dataset.id;try{
   if(a==='sa_rec'){SA.err='';SA.view='recover';return render()}
   if(a==='sa_tologin'){SA.err='';SA.view='login';return render()}
   if(a==='sa_f'){SA.f=el.dataset.v;return render()}
-  if(a==='sa_tab'){SA.tab=el.dataset.v;render();scrollTo(0,0);if(SA.tab==='cours'){const j=await saCall('cours');SA.C=j.list;render()}return}
+  if(a==='sa_tab'){SA.tab=el.dataset.v;render();scrollTo(0,0);if(SA.tab==='cours'){const j=await saCall('cours');SA.C=j.list;render()}if(SA.tab==='vids'){SA.V=await saCall('v_list');render()}return}
   if(a==='sa_of'){SA.of=el.dataset.v;return render()}
-  if(a==='sa_oreload'){const[o,d]=await Promise.all([saCall('orders'),saCall('disputes')]);SA.O=o.list;SA.D=d.list;if(SA.tab==='cours'){SA.C=(await saCall('cours')).list}render();return toast('Liste actualisée.')}
+  if(a==='sa_oreload'){const[o,d]=await Promise.all([saCall('orders'),saCall('disputes')]);SA.O=o.list;SA.D=d.list;if(SA.tab==='cours'){SA.C=(await saCall('cours')).list}if(SA.tab==='vids'){SA.V=await saCall('v_list')}render();return toast('Liste actualisée.')}
   if(a==='sa_team'){const r=SA.list.find(x=>x.id===id)||{},j=await saCall('team',{id});
     modal('Équipe de '+(r.name||''),`<h3 style="margin-top:0">Administrateurs et vendeurs (${j.users.length})</h3>${j.users.map(u=>`<div class="row"><div class="grow"><b>${esc(u.name||'(sans nom)')}</b><small>${esc(u.login||'')}</small></div>${u.owner?'<span class="tag ok">Propriétaire</span>':''}<span class="tag ${u.role==='admin'?'low':''}">${u.role==='admin'?'Administrateur':'Vendeur'}</span></div>`).join('')||'<p class="mute">Équipe pas encore synchronisée.</p>'}
     <h3>Livreurs (${j.cours.length})</h3>${j.cours.map(c=>`<div class="row"><div class="grow"><b>${esc(c.name)}</b><small>${esc(c.tel||'')} · ajouté le ${esc(dstr(c.t))}</small></div></div>`).join('')||'<p class="mute">Aucun livreur.</p>'}
@@ -3500,7 +3510,7 @@ function vEntreprise(){
   </section>
   <section class="rub-g"><h3 class="rub-gt">${esc(L('Activité et fonctionnalités'))}</h3>
   ${R('mods','box','Type de commerce et fonctionnalités',(bt?L(bt[1]):L('Personnalisé'))+' · '+nOn+' '+L('fonction'+(nOn>1?'s':'')+' activée'+(nOn>1?'s':'')),modsHtml())}
-  ${posRubs()}${phRub()}${multiRub()}${credRub()}${mkRub()}
+  ${posRubs()}${phRub()}${multiRub()}${credRub()}${mkRub()}${mvRub()}
   </section>
   <section class="rub-g"><h3 class="rub-gt">${esc(L('Équipe et données'))}</h3>
   ${rubOf(teamHtml(),'team','users',L('Vendeurs, rôles et droits d’accès'))}
@@ -3963,6 +3973,35 @@ function modOffAsk(k){const m=MODS.find(x=>x[0]===k)||[k,'box',k];
 /* -- interventions de l'assistance (super administrateur) : le propriétaire est informé -- */
 function supBanner(){if(!isAdm())return'';const l=lic(),seen=lsJ('bf:supseen:'+shop.id,0),S=((l&&l.sup)||[]).filter(x=>x&&x.t>seen);if(!S.length)return'';
   return`<div class="lic info" role="status">${ic('id')}<div class="grow"><b>${esc(L('Intervention de l’assistance Boutique Facile sur votre boutique'))}</b><small>${S.map(x=>esc(new Date(x.t).toLocaleString(LOC(),{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))+' : '+esc(L(x.m||''))+(x.why?' · '+esc(L('motif'))+' : '+esc(x.why):'')).join('<br>')}<br>${esc(L('Si vous n’avez pas demandé cette intervention, changez votre mot de passe et contactez l’assistance.'))}</small></div><button type="button" class="btn sm" data-act="supok">${esc(L('J’ai compris'))}</button></div>`}
+/* -- super administrateur : vidéos du Marché, demandes de mise en avant, tarifs, modération -- */
+function saVids(bar){const V=SA.V;if(!V)return'<p class="mute">Chargement…</p>';const q=norm(SA.oq||''),now=Date.now(),C=V.cfg||{};
+  const L0=V.list.filter(x=>!q||norm([x.shop,x.cap,x.stel].join(' ')).includes(q)),rq=V.list.filter(x=>x.rq&&x.rq.st==='att'),sp=V.list.filter(x=>x.sp&&x.sp.until>now),T={v:0,l:0,c:0,o:0,ca:0};
+  V.list.forEach(x=>{for(const k in T)T[k]+=+(x.st2||{})[k]||0});const d=t=>new Date(t).toLocaleDateString('fr-FR',{day:'numeric',month:'short'});
+  const card=x=>{const s=x.st2||{},on=x.st==='on'&&!x.mod,spo=x.sp&&x.sp.until>now;return`<div class="card sa-shop"><div class="row" style="align-items:flex-start;gap:12px"><a class="mv-th" href="${esc(x.url)}" target="_blank" rel="noopener">${x.poster?`<img src="${esc(x.poster)}" alt="" loading="lazy">`:''}<span>▶</span></a>
+    <div class="grow"><b>${esc(x.shop||x.sid)}</b><small>${esc(x.cap||'(sans légende)')} · ${d(x.t)} · offre ${esc(x.plan||'?')}</small>
+    <div class="mv-tags">${x.mod?`<span class="tag out">Retirée : ${esc(x.mod)}</span>`:on?'<span class="tag ok">En ligne</span>':'<span class="tag low">Masquée par la boutique</span>'}${spo?`<span class="tag mv-sp">Sponsorisée jusqu’au ${d(x.sp.until)}${x.sp.free?' (gratuit)':x.sp.paid?' · '+x.sp.paid+' payé':''}</span>`:''}${x.rq&&x.rq.st==='att'?`<span class="tag low">Demande : ${x.rq.days} j · ${x.rq.price}</span>`:''}</div>
+    <small class="mv-st">👁 ${s.v||0} vues · ❤️ ${s.l||0} · 🛒 ${s.c||0} ajouts · 📦 ${s.o||0} commandes${s.ca?' · '+s.ca+' commandés':''} · 👆 ${s.k||0} clics · ↗ ${s.s||0} partages</small>
+    <div class="sa-act" style="margin-top:6px"><select id="svd_${esc(x.id)}" aria-label="Durée">${[1,3,7,14,30].map(n=>`<option value="${n}" ${x.rq&&x.rq.days===n?'selected':''}>${n} jour${n>1?'s':''}</option>`).join('')}</select><input id="svp_${esc(x.id)}" inputmode="numeric" placeholder="Montant payé" style="max-width:130px" value="${x.rq&&x.rq.st==='att'?esc(x.rq.price):''}">
+     <button class="btn main" data-act="sv_sp" data-id="${esc(x.id)}">${spo?'Prolonger':'Sponsoriser'}</button>${spo?`<button class="btn" data-act="sv_unsp" data-id="${esc(x.id)}">Arrêter</button>`:''}${x.rq&&x.rq.st==='att'?`<button class="btn" data-act="sv_ref" data-id="${esc(x.id)}">Refuser la demande</button>`:''}
+     ${x.stel?`<a class="btn" href="${esc(waUrl(x.stel,'Bonjour '+(x.shop||'')+', ici l’assistance Boutique Facile au sujet de votre vidéo sur le Marché.'))}" target="_blank" rel="noopener">WhatsApp</a>`:''}
+     ${x.mod?`<button class="btn" data-act="sv_unhide" data-id="${esc(x.id)}">Remettre en ligne</button>`:`<button class="btn" data-act="sv_hide" data-id="${esc(x.id)}">Retirer du Marché</button>`}<button class="btn red" data-act="sv_del" data-id="${esc(x.id)}">Supprimer</button></div></div></div></div>`};
+  return`<p class="mute">Vidéos publiées par les boutiques dans le fil « Vidéos » du Marché. Une vidéo sponsorisée passe en premier puis revient toutes les 4 vidéos, avec l’étiquette « Sponsorisé ».</p>
+  ${V.blob?'':'<p class="ko-i">Le stockage des vidéos (Vercel Blob) n’est pas relié : les boutiques ne peuvent pas publier.</p>'}
+  <div class="sa-k">${[['Vidéos',V.list.length],['En ligne',V.list.filter(x=>x.st==='on'&&!x.mod).length],['Sponsorisées',sp.length],['Demandes',rq.length],['Vues',T.v],['Commandes',T.o]].map(([l,n])=>`<div class="card"><b>${n}</b><small>${l}</small></div>`).join('')}</div>
+  <h2>Tarifs de la mise en avant</h2><div class="card"><div class="two"><div><label for="sv_price">Prix par jour (devise de la boutique)</label><input id="sv_price" inputmode="numeric" value="${esc(C.price)}"></div><div><label for="sv_fmax">Jours offerts pendant le lancement</label><input id="sv_fmax" inputmode="numeric" value="${esc(C.freeMax)}"></div></div>
+   <label class="check" style="margin-top:10px"><input type="checkbox" id="sv_free" ${C.free?'checked':''}><b>Lancement : mise en avant gratuite</b> (la boutique l’active elle-même, une vidéo à la fois)</label>
+   <p class="mute">Quand le lancement est terminé, décochez : les boutiques envoient une demande, vous encaissez le paiement (Mobile Money, WhatsApp) puis vous touchez « Sponsoriser ».</p>
+   <div class="actions"><button class="btn main" data-act="sv_cfg">Enregistrer les tarifs</button></div></div>
+  ${rq.length?`<h2>Demandes de mise en avant (${rq.length})</h2>${rq.map(card).join('')}`:''}
+  <h2>Toutes les vidéos</h2>${bar('Chercher une boutique, une légende…')}${L0.map(card).join('')||'<div class="card empty"><b>Aucune vidéo pour l’instant.</b></div>'}`}
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act^="sv_"]');if(!el||stage!=='super')return;e.preventDefault();e.stopPropagation();const a=el.dataset.act,id=el.dataset.id;
+  const run=async(op,x={})=>{await saCall('v_set',{id,op,...x});SA.V=await saCall('v_list');render()};
+  try{if(a==='sv_cfg'){const j=await saCall('v_cfg',{price:$('#sv_price').value,freeMax:$('#sv_fmax').value,free:$('#sv_free').checked});SA.V.cfg=j.cfg;render();return toast('Tarifs enregistrés.')}
+    if(a==='sv_sp'){await run('sponsor',{days:+$('#svd_'+id).value||1,paid:+String($('#svp_'+id).value||'').replace(/\D/g,'')||0});return toast('Vidéo sponsorisée.')}
+    if(a==='sv_unsp'){await run('unsponsor');return toast('Mise en avant arrêtée.')}
+    if(a==='sv_unhide'){await run('unhide');return toast('Vidéo remise en ligne.')}
+    if(a==='sv_ref'||a==='sv_hide'||a==='sv_del'){saWhy(a==='sv_ref'?'Refuser la demande':a==='sv_hide'?'Retirer la vidéo du Marché':'Supprimer la vidéo',a==='sv_del'?'La vidéo sera effacée définitivement.':'La boutique verra ce motif.',async w=>{try{await run(a==='sv_ref'?'refuse':a==='sv_hide'?'hide':'del',{why:w});toast('C’est fait.')}catch(x){toast('Action impossible.')}});return}}
+  catch(x){toast(x.code==='session'?'Session expirée : reconnectez-vous.':'Action impossible : réessayez.')}},true);
 function saWhy(title,warn,cb){modal(title,`${warn?`<p class="lot-note">${esc(warn)}</p>`:''}<p class="mute">Indiquez le motif de cette intervention. Il est enregistré dans l’historique de la boutique et affiché à son propriétaire.</p>${field('why','Motif (ex. : demande du propriétaire par téléphone, nouveau téléphone)','','text','required minlength="5" maxlength="160" autocomplete="off"')}`,v=>{const w=String(v.why||'').trim();if(w.length<5){toast('Motif trop court (5 caractères au moins).');return false}setTimeout(()=>cb(w),0)},'Continuer')}
 
 /* -- boutique en ligne : articles publiés, commandes des clients reçues à la caisse -- */
@@ -4130,6 +4169,94 @@ async function mkImgCall(a,body){const r=await fetch('/api/market',{method:'POST
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.mkimg||!t.files||!t.files[0]||!isAdm())return;const pid=t.dataset.mkimg,i=+t.dataset.i,n=pid==='_cover'?1:3;
   const box=t.closest('.mk-slot');if(box)box.innerHTML=`<small class="mute">${esc(L('Envoi…'))}</small>`;
   mkShrinkBig(t.files[0],pid==='_cover'?1600:1100,async d=>{try{const j=await mkImgCall('imgput',{p:pid,i,data:d});MKI=MKI||{};MKI[pid]=j.list;audit('action',pid==='_cover'?'Photo de couverture de la boutique en ligne modifiée':'Photo ajoutée à la boutique en ligne');toast(L(pid==='_cover'?'Photo de couverture enregistrée.':'Photo ajoutée à la boutique en ligne.'))}catch(x){toast(L(x.code==='too_many'?'Trop de photos envoyées aujourd’hui.':'Envoi impossible : vérifiez internet et réessayez.'))}mkSlotsFill(pid,n)})});
+/* -- vidéos du Marché : le commerçant filme ou choisit une vidéo, la relie à un article, voit ses statistiques et la met en avant -- */
+Object.assign(ICO,{film:'<rect x="3" y="5" width="13" height="14" rx="2.5"/><path d="m16 10 5-3v10l-5-3z"/>'});
+let MV=null,MVt=0,MVbusy=false;
+async function mvCall(a,body={}){const r=await fetch('/api/video',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,k:shop.sk,...body})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j}
+const mvPub=()=>P.list.filter(p=>p.pub&&+p.price>0);
+const mvD=t=>new Date(t).toLocaleDateString(LOC(),{day:'numeric',month:'long'});
+function mvRub(){if(!isAdm())return'';const C=mkCfg(),ok=SYNC_OK()&&!!shop.sk;
+  return rub('mkv','film','Vidéos du Marché',MV&&MV.list?MV.list.filter(v=>v.st==='on'&&!v.mod).length+' '+L('en ligne')+(MV.list.some(v=>v.sp)?' · '+L('mise en avant active'):''):L('Publicité vidéo, comme TikTok'),`<p class="mute">${esc(L('Filmez vos articles en courtes vidéos verticales. Les clients du Marché les font défiler dans « Vidéos », touchent « Voir l’article » ou « Ajouter au panier », et vous voyez combien de personnes ont regardé, aimé et acheté.'))}</p>
+  ${!ok?`<p class="lot-note">${esc(L('Les vidéos ont besoin d’internet et de la synchronisation.'))}</p>`:!C.on?`<p class="lot-note">${esc(L('Ouvrez d’abord votre boutique en ligne (rubrique « Boutique en ligne ») : vos vidéos y renvoient.'))}</p>`:`<div id="mv_box">${MV?mvHtml():`<small class="mute">${esc(L('Chargement…'))}</small>`}</div>${(setTimeout(()=>mvFill(),0),'')}`}`)}
+async function mvFill(force){if(!force&&MV&&Date.now()-MVt<30000)return mvPaint();try{MV=await mvCall('mine');MVt=Date.now()}catch(e){const b=$('#mv_box');if(b&&!MV)b.innerHTML=`<p class="mute">${esc(L(e.code==='key'?'Vidéos indisponibles : synchronisez d’abord l’appareil.':'Vidéos indisponibles : vérifiez internet et réessayez.'))}</p>`;return}mvPaint()}
+function mvPaint(){const b=$('#mv_box');if(b)b.innerHTML=mvHtml()}
+function mvHtml(){const M=MV,used=M.used,qt=M.quota,full=used>=qt,pub=mvPub(),T={v:0,l:0,c:0,o:0,ca:0};M.list.forEach(v=>{const s=v.st2||{};for(const k in T)T[k]+=+s[k]||0});
+  const plan={gratuit:'Gratuit',starter:'Starter',essai:'Essai',pro:'Pro',business:'Business'}[M.plan]||M.plan||'Gratuit';
+  return`${!M.blob?`<p class="lot-note">${esc(L('Le stockage des vidéos n’est pas encore activé sur le serveur.'))}</p>`:''}
+  ${M.free?`<div class="lic"><div class="grow"><b>🎁 ${esc(L('Lancement : la mise en avant est gratuite'))}</b><small>${esc(L('Votre vidéo passe en premier dans le fil pendant'))} ${M.freeMax} ${esc(L('jours, une vidéo à la fois.'))}</small></div></div>`:''}
+  ${M.list.length?`<div class="sa-k mv-k">${[['👁',T.v,'vues'],['❤️',T.l,'j’aime'],['🛒',T.c,'ajouts au panier'],['📦',T.o,'commandes']].map(([i,n,l])=>`<div class="card"><b>${i} ${n}</b><small>${esc(L(l))}</small></div>`).join('')}</div>${T.ca?`<p class="mute">${esc(L('Commandé après vos vidéos'))} : <b>${fmt(T.ca)}</b></p>`:''}`:''}
+  <p class="mute">${esc(L('Offre'))} ${esc(plan)} : <b>${qt} ${esc(L(qt>1?'vidéos par semaine':'vidéo par semaine'))}</b> · ${esc(L('utilisées'))} ${Math.min(used,qt)}/${qt}${full&&M.next?' · '+esc(L('prochaine le'))+' '+mvD(M.next):''}</p>
+  ${full&&qt<10?`<p class="lot-note">${esc(L('Passez à l’offre Pro pour publier jusqu’à 10 vidéos par semaine.'))}</p>`:''}
+  <div class="actions" style="justify-content:flex-start"><button type="button" class="btn main" data-act="mv_new" ${full||M.ro||!M.blob||!pub.length?'disabled':''}>${ic('film')}${esc(L('Publier une vidéo'))}</button><button type="button" class="btn sm" data-act="mv_reload">${esc(L('Actualiser'))}</button></div>
+  ${!pub.length?`<p class="mute">${esc(L('Affichez d’abord au moins un article dans votre boutique en ligne : chaque vidéo présente un article.'))}</p>`:''}
+  <div class="mv-list">${M.list.map(mvCard).join('')}</div>`}
+function mvCard(v){const p=prod(v.pid),s=v.st2||{},live=v.st==='on'&&!v.mod;
+  return`<div class="card mv-c"><button type="button" class="mv-th" data-act="mv_play" data-id="${esc(v.id)}" aria-label="${esc(L('Regarder'))}">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy">`:''}<span>▶</span></button><div class="grow">
+   <b>${esc(p?p.name:L('Article retiré'))}</b>${v.cap?`<small class="mute mv-cap">${esc(v.cap)}</small>`:''}
+   <div class="mv-tags">${v.mod?`<span class="tag out">${esc(L('Retirée par l’assistance'))}</span>`:live?`<span class="tag ok">${esc(L('En ligne'))}</span>`:`<span class="tag low">${esc(L('Masquée'))}</span>`}${v.sp?`<span class="tag mv-sp">🚀 ${esc(L('Mise en avant jusqu’au'))} ${mvD(v.sp.until)}</span>`:''}${v.rq?`<span class="tag low">⏳ ${esc(L('Mise en avant demandée'))} (${v.rq.days} j · ${fmt(v.rq.price)})</span>`:''}</div>
+   ${v.mod?`<small class="mute">${esc(L('Motif'))} : ${esc(v.mod)}</small>`:''}
+   <small class="mv-st">👁 ${s.v||0} · ❤️ ${s.l||0} · 🛒 ${s.c||0} · 📦 ${s.o||0}${s.ca?' · '+fmt(s.ca):''} · ${mvD(v.t)}</small>
+   <div class="actions" style="justify-content:flex-start;margin-top:6px">${live&&!v.sp&&!v.rq?`<button type="button" class="btn sm main" data-act="mv_boost" data-id="${esc(v.id)}">🚀 ${esc(L('Mettre en avant'))}</button>`:''}${v.rq?`<button type="button" class="btn sm" data-act="mv_unboost" data-id="${esc(v.id)}">${esc(L('Annuler la demande'))}</button>`:''}
+   ${v.mod?'':`<button type="button" class="btn sm" data-act="mv_vis" data-id="${esc(v.id)}">${esc(L(live?'Masquer':'Afficher'))}</button>`}<button type="button" class="btn sm" data-act="mv_del" data-id="${esc(v.id)}">${esc(L('Supprimer'))}</button></div></div></div>`}
+/* publication : choix de l'article, vidéo filmée ou choisie, légende */
+function mvNew(){const pub=mvPub();MVbusy=false;
+  modal(L('Publier une vidéo'),`<p class="mute">${esc(L('Vidéo verticale de 60 secondes au plus. Montrez l’article de près, dites le prix et ce qui le rend spécial.'))}</p>
+  <label for="mv_pid">${esc(L('Article présenté'))}</label><select id="mv_pid">${pub.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} · ${fmt(p.price)}</option>`).join('')}</select>
+  <div class="actions" style="justify-content:flex-start;margin:12px 0 4px"><label class="btn main">${ic('film')}${esc(L('Filmer'))}<input type="file" accept="video/*" capture="environment" hidden data-mvfile="1"></label><label class="btn">📁 ${esc(L('Choisir une vidéo'))}<input type="file" accept="video/*" hidden data-mvfile="1"></label></div>
+  <div id="mv_pv" class="mv-pv" hidden></div>
+  <label for="mv_cap">${esc(L('Légende (facultatif)'))}</label><textarea id="mv_cap" rows="2" maxlength="150" placeholder="${esc(L('Ex. : Nouveau ! Tissu wax 100 % coton, 6 yards'))}"></textarea>
+  <p class="mute" id="mv_msg" role="status"></p><div class="mv-bar" id="mv_bar" hidden><i></i></div>
+  <div class="actions"><button type="button" class="btn main wide" data-act="mv_send" id="mv_go" disabled>${esc(L('Publier la vidéo'))}</button></div>`,null)}
+let MVF=null;
+function mvMeta(file){return new Promise((ok,ko)=>{const v=document.createElement('video');v.preload='auto';v.muted=true;v.playsInline=true;const u=URL.createObjectURL(file);let done=false;
+  v.onloadedmetadata=()=>{const d=v.duration,w=v.videoWidth,h=v.videoHeight;const fin=()=>{if(done)return;done=true;const c=document.createElement('canvas'),k=Math.min(1,480/Math.max(w,h,1));c.width=Math.max(1,Math.round(w*k));c.height=Math.max(1,Math.round(h*k));let p='';try{c.getContext('2d').drawImage(v,0,0,c.width,c.height);p=c.toDataURL('image/jpeg',.72);if(p.length>190000)p=c.toDataURL('image/jpeg',.5)}catch(e){}ok({d,w,h,poster:p.length<195000?p:'',url:u})};
+    v.onseeked=fin;setTimeout(fin,5000);try{v.currentTime=Math.min(1,(isFinite(d)?d:2)/3)}catch(e){fin()}};v.onerror=()=>{if(!done){done=true;ko(new Error('read'))}};v.src=u})}
+document.addEventListener('change',async e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.mvfile||!t.files||!t.files[0])return;const f=t.files[0];t.value='';const msg=$('#mv_msg'),pv=$('#mv_pv'),go=$('#mv_go');
+  if(!/^video\//.test(f.type||'video/')){toast(L('Choisissez un fichier vidéo.'));return}msg.textContent=L('Lecture de la vidéo…');
+  try{const m=await mvMeta(f);MVF={file:f,...m};const long=isFinite(m.d)&&m.d>61;
+    pv.hidden=false;pv.innerHTML=`<video src="${esc(m.url)}" playsinline controls muted loop ${m.poster?`poster="${esc(m.poster)}"`:''}></video>`;
+    msg.textContent=(isFinite(m.d)?Math.round(m.d)+' s · ':'')+(f.size/1048576).toFixed(1).replace('.',',')+' Mo'+(long?' · '+L('seules les 60 premières secondes seront gardées.'):'')+(m.h&&m.w>m.h?' · '+L('astuce : filmez à la verticale pour remplir l’écran.'):'');go.disabled=false}
+  catch(x){msg.textContent=L('Cette vidéo ne peut pas être lue sur cet appareil. Essayez une autre vidéo.');MVF=null;go.disabled=true}});
+/* vidéo trop lourde : réduite sur le téléphone (540 × 960 environ, 60 s au plus) avant l'envoi */
+function mvShrink(F,onP){return new Promise((ok,ko)=>{const MR=window.MediaRecorder,cv=document.createElement('canvas');if(!MR||!cv.captureStream)return ko(new Error('norec'));
+  const mt=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(x=>{try{return MR.isTypeSupported(x)}catch(e){return false}});if(!mt)return ko(new Error('norec'));
+  const v=document.createElement('video');v.playsInline=true;v.src=F.url;v.muted=false;v.volume=1;const w=F.w||540,h=F.h||960,k=Math.min(1,960/Math.max(w,h));cv.width=Math.round(w*k/2)*2;cv.height=Math.round(h*k/2)*2;const cx=cv.getContext('2d');
+  const vs=cv.captureStream(30),tr=[...vs.getVideoTracks()];let ac=null;try{const AC=window.AudioContext||window.webkitAudioContext;ac=new AC();const src=ac.createMediaElementSource(v),dst=ac.createMediaStreamDestination();src.connect(dst);dst.stream.getAudioTracks().forEach(x=>tr.push(x));ac.resume&&ac.resume()}catch(e){ac=null;v.muted=true}
+  const rec=new MR(new MediaStream(tr),{mimeType:mt,videoBitsPerSecond:1400000,audioBitsPerSecond:64000}),ch=[],lim=Math.min(60,isFinite(F.d)?F.d:60);let done=false,raf=0;
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};rec.onstop=()=>{cancelAnimationFrame(raf);try{ac&&ac.close()}catch(e){}v.pause();const b=new Blob(ch,{type:mt.split(';')[0]});b.size>1000?ok(b):ko(new Error('empty'))};
+  const draw=()=>{if(done)return;cx.drawImage(v,0,0,cv.width,cv.height);onP(Math.min(1,v.currentTime/lim));if(v.currentTime>=lim-.05||v.ended){done=true;rec.stop();return}raf=requestAnimationFrame(draw)};
+  v.onended=()=>{if(!done){done=true;rec.stop()}};v.onerror=()=>ko(new Error('read'));
+  v.play().then(()=>{rec.start(1000);draw()}).catch(ko)})}
+function mvPut(T,blob,onP){return new Promise((ok,ko)=>{const x=new XMLHttpRequest();x.open('PUT',T.api+'/?'+new URLSearchParams({pathname:T.pathname}));
+  const H={authorization:'Bearer '+T.token,'x-api-version':T.ver,'x-vercel-blob-access':'public','x-content-type':T.type,'x-content-length':String(blob.size),'x-vercel-blob-store-id':T.store,'x-api-blob-request-id':T.store+':'+Date.now()+':'+Math.random().toString(16).slice(2),'x-api-blob-request-attempt':'0'};
+  for(const k in H)x.setRequestHeader(k,H[k]);x.upload.onprogress=e=>{if(e.lengthComputable)onP(e.loaded/e.total)};
+  x.onload=()=>{let j=null;try{j=JSON.parse(x.responseText)}catch(e){}x.status>=200&&x.status<300&&j&&j.url?ok(j):ko(Object.assign(new Error('put'),{code:'put',st:x.status}))};x.onerror=()=>ko(Object.assign(new Error('net'),{code:'net'}));x.send(blob)})}
+async function mvSend(){if(MVbusy||!MVF)return;const F=MVF,pid=$('#mv_pid').value,cap=$('#mv_cap').value.trim(),msg=$('#mv_msg'),bar0=$('#mv_bar'),go=$('#mv_go'),P0=t=>{bar0.hidden=false;bar0.firstChild.style.width=Math.round(t*100)+'%'};
+  MVbusy=true;go.disabled=true;let blob=F.file;const okType=/^video\/(mp4|webm|quicktime)$/.test(blob.type),big=blob.size>8*1048576||Math.max(F.w,F.h)>1280||(isFinite(F.d)&&F.d>61)||!okType;
+  try{if(big){msg.textContent=L('Préparation de la vidéo… gardez l’écran allumé.');try{blob=await mvShrink(F,P0)}catch(x){if(!okType||blob.size>58*1048576||(isFinite(F.d)&&F.d>61))throw Object.assign(new Error('big'),{code:'big'});blob=F.file}}
+    const type=/webm/.test(blob.type)?'video/webm':/quicktime/.test(blob.type)?'video/quicktime':'video/mp4';
+    msg.textContent=L('Envoi de la vidéo…');P0(0);const T=await mvCall('tok',{type});const B=await mvPut(T,blob,P0);
+    msg.textContent=L('Publication…');MV=await mvCall('add',{url:B.url,pathname:T.pathname,pid,cap,poster:F.poster,dur:Math.round(Math.min(60,isFinite(F.d)?F.d:0))});MVt=Date.now();
+    audit('action','Vidéo publiée sur le Marché ('+(prod(pid)?.name||pid)+')');closeM();mvPaint();toast(L('🎬 Vidéo publiée : elle apparaît dans le fil « Vidéos » du Marché.'))}
+  catch(x){MVbusy=false;go.disabled=false;bar0.hidden=true;const c=x.code;msg.textContent=L(c==='quota'?'Vous avez atteint le nombre de vidéos de la semaine.':c==='big'?'Vidéo trop longue ou trop lourde pour cet appareil : 60 secondes et 58 Mo au plus.':c==='blob'?'Le stockage des vidéos n’est pas encore activé.':c==='max'?'Trop de vidéos en ligne : supprimez-en une ancienne.':'Envoi impossible : vérifiez internet et réessayez.')}}
+function mvBoost(v){const M=MV,o=[1,3,7];
+  if(M.free){modal(L('Mettre en avant'),`<p>🎁 <b>${esc(L('Gratuit pendant le lancement'))}</b></p><p class="mute">${esc(L('Votre vidéo passe en premier dans le fil « Vidéos » et revient plus souvent, avec l’étiquette « Sponsorisé ».'))} ${esc(L('Durée'))} : ${M.freeMax} ${esc(L('jours, une vidéo à la fois.'))}</p>
+    <div class="actions"><button type="button" class="btn main wide" data-act="mv_boostgo" data-id="${esc(v.id)}" data-v="${M.freeMax}">🚀 ${esc(L('Mettre en avant gratuitement'))}</button></div>`,null);return}
+  modal(L('Mettre en avant'),`<p class="mute">${esc(L('Votre vidéo passe en premier dans le fil « Vidéos » et revient plus souvent, avec l’étiquette « Sponsorisé ».'))}</p>
+   <div class="mv-opts">${o.map(d=>`<button type="button" class="card mv-o" data-act="mv_boostgo" data-id="${esc(v.id)}" data-v="${d}"><b>${d} ${esc(L(d>1?'jours':'jour'))}</b><span>${fmt(d*M.price)}</span></button>`).join('')}</div>
+   <p class="mute">${esc(L('Après votre demande, payez le montant à l’assistance Boutique Facile'))}${M.contact?' ('+esc(M.contact)+')':''}${esc(L(' : la mise en avant démarre dès que le paiement est confirmé.'))}</p>`,null)}
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act^="mv_"]');if(!el)return;e.preventDefault();e.stopPropagation();const a=el.dataset.act,id=el.dataset.id,v=MV&&MV.list.find(x=>x.id===id);
+  try{if(a==='mv_new')return mvNew();if(a==='mv_send')return mvSend();if(a==='mv_reload'){await mvFill(true);return toast(L('Statistiques actualisées.'))}
+    if(a==='mv_play'&&v){modal(L('Vidéo'),`<div class="mv-pv"><video src="${esc(v.url)}" playsinline controls autoplay loop ${v.poster?`poster="${esc(v.poster)}"`:''}></video></div><p class="mute">${esc(v.cap||'')}</p>`,null);return}
+    if(a==='mv_boost'&&v)return mvBoost(v);
+    if(a==='mv_boostgo'){const j=await mvCall('boost',{id,days:+el.dataset.v||1});MV=j;MVt=Date.now();closeM();mvPaint();
+      if(j.done)toast(L('🚀 Vidéo mise en avant pendant')+' '+j.done+' '+L('jours.'));else{const p=(+el.dataset.v||1)*j.price,wa=j.contact?'https://wa.me/'+String(j.contact).replace(/\D/g,'')+'?text='+encodeURIComponent('Bonjour, je souhaite mettre en avant ma vidéo sur le Marché ('+shop.name+') pendant '+(+el.dataset.v||1)+' jour(s) : '+fmt(p)+'.'):'';
+        modal(L('Demande envoyée'),`<p>${esc(L('Payez'))} <b>${fmt(p)}</b> ${esc(L('à l’assistance Boutique Facile. La mise en avant démarre dès que le paiement est confirmé.'))}</p><div class="actions">${wa?`<a class="btn main" href="${esc(wa)}" target="_blank" rel="noopener">${esc(L('Payer et prévenir par WhatsApp'))}</a>`:''}${j.payUrl?`<a class="btn" href="${esc(j.payUrl)}" target="_blank" rel="noopener">${esc(L('Lien de paiement'))}</a>`:''}</div>`,null)}return}
+    if(a==='mv_unboost'){MV=await mvCall('unboost',{id});MVt=Date.now();mvPaint();return toast(L('Demande annulée.'))}
+    if(a==='mv_vis'&&v){MV=await mvCall('vset',{id,op:v.st==='on'?'hide':'show'});MVt=Date.now();mvPaint();return toast(L(v.st==='on'?'Vidéo masquée du Marché.':'Vidéo de nouveau en ligne.'))}
+    if(a==='mv_del'){confirmBtn(el,L('Supprimer ?'),async()=>{try{MV=await mvCall('vset',{id,op:'del'});MVt=Date.now();audit('action','Vidéo du Marché supprimée');mvPaint();toast(L('Vidéo supprimée.'))}catch(x){toast(L('Suppression impossible : vérifiez internet.'))}});return}}
+  catch(x){toast(L(x.code==='one'?'Une seule vidéo mise en avant gratuitement à la fois.':x.code==='already'?'Cette vidéo est déjà mise en avant.':x.code==='ro'?'Abonnement expiré : renouvelez-le pour gérer vos vidéos.':'Action impossible : vérifiez internet et réessayez.'))}},true);
+
 
 /* ---------- actions ---------- */
 async function checkout(){
