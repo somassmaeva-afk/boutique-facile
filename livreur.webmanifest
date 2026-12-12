@@ -3,17 +3,33 @@
  "short_name": "Livreur",
  "description": "Vos courses de livraison : alerte à chaque nouvelle course, itinéraire, encaissement à la livraison et gains du jour.",
  "id": "/livreur",
- "start_url": "/livreur",
+ "start_url": "/livreur?app=1",
  "scope": "/livreur",
  "display": "standalone",
  "orientation": "portrait",
  "background_color": "#0f6b55",
  "theme_color": "#17804a",
  "lang": "fr",
- "categories": ["business", "productivity"],
+ "categories": [
+  "business",
+  "productivity"
+ ],
  "icons": [
-  {"src": "/livreur-192.png", "sizes": "192x192", "type": "image/png"},
-  {"src": "/livreur-512.png", "sizes": "512x512", "type": "image/png"},
-  {"src": "/livreur-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  {
+   "src": "/livreur-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/livreur-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "/livreur-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
  ]
 }

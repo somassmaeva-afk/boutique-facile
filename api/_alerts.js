@@ -14,7 +14,7 @@ const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
 const ST={nouvelle:'Sans réponse',acceptee:'En préparation',prete:'Prête, pas encore partie',livraison:'En livraison',remise:'Livrée, pas encaissée'};
 async function shopInfo(ns){try{const T=JSON.parse(await L.kv1('HGET',ns+':d','team')||'null');const h=T&&T.shop;return{name:s(h&&h.name,80),cur:s(h&&h.cur||'XOF',4)}}catch(e){return{name:'',cur:'XOF'}}}
 /* ---------- boutique ---------- */
-const toShop=(sid,m)=>PU.pushTo(sid,{kind:'shop',url:'/#commandes',ttl:6*3600,...m},'bf:spush').catch(()=>0);
+const toShop=(sid,m)=>PU.pushTo(sid,{kind:'shop',url:'/pro#commandes',ttl:6*3600,...m},'bf:spush').catch(()=>0);
 const qx=n=>String(Math.round((+n||0)*1000)/1000).replace('.',',');
 function newOrder(sid,o,sh){const it=(o.items||[]),txt=it.slice(0,2).map(i=>qx(i.qty)+' × '+s(i.name,40)).join(', ')+(it.length>2?' +'+(it.length-2):'');
   return toShop(sid,{title:'🛎️ Nouvelle commande '+o.no,body:[s(o.client&&o.client.name,60),txt,money(o.total,sh.cur),o.mode==='livraison'?'Livraison':'Retrait en boutique'].join(' · ')+'\nTouchez pour accepter.',tag:'o-'+o.id})}

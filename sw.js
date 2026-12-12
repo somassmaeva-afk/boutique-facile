@@ -4,7 +4,7 @@ self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
   if(u.origin===location.origin&&/^\/(api|f)\//.test(u.pathname))return;
-  if(r.mode==='navigate'){const app=u.pathname==='/'||u.pathname==='/index.html';e.respondWith(fetch(r).then(res=>{if(res.ok&&/text\/html/.test(res.headers.get('content-type')||'')){const cp=res.clone();caches.open(V).then(c=>c.put(app?'/':u.pathname,cp))}return res}).catch(()=>caches.match(app?'/':u.pathname).then(m=>m||caches.match('/'))));return}
+  if(r.mode==='navigate'){const app=u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/pro';e.respondWith(fetch(r).then(res=>{if(res.ok&&/text\/html/.test(res.headers.get('content-type')||'')){const cp=res.clone();caches.open(V).then(c=>c.put(app?'/':u.pathname,cp))}return res}).catch(()=>caches.match(app?'/':u.pathname).then(m=>m||caches.match('/'))));return}
   if(u.origin===location.origin||/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)){e.respondWith(caches.match(r).then(m=>m||fetch(r).then(res=>{if(res.ok||res.type==='opaque'){const cp=res.clone();caches.open(V).then(c=>c.put(r,cp))}return res})))}});
 /* alertes envoyées par le serveur : affichées même application fermée, avec le son et la vibration du téléphone
    shop : boutique (nouvelle commande, rappel, retard) · cour : livreur (nouvelle course) · cli : client (sa commande avance) */

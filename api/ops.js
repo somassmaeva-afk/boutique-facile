@@ -48,10 +48,10 @@ module.exports=async(req,res)=>{
     /* ---------- boutique : ce téléphone reçoit les alertes des commandes (propriétaire ou vendeur) ---------- */
     if(a==='spsub'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(await L.limited('sps:'+S.ns,60,86400))return L.err(res,429,'too_many');
       const okS=await PU.addSub(S.sid,b.sub,'bf:spush',{r:S.role,who:s(b.who,40)});if(!okS)return L.err(res,400,'sub');
-      if(b.test){try{await AL.toShop(S.sid,{title:'🔔 Alertes activées',body:'Ce téléphone sonnera à chaque nouvelle commande en ligne, même application fermée.',tag:'test',url:'/'})}catch(e){}}
+      if(b.test){try{await AL.toShop(S.sid,{title:'🔔 Alertes activées',body:'Ce téléphone sonnera à chaque nouvelle commande en ligne, même application fermée.',tag:'test',url:'/pro'})}catch(e){}}
       return L.ok(res,{ok:true})}
     if(a==='sptest'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(await L.limited('spt:'+S.ns,30,3600))return L.err(res,429,'too_many');
-      let n=0;try{n=await AL.toShop(S.sid,{title:'🔔 Essai des alertes',body:'Si vous lisez ceci, ce téléphone est prêt à recevoir les commandes.',tag:'test',url:'/'})}catch(e){}return L.ok(res,{sent:n})}
+      let n=0;try{n=await AL.toShop(S.sid,{title:'🔔 Essai des alertes',body:'Si vous lisez ceci, ce téléphone est prêt à recevoir les commandes.',tag:'test',url:'/pro'})}catch(e){}return L.ok(res,{sent:n})}
     if(a==='clist'||a==='cadd'||a==='cdel'||a==='cnew'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(S.role!=='a')return L.err(res,403,'role');
       if(a==='clist')return L.ok(res,{list:(await cList(S.ns)).map(pubCour)});
       if(await L.limited('cour:'+S.ns,60,86400))return L.err(res,429,'too_many');
