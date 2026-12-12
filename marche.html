@@ -369,7 +369,7 @@ async function send(f){const v=Object.fromEntries(new FormData(f)),mode=v.mode||
 function doneV(o){view='done';bar();$('#v').innerHTML=`<div class="card" style="text-align:center"><div class="done-ic">${ico('ck')}</div><h1>Commande envoyée</h1><p>Commande <b>${esc(o.no)}</b> chez <b>${esc(S.name)}</b> · ${fmt(o.total)}</p><span class="gain">⭐ +${ptsOf(o.total,S.cur)} points de fidélité à la remise</span>
   <p class="mute">${o.mode==='livraison'?'Montrez ce QR code (ou donnez le code) au livreur':'Montrez ce QR code (ou donnez le code) en boutique pour retirer votre commande'}</p>${qrH(S.id,o)}<div class="code">${esc(o.code)}</div>${pdfBtns(S.id,o,S.name,S.cur)}<p class="mute"><small>Le bon de retrait peut être envoyé à la personne qui vient chercher la commande pour vous. Ne le donnez à personne d’autre.</small></p>
   <p class="mute">Suivez l’avancement dans « Mes commandes ». ${S.tel?'Téléphone de la boutique : <b>'+esc(S.tel)+'</b>.':''}</p>
-  <button class="btn main" data-act="mine">Suivre ma commande</button> <button class="btn" data-act="toshop">Continuer mes achats</button></div>`}
+  ${notifBtn()}<button class="btn main" data-act="mine">Suivre ma commande</button> <button class="btn" data-act="toshop">Continuer mes achats</button></div>`;cliPush(true)}
 async function mine(){view='mine';bar();if(SES()){$('#v').innerHTML='<h1>Mes commandes</h1><p class="mute">Chargement…</p>';await accSync()}const M=lsJ('mk:orders',[]);$('#v').innerHTML='<h1>Mes commandes</h1><p class="mute">Chargement…</p>';
   const by={};M.forEach(x=>{(by[x.sid+'|'+x.tk]=by[x.sid+'|'+x.tk]||[]).push(x)});const out=[];
   await Promise.all(Object.values(by).map(async g=>{try{const j=await api('track',{id:g[0].sid,tk:g[0].tk,o:g.map(x=>x.id).join(',')});j.orders.forEach(o=>out.push({...o,shop:g[0].shop,stel:g[0].tel,cur:g[0].cur,sid:g[0].sid}))}catch(e){g.forEach(x=>out.push({no:x.no,t:x.t,shop:x.shop,sid:x.sid,st:'?',items:[],total:0,cur:x.cur}))}}));
@@ -422,10 +422,29 @@ function stepsH(o){if(o.st==='refusee')return'';const S0=o.mode==='livraison'?ST
   return`<ol class="steps">${S0.map(([s,l],n)=>{const t=n<=k?stepT(o,s):0;return`<li class="${n<k?'ok':n===k?'now':''}"><span>${esc(l)}</span>${t?`<small>${new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</small>`:''}</li>`}).join('')}</ol>${ev&&ev.st==='echec'&&o.st==='prete'?`<p class="mute"><small>Le livreur n’a pas pu livrer : ${esc(ev.n||'')}. La boutique va vous recontacter.</small></p>`:''}`}
 /* le client est prévenu quand sa commande avance : bandeau, vibration et notification du téléphone si autorisée */
 function mkNote(list,quiet){const last=lsJ('mk:last',{}),ch=[];for(const o of list){if(!o.id||o.st==='?')continue;const k=o.sid+'|'+o.id,sg=o.st+(o.arr?':a':'');if(last[k]&&last[k]!==sg)ch.push(o);last[k]=sg}lsS('mk:last',last);
-  if(!ch.length)return ch;alAdd(ch.map(o=>({k:'o|'+o.id+'|'+o.st+(o.arr?':a':''),o:1,ic:'📦',shop:o.shop,txt:'Commande '+o.no+' chez '+o.shop+' : '+stTxt(o)})));if(navigator.vibrate)navigator.vibrate([120,80,120]);
+  if(!ch.length)return ch;alAdd(ch.map(o=>({k:'o|'+o.id+'|'+o.st+(o.arr?':a':''),o:1,ic:'📦',shop:o.shop,txt:'Commande '+o.no+' chez '+o.shop+' : '+stTxt(o)})));if(navigator.vibrate)navigator.vibrate([300,120,300]);chime();
   try{if('Notification' in window&&Notification.permission==='granted')ch.forEach(o=>new Notification('Commande '+o.no+' · '+o.shop,{body:stTxt(o),icon:'/icon-192.png',tag:'bf-'+o.id}))}catch(e){}
   if(!quiet||view!=='mine'){const b=$('#inst');if(b){b.hidden=false;b.innerHTML=`<span style="font-size:26px">📦</span><div class="grow"><b>${esc(ch.map(o=>'Commande '+o.no+' : '+stTxt(o)).join(' · '))}</b></div><button class="btn main" data-act="mine">Voir</button><button class="btn" data-act="noinst2" aria-label="Fermer">✕</button>`}}return ch}
-const notifBtn=()=>'Notification' in window&&Notification.permission==='default'&&lsJ('mk:orders',[]).length?'<button type="button" class="btn" data-act="notif" style="margin-bottom:10px">🔔 Être prévenu quand ma commande avance</button>':'';
+/* -- alertes de mes commandes : petit carillon et vibration (application ouverte), notification du téléphone même application fermée -- */
+let mAC=null;const mUnlock=()=>{try{if(!mAC){const C=window.AudioContext||window.webkitAudioContext;if(C)mAC=new C()}if(mAC&&mAC.state==='suspended')mAC.resume()}catch(e){}};
+addEventListener('pointerdown',mUnlock,{passive:true});
+function chime(){try{mUnlock();if(!mAC||mAC.state!=='running')return;const t0=mAC.currentTime+.02;[[0,880],[.14,1109],[.28,1319]].forEach(([d,f])=>{const o=mAC.createOscillator(),g=mAC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(.4,t0+d+.015);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.45);o.connect(g).connect(mAC.destination);o.start(t0+d);o.stop(t0+d+.5)})}catch(e){}}
+const mPushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&(location.protocol==='https:'||location.hostname==='localhost');
+const mIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),mStand=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const u8m=b=>{const s=atob(b.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-b.length%4)%4));return Uint8Array.from(s,c=>c.charCodeAt(0))};
+/* chaque commande en cours est reliée à ce téléphone (une fois par jour au plus) */
+async function cliPush(force){if(!mPushOk()||Notification.permission!=='granted')return false;const last=lsJ('mk:last',{}),P=lsJ('mk:psub',{}),now=Date.now();
+  const M=lsJ('mk:orders',[]).filter(x=>now-(x.t||0)<3*864e5&&!['livree','remise','refusee'].includes(last[x.sid+'|'+x.id])&&(force||now-(P[x.sid+'|'+x.id]||0)>864e5));if(!M.length)return true;
+  try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+    if(!sub){const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'vapid'})});const{key}=await r.json();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8m(key)})}
+    const by={};M.forEach(x=>{(by[x.sid+'|'+x.tk]=by[x.sid+'|'+x.tk]||[]).push(x)});
+    await Promise.all(Object.values(by).map(g=>api('osub',{id:g[0].sid,tk:g[0].tk,o:g.map(x=>x.id).join(','),sub:sub.toJSON()},true).then(()=>g.forEach(x=>P[x.sid+'|'+x.id]=now)).catch(()=>{})));
+    const keep={};Object.entries(P).forEach(([k,t])=>{if(now-t<7*864e5)keep[k]=t});lsS('mk:psub',keep);return true}catch(e){return false}}
+async function notifAsk(){mUnlock();try{if(Notification.permission==='default')await Notification.requestPermission()}catch(x){}const ok=await cliPush(true);
+  toast(ok?'🔔 C’est noté : ce téléphone sonnera quand votre commande avance.':'🔕 Notifications refusées : autorisez-les dans les réglages du téléphone.');if(ok)chime();const b=$('#inst');if(b&&b.querySelector('[data-act=notif]'))b.hidden=true;if(view==='mine')mine();else if(view==='notifs')notifsV();else if(view==='done'){const n=$('#dnotif');if(n)n.remove()}}
+const notifBtn=()=>{if(!lsJ('mk:orders',[]).length)return'';if(!mPushOk())return mIOS()&&!mStand()?'<p class="note" id="dnotif">🔔 Sur iPhone, pour être prévenu quand votre commande avance, installez d’abord Marché sur l’écran d’accueil (Partager ⬆️ puis « Sur l’écran d’accueil »).</p>':'';
+  return Notification.permission==='default'||(Notification.permission==='granted'&&!Object.keys(lsJ('mk:psub',{})).length)?'<button type="button" class="btn main" id="dnotif" data-act="notif" style="margin-bottom:10px">🔔 Être prévenu sur ce téléphone quand ma commande avance</button>':''};
+setTimeout(()=>cliPush(false),4000);
 function mineAuto(){clearInterval(mineT);mineT=setInterval(()=>{if(view==='mine'&&document.visibilityState==='visible'&&!$('#dsp'))mine()},30000)}
 /* en dehors de « Mes commandes » : on regarde de temps en temps si une commande en cours a avancé */
 async function mkWatch(){const M=lsJ('mk:orders',[]).filter(x=>Date.now()-(x.t||0)<7*864e5),last=lsJ('mk:last',{});const open=M.filter(x=>!['livree','remise','refusee'].includes(last[x.sid+'|'+x.id]));if(!open.length||view==='mine'||document.visibilityState!=='visible')return;
@@ -454,7 +473,7 @@ function instHelp(){const and=/android/i.test(navigator.userAgent);let el=$('#sh
   el.innerHTML=`<div class="sh-bg" data-act="shclose"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="Installer l’application" style="height:auto;max-height:90vh"><button class="sh-x" data-act="shclose" aria-label="Fermer">${ico('x')}</button><div class="sh-sc"><div class="info ihelp" style="grid-column:1/-1"><div style="display:flex;gap:12px;align-items:center"><img src="/icon-192.png" alt="" style="width:58px;height:58px;border-radius:16px;box-shadow:var(--sh1)"><div><h2 style="margin:0">Installer Marché</h2><small class="mute">Gratuit · moins de 1 Mo · sans passer par un magasin d’applications</small></div></div>
   ${isIOS?ios+an:and?an+ios:an.replace('Sur Android (Chrome)','Sur ordinateur ou Android (Chrome, Edge)').replace('le menu <span class="k">⋮</span> en haut à droite','l’icône d’installation <span class="k">⊕</span> dans la barre d’adresse, ou le menu <span class="k">⋮</span>')+ios}</div></div><div class="sh-a" style="grid-column:1/-1"><button class="btn main wide" data-act="shclose">J’ai compris</button></div></div>`}
 addEventListener('appinstalled',()=>{lsS('mk:installed',1);instEv=null;instBtns();instBar();toast('🎉 Marché est installé sur votre téléphone !')});
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('/sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('/sw.js').catch(()=>{});
 /* -- compte client facultatif : connexion par un code reçu par e-mail -- */
 let MAIL=false,accStep='mail',accMail='';
 const SES=()=>lsJ('mk:ses',''),ACC=()=>lsJ('mk:acct',null);
@@ -730,7 +749,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   else if(a==='shclose'){SHI=null;sheetV()}
   else if(a==='checkout'){checkoutV.mode=null;checkoutV();scrollTo(0,0)}
   else if(a==='disp'){const o=MINE.find(x=>x.id===id);if(o)dispV(o)}
-  else if(a==='notif'){try{Notification.requestPermission().then(()=>{const b=$('#inst');if(b&&b.querySelector('[data-act=notif]'))b.hidden=true;if(view==='mine')mine();else if(view==='notifs')notifsV()})}catch(x){}}
+  else if(a==='notif'){notifAsk()}
   else if(a==='noinst2'){const b=$('#inst');if(b)b.hidden=true}
   else if(a==='toshop'){if(S&&S.id){view='shop';drawShop()}else route();scrollTo(0,0)}});
 document.addEventListener('change',e=>{if(e.target.name==='mode'){const f=$('#cf'),keep={name:f.name.value,tel:f.tel.value};checkoutV.mode=e.target.value;lsS('mk:me',{...lsJ('mk:me',{}),...keep});checkoutV()}});

@@ -4043,7 +4043,74 @@ document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.da
 function mkBanner(){const N=mkNew(),R=mkOpen().filter(mkLate),D=((MK&&MK.list)||[]).filter(o=>o.disp&&o.disp.st==='ouvert'),F=mkOpen().filter(o=>o.cref&&!o.cour&&['acceptee','prete'].includes(o.st));if((!N.length&&!R.length&&!D.length&&!F.length)||(tab==='caisse'&&csub==='web'))return'';
   return`<div class="lic ${R.length||D.length||F.length?'warn':'info'}" role="status">${ic('globe')}<div class="grow"><b>${[N.length?N.length+' '+esc(L(N.length>1?'nouvelles commandes en ligne':'nouvelle commande en ligne')):'',R.length?R.length+' '+esc(L(R.length>1?'commandes en retard':'commande en retard')):'',D.length?D.length+' '+esc(L(D.length>1?'problèmes signalés par des clients':'problème signalé par un client')):'',F.length?F.length+' '+esc(L(F.length>1?'courses refusées par un livreur':'course refusée par un livreur')):''].filter(Boolean).join(' · ')}</b><small>${[...new Set([...F,...R,...N])].slice(0,3).map(o=>esc(o.no+' · '+(o.client&&o.client.name||'')+' · '+L(MK_ST[o.st]||o.st)+(mkLate(o)?' '+L('depuis')+' '+mkDur(Math.floor((Date.now()-mkSince(o))/6e4)):''))).join('<br>')}</small></div><button type="button" class="btn sm main" data-act="mkgo">${esc(L('Voir'))}</button></div>`}
 function mkBar(){const O=mkOpen();if(!O.length&&!mkCfg().on)return'';const n=mkNew().length;
-  return`<button type="button" class="hold-bar" data-act="mkgo"><span class="hb-i">${ic('globe')}</span><span class="grow"><b>${O.length?O.length+' '+esc(L(O.length>1?'commandes en ligne en cours':'commande en ligne en cours')):esc(L('Commandes en ligne'))}</b><small>${n?n+' '+esc(L(n>1?'à accepter':'à accepter')):esc(L('Touchez pour voir les commandes de vos clients'))}</small></span></button>`}
+  return(almState()==='off'?almCard():'')+`<button type="button" class="hold-bar" data-act="mkgo"><span class="hb-i">${ic('globe')}</span><span class="grow"><b>${O.length?O.length+' '+esc(L(O.length>1?'commandes en ligne en cours':'commande en ligne en cours')):esc(L('Commandes en ligne'))}</b><small>${n?n+' '+esc(L(n>1?'à accepter':'à accepter')):esc(L('Touchez pour voir les commandes de vos clients'))}</small></span></button>`}
+/* -- alertes sonores des commandes en ligne (propriétaire et vendeurs) --
+   - sonnerie de caisse, bien distincte, qui se répète toutes les 25 secondes tant qu'une commande attend d'être acceptée ou refusée ;
+   - vibration, bandeau en haut de l'écran, notification du téléphone quand l'application est en arrière-plan ;
+   - application fermée : le serveur envoie l'alerte au téléphone (Web Push), puis des rappels toutes les 5 minutes. */
+let bfAC=null;
+const acUnlock=()=>{try{if(!bfAC){const C=window.AudioContext||window.webkitAudioContext;if(C)bfAC=new C()}if(bfAC&&bfAC.state==='suspended')bfAC.resume()}catch(e){}};
+addEventListener('pointerdown',acUnlock,{passive:true});addEventListener('keydown',acUnlock);
+const acReady=()=>!!bfAC&&bfAC.state==='running';
+function shopRing(){try{acUnlock();if(!acReady())return false;const t0=bfAC.currentTime+.02,out=bfAC.createDynamicsCompressor();out.connect(bfAC.destination);
+  /* « ding-dong » de caisse trois fois, puis une note haute : on le reconnaît entre mille */
+  [[0,1760],[.17,1319],[.55,1760],[.72,1319],[1.1,1760],[1.27,1319],[1.5,2093]].forEach(([d,f])=>[[1,'triangle',.9],[2.01,'sine',.25],[3,'sine',.08]].forEach(([h,ty,v])=>{const o=bfAC.createOscillator(),g=bfAC.createGain();o.type=ty;o.frequency.value=f*h;
+    g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(v,t0+d+.012);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.5);o.connect(g).connect(out);o.start(t0+d);o.stop(t0+d+.55)}));return true}catch(e){return false}}
+const almVib=()=>{try{if(navigator.vibrate)navigator.vibrate([600,150,600,150,1000])}catch(e){}};
+const almSnd=()=>lsJ('bf:almsnd',1)!==0;
+const ALM={sid:'',seen:null,last:0,mute:0};
+const almK=()=>'bf:almseen:'+(shop&&shop.id);
+async function almNote(title,body,tag){try{if(!('Notification' in window)||Notification.permission!=='granted')return;const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
+  if(reg)reg.showNotification(title,{body,icon:'/icon-192.png',badge:'/icon-192.png',tag,renotify:true,requireInteraction:true,vibrate:[600,150,600,150,1000],data:{url:'/#commandes'}});else new Notification(title,{body,icon:'/icon-192.png',tag})}catch(e){}}
+function almBar(N){let b=document.getElementById('almBar');const show=N.length&&stage==='app';
+  if(!show){if(b)b.remove();return}
+  if(!b){b=document.createElement('div');b.id='almBar';b.setAttribute('role','alert');document.body.appendChild(b)}
+  const muted=Date.now()<ALM.mute,web=tab==='caisse'&&csub==='web';
+  b.innerHTML=`<span class="alm-i" aria-hidden="true">🛎️</span><div class="grow"><b>${N.length>1?N.length+' '+esc(L('commandes attendent votre réponse')):esc(L('Une commande attend votre réponse'))}</b><small>${N.slice(0,2).map(o=>esc(o.no+' · '+(o.client&&o.client.name||'')+' · '+fmt(o.total))).join('<br>')}${muted?'<br>🔕 '+esc(L('Sonnerie coupée jusqu’à'))+' '+new Date(ALM.mute).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):!acReady()&&almSnd()?'<br>👆 '+esc(L('Touchez l’écran une fois pour entendre la sonnerie')):''}</small></div>
+  ${web?'':`<button type="button" class="btn sm main" data-act="mkgo">${esc(L('Voir'))}</button>`}<button type="button" class="btn sm" data-act="almmute" title="${esc(L('Couper la sonnerie 10 minutes'))}">${muted?'🔔':'🔕 10 min'}</button>`}
+function mkAlarm(){if(stage!=='app'||!shop||!MK){almBar([]);return}
+  if(location.hash==='#commandes'){try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}closeDrawer();tab='caisse';csub='web';render()}
+  const N=mkNew();if(!ALM.seen||ALM.sid!==shop.id){ALM.sid=shop.id;ALM.seen=new Set(lsJ(almK(),[]))}
+  const fresh=N.filter(o=>!ALM.seen.has(o.id));
+  if(fresh.length){fresh.forEach(o=>ALM.seen.add(o.id));lsS(almK(),[...ALM.seen].slice(-300));
+    const m=fresh.length>1?fresh.length+' '+L('nouvelles commandes en ligne'):L('Nouvelle commande')+' '+fresh[0].no+' · '+((fresh[0].client&&fresh[0].client.name)||'');toast('🛎️ '+m);
+    if(document.visibilityState!=='visible'||!acReady())almNote('🛎️ '+m,L('Touchez pour accepter ou refuser.'),'o-'+fresh[0].id);
+    if(tab==='caisse'&&csub==='web'&&!document.querySelector('.modal, dialog[open]'))render()}
+  if(N.length&&Date.now()>ALM.mute&&(fresh.length||Date.now()-ALM.last>=25000)){ALM.last=Date.now();if(almSnd())shopRing();almVib()}
+  almBar(N)}
+setInterval(mkAlarm,5000);
+/* alertes même application fermée : ce téléphone s'abonne aux alertes de la boutique */
+const almPushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const almIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const almStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const almPK=()=>'bf:push:'+(shop&&shop.id);
+const almState=()=>!SYNC_OK()||!shop||!shop.sk?'nosync':!almPushOk()?'none':Notification.permission==='denied'?'denied':Notification.permission==='granted'&&lsJ(almPK(),0)?'on':'off';
+const u8b=b=>{const s=atob(b.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-b.length%4)%4));return Uint8Array.from(s,c=>c.charCodeAt(0))};
+async function almPushOn(test){if(!almPushOk()||!shop||!shop.sk)return false;if(Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}if(Notification.permission!=='granted')return false;
+  try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+    if(!sub){const{key}=await opsCall('vapid');sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8b(key)})}
+    await opsCall('spsub',{sub:sub.toJSON(),test:test?1:0,who:(user&&user.name)||''});lsS(almPK(),Date.now());return true}catch(e){return false}}
+/* une fois par jour, l'abonnement est renvoyé au serveur (au cas où le téléphone l'aurait changé) */
+setTimeout(()=>{if(almState()==='on'&&Date.now()-lsJ(almPK(),0)>864e5)almPushOn(false)},15000);
+function almCard(){const s=almState();if(s==='nosync')return'';
+  if(s==='on')return`<div class="card alm-card on"><div class="row" style="border:0;padding:0;align-items:center"><span class="alm-i" aria-hidden="true">🔔</span><div class="grow"><b>${esc(L('Sonnerie des commandes activée'))}</b><small class="mute">${esc(L('Ce téléphone sonne à chaque commande, même application fermée.'))}</small></div><button type="button" class="btn sm" data-act="almtest">🔊 ${esc(L('Tester'))}</button></div></div>`;
+  if(s==='none')return`<div class="card alm-card"><b>🔔 ${esc(L('Sonnerie des commandes'))}</b><p class="mute" style="margin:4px 0 0">${esc(L(almIOS()&&!almStandalone()?'Sur iPhone, installez d’abord l’application : touchez Partager ⬆️ puis « Sur l’écran d’accueil ». Ouvrez-la ensuite depuis l’écran d’accueil et revenez ici pour activer la sonnerie.':'Ce navigateur ne peut pas sonner quand l’application est fermée. Gardez l’application ouverte, ou utilisez Chrome sur Android.'))}</p></div>`;
+  if(s==='denied')return`<div class="card alm-card"><b>🔕 ${esc(L('Les notifications sont bloquées sur ce téléphone'))}</b><p class="mute" style="margin:4px 0 0">${esc(L('Autorisez-les dans les réglages du téléphone (Réglages › Notifications, ou le cadenas à côté de l’adresse du site), puis revenez ici.'))}</p></div>`;
+  return`<button type="button" class="btn main alm-go" data-act="almon">🔔 ${esc(L('Activer la sonnerie des commandes sur ce téléphone'))}<small>${esc(L('Il sonnera et vibrera à chaque commande, même téléphone en veille'))}</small></button>`}
+async function almAct(a,el){
+  if(a==='almon'){if(el)el.disabled=true;acUnlock();const ok=await almPushOn(true);if(ok){shopRing();toast('🔔 '+L('Sonnerie activée : une notification d’essai arrive sur ce téléphone.'))}
+    else toast('Notification' in window&&Notification.permission==='denied'?L('Notifications refusées : autorisez-les dans les réglages du téléphone.'):L('Activation impossible pour l’instant : vérifiez internet et réessayez.'));render();return}
+  if(a==='almtest'){acUnlock();setTimeout(()=>{shopRing();almVib()},60);try{const j=await opsCall('sptest');toast(L('Sonnerie jouée. Notification d’essai envoyée à')+' '+j.sent+' '+L(j.sent>1?'téléphones':'téléphone')+'.')}catch(e){toast(L('Sonnerie jouée. Notification d’essai impossible : vérifiez internet.'))}return}
+  if(a==='almsnd'){lsS('bf:almsnd',almSnd()?0:1);render();return}
+  if(a==='almmute'){acUnlock();ALM.mute=Date.now()<ALM.mute?0:Date.now()+10*6e4;mkAlarm();toast(ALM.mute?L('Sonnerie coupée 10 minutes. Le bandeau reste affiché.'):L('Sonnerie remise.'))}}
+/* message du service des notifications : une alerte vient d'arriver, ou on a touché une notification */
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(stage!=='app'||!shop)return;
+  if(d.t==='push')syncNow();else if(d.t==='open'&&String(d.url||'').includes('#commandes')){closeDrawer();tab='caisse';csub='web';render();scrollTo(0,0);syncNow()}});
+{const st=document.createElement('style');st.textContent=`#almBar{position:fixed;left:50%;transform:translateX(-50%);top:calc(8px + env(safe-area-inset-top));z-index:90;width:min(640px,calc(100% - 16px));display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:16px;background:linear-gradient(110deg,#c4361d,#e8553a);color:#fff;box-shadow:0 14px 30px -12px rgba(150,30,10,.6);animation:almIn .3s ease}
+#almBar small{display:block;opacity:.92;font-size:12.5px}#almBar .btn{flex:none;background:#fff;color:#b02a12;border:0}#almBar .btn.main{background:#1b1d33;color:#fff}
+#almBar .alm-i{font-size:26px;animation:almRing 1.2s ease-in-out infinite}@keyframes almRing{0%,60%,100%{transform:rotate(0)}10%,30%{transform:rotate(-16deg)}20%,40%{transform:rotate(16deg)}}@keyframes almIn{from{opacity:0;transform:translate(-50%,-12px)}}
+.alm-card .alm-i{font-size:24px}.alm-card.on{border-color:#bfe3cd}.btn.alm-go{width:100%;flex-direction:column;align-items:center;gap:2px;padding:14px;margin:0 0 12px;font-size:16px}.btn.alm-go small{font-weight:500;opacity:.9;font-size:12.5px}
+@media(prefers-reduced-motion:reduce){#almBar,#almBar .alm-i{animation:none}}`;document.head.appendChild(st)}
 function mkCard(o){const c=o.client||{},open=mkHolds(o),late=o.st==='nouvelle'&&Date.now()-o.t>2*864e5,lt=mkLate(o),liv=o.mode==='livraison',CS=mkCours();
   const tag={nouvelle:'low',acceptee:'ok',prete:'ok',livraison:'ok',remise:'low',livree:'',refusee:'out'}[o.st]||'';
   const stt=o.st==='prete'&&!liv?'Prête à retirer':o.st==='prete'&&liv?'Prête, attend le livreur':MK_ST[o.st]||o.st;
@@ -4087,7 +4154,7 @@ function mkCourLine(o){if(o.cour){const st=MKCS.m[o.cour.id]||{},a=o.cour.ok,go=
 function mkTL(o){const H=mkHist(o);return`<details class="mk-tl"><summary class="mute">${esc(L('Suivi des étapes'))} (${H.length})</summary>${H.map(x=>`<div class="mk-tl-r"><span class="mute">${esc(dstr(x.t))}</span><span class="grow"><b>${esc(L(MK_H[x.st]||x.st))}</b>${x.by?' · '+esc(x.by):''}${x.n?'<br><small>'+esc(x.n)+'</small>':''}</span></div>`).join('')}</details>`}
 function vWeb(){const O=mkOpen(),D=((MK&&MK.list)||[]).filter(o=>!mkHolds(o)).sort((a,b)=>(b.done||b.t)-(a.done||a.t)).slice(0,30),C=mkCfg();
   return`${isAdm()||C.on?`<div class="actions" style="justify-content:flex-start;margin:0 0 8px">${isAdm()?`<button type="button" class="btn sm" data-act="mkset">${ic('edit')}${esc(L('Réglages et articles affichés'))}</button>`:''}${C.on?`<a class="btn sm" href="${esc(mkUrl())}" target="_blank" rel="noopener">${ic('share')}${esc(L('Voir ma boutique en ligne'))}</a>`:''}</div>`:''}${!C.on?`<div class="card"><p>${esc(L('Votre boutique en ligne est fermée : les clients ne peuvent pas commander.'))}</p>${isAdm()?`<div class="actions"><button class="btn main" data-act="mkset">${esc(L('Ouvrir ma boutique en ligne'))}</button></div>`:''}</div>`:''}
-  <div class="actions" style="justify-content:flex-start;margin:0 0 6px"><button type="button" class="btn main" data-act="mkscan">${ic('scan')}${esc(L('Scanner le QR code d’un client'))}</button></div>
+  ${almCard()}<div class="actions" style="justify-content:flex-start;margin:0 0 6px"><button type="button" class="btn main" data-act="mkscan">${ic('scan')}${esc(L('Scanner le QR code d’un client'))}</button></div>
   ${C.livraison&&mkCours().length?`<div class="card" id="mkLive">${mkLiveH()}</div>${(setTimeout(mkLiveLoad,0),'')}`:''}
   <h2>${esc(L('À traiter'))} (${O.length})</h2>${O.length?O.map(mkCard).join(''):`<div class="card"><p class="mute">${esc(L('Aucune commande en cours. Les nouvelles commandes apparaissent ici automatiquement.'))}</p></div>`}
   ${D.length?`<details class="card"><summary><b>${esc(L('Commandes terminées'))} (${D.length})</b></summary>${D.map(mkCard).join('')}</details>`:''}`}
@@ -4204,6 +4271,7 @@ document.addEventListener('click',e=>{
     case'akgo':akGo();break;
     case'holdput':holdPut();break;
     case'holdlist':holdModal();break;
+    case'almon':case'almtest':case'almmute':almAct(a,el);break;
     case'mkgo':closeDrawer();tab='caisse';csub='web';render();scrollTo(0,0);break;
     case'mkset':closeDrawer();tab='entreprise';render();setTimeout(()=>rubGo('mk'),50);break;
     case'mkpuball':{const on=v==='1';P.list.forEach(p=>{p.pub=on});save(K('products'));audit('action',on?'Tous les articles affichés en ligne':'Tous les articles retirés de la boutique en ligne');render();rubGo('mk');toast(L(on?'Tous les articles sont affichés en ligne.':'Aucun article n’est affiché en ligne.'));break}

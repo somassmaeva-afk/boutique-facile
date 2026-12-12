@@ -2,7 +2,7 @@
    - la boutique (code administrateur) crée et retire ses livreurs ;
    - le livreur (code livreur) voit les courses qui lui sont confiées, part en livraison et confirme la remise avec le code ou le QR du client ;
    - le client (jeton de sa commande) signale un problème : il apparaît chez la boutique et dans la console super administrateur. */
-const L=require('./_lib.js'),PU=require('./_push.js');
+const L=require('./_lib.js'),PU=require('./_push.js'),AL=require('./_alerts.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const ipOf=req=>String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
@@ -32,8 +32,10 @@ async function cState(ids){if(!ids.length)return{};const[a,b,c,d]=await L.pipe([
     let np=0;try{np=(JSON.parse(d[i]||'[]')||[]).length}catch(e){}out[id]={on:st?!!st.on:true,seen:+b[i]||0,pos:pos&&now-pos.t<POS_FRESH?pos:null,push:np}});return out}
 module.exports=async(req,res)=>{
   res.setHeader('Cache-Control','no-store');
-  if(req.method!=='POST')return L.err(res,405,'method');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
+  /* rappels des alertes : appelé toutes les 5 minutes par la tâche planifiée (sans effet s'il a tourné il y a moins de 2 minutes) */
+  if(String((req.query&&req.query.a)||'')==='tick'||(req.method==='POST'&&L.body(req).a==='tick')){try{return L.ok(res,await AL.tick())}catch(e){return L.err(res,500,'server')}}
+  if(req.method!=='POST')return L.err(res,405,'method');
   try{const b=L.body(req),a=String(b.a||''),ip=ipOf(req);
     /* ---------- boutique : gestion des livreurs (administrateur seulement) ---------- */
     /* ---------- boutique : état des livreurs en direct, alerte d'une nouvelle course (administrateur ou vendeur) ---------- */
@@ -43,6 +45,13 @@ module.exports=async(req,res)=>{
       const O=await orders(S.ns,S.sid),o=(O.list||[]).find(z=>isO(z)&&z.id===String(b.oid||''));if(!o||!isO(o.cour)||o.cour.id!==x.cid)return L.ok(res,{sent:0});
       const sh=await shopName(S.ns,S.sid);let n=0;try{n=await PU.pushTo(x.cid,{title:'🛵 Nouvelle course '+o.no,body:[sh.name,o.client&&o.client.adr,'À encaisser : '+Math.round(+o.total||0).toLocaleString('fr-FR')+' '+(sh.cur==='XOF'||sh.cur==='XAF'?'FCFA':sh.cur)].filter(Boolean).join(' · '),url:'/livreur',tag:'c-'+o.id})}catch(e){}
       return L.ok(res,{sent:n})}
+    /* ---------- boutique : ce téléphone reçoit les alertes des commandes (propriétaire ou vendeur) ---------- */
+    if(a==='spsub'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(await L.limited('sps:'+S.ns,60,86400))return L.err(res,429,'too_many');
+      const okS=await PU.addSub(S.sid,b.sub,'bf:spush',{r:S.role,who:s(b.who,40)});if(!okS)return L.err(res,400,'sub');
+      if(b.test){try{await AL.toShop(S.sid,{title:'🔔 Alertes activées',body:'Ce téléphone sonnera à chaque nouvelle commande en ligne, même application fermée.',tag:'test',url:'/'})}catch(e){}}
+      return L.ok(res,{ok:true})}
+    if(a==='sptest'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(await L.limited('spt:'+S.ns,30,3600))return L.err(res,429,'too_many');
+      let n=0;try{n=await AL.toShop(S.sid,{title:'🔔 Essai des alertes',body:'Si vous lisez ceci, ce téléphone est prêt à recevoir les commandes.',tag:'test',url:'/'})}catch(e){}return L.ok(res,{sent:n})}
     if(a==='clist'||a==='cadd'||a==='cdel'||a==='cnew'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(S.role!=='a')return L.err(res,403,'role');
       if(a==='clist')return L.ok(res,{list:(await cList(S.ns)).map(pubCour)});
       if(await L.limited('cour:'+S.ns,60,86400))return L.err(res,429,'too_many');
@@ -62,7 +71,7 @@ module.exports=async(req,res)=>{
       const r=await L.getShop(C.sid);if(!r||r.ns!==C.ns)return L.err(res,403,'code');const sh=await shopName(C.ns,C.sid);
       const me={id:C.cid,name:C.name,tel:C.tel||'',shop:sh.name,stel:sh.tel,sid:C.sid,cur:sh.cur};
       if(a==='login'){const st=await cState([C.cid]);me.on=st[C.cid].on;return L.ok(res,{me})}
-      if(a==='list'){const O=await orders(C.ns,C.sid),now=Date.now(),st=await cState([C.cid]);me.on=st[C.cid].on;
+      if(a==='list'){try{await AL.tick()}catch(e){}const O=await orders(C.ns,C.sid),now=Date.now(),st=await cState([C.cid]);me.on=st[C.cid].on;
         /* courses en cours, et historique des 30 derniers jours */
         const list=(O.list||[]).filter(o=>isO(o)&&isO(o.cour)&&o.cour.id===C.cid&&o.mode==='livraison'&&(MINE_ST.includes(o.st)||(o.st==='livree'&&now-(o.done||o.t)<30*L.DAY))).map(courOrder).sort((x,y)=>x.t-y.t).slice(-200);
         await L.kv1('HSET','bf:cseen',C.cid,String(now));return L.ok(res,{me,list,ro:L.isRO(r),now})}
@@ -94,7 +103,13 @@ module.exports=async(req,res)=>{
           o.st='remise';delete o.arr;o.rem={t:Date.now(),by:C.name,cid:C.cid,how,pay,amt:Math.round(+o.total||0)};step(o,'remise',by,how+' · '+(pay==='mobile'?'payé par Mobile Money':'payé en espèces'))}
         out=o;return JSON.stringify(O)});
       if(why)return L.err(res,why==='order'?404:409,why);if(!done||!out)return L.err(res,503,'busy');
-      if(a==='deliver'||a==='fail'||a==='no')await L.kv1('HDEL','bf:cpos',C.cid);return L.ok(res,{order:courOrder(out)})}
+      if(a==='deliver'||a==='fail'||a==='no')await L.kv1('HDEL','bf:cpos',C.cid);
+      /* alertes : au client (livreur trouvé, en route, arrivé, remise) et à la boutique (course refusée) */
+      try{const ev={ok:'cacc',take:'livraison',arrive:'arrive',deliver:'remise',fail:'echec'}[a];
+        if(ev){const has=await L.kv1('HEXISTS','bf:opush',C.sid+'|'+out.id);if(+has)await AL.toClient(C.sid,out,ev,sh.name)}
+        if(a==='no')await AL.toShop(C.sid,{title:'🚫 Course '+out.no+' refusée',body:C.name+' ne peut pas livrer : '+s(b.why,120)+'\nChoisissez un autre livreur.',tag:'r-'+out.id});
+        if(a==='fail')await AL.toShop(C.sid,{title:'⚠️ Livraison '+out.no+' impossible',body:C.name+' : '+s(b.why,120),tag:'r-'+out.id})}catch(e){}
+      return L.ok(res,{order:courOrder(out)})}
     /* ---------- client : signaler un problème sur sa commande ---------- */
     if(a==='disp'){if(await L.limited('dsp:'+ip,10,3600))return L.err(res,429,'too_many');
       const sid=String(b.id||''),oid=String(b.o||''),tk=String(b.tk||''),msg=s(b.msg,400);if(!/^[\w-]{4,40}$/.test(sid)||!/^[\w-]{4,40}$/.test(oid)||!/^[0-9a-f]{16,40}$/.test(tk))return L.err(res,400,'bad');
@@ -105,6 +120,7 @@ module.exports=async(req,res)=>{
       if(why)return L.err(res,why==='order'?404:409,why);if(!done||!out)return L.err(res,503,'busy');
       const sh=await shopName(r.ns,sid);
       await L.kv1('HSET','bf:disp',sid+'|'+oid,JSON.stringify({sid,oid,no:out.no,shop:sh.name||r.name||'',stel:sh.tel||r.tel||'',client:out.client||{},total:out.total,cur:sh.cur,t:out.disp.t,msg,st:'ouvert'}));
+      try{await AL.toShop(sid,{title:'⚠️ Problème signalé · '+out.no,body:s(out.client&&out.client.name,60)+' : '+msg.slice(0,140),tag:'d-'+oid})}catch(e){}
       return L.ok(res,{disp:out.disp})}
     return L.err(res,400,'action')
   }catch(e){return L.err(res,500,'server')}

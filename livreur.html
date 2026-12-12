@@ -89,9 +89,11 @@ addEventListener('pointerdown',unlock,{passive:true});
 function ring(){try{unlock();if(!AC)return;const t0=AC.currentTime;[0,.22,.44,.9,1.12,1.34].forEach((d,i)=>{const o=AC.createOscillator(),g=AC.createGain();o.type='sine';o.frequency.value=i%3===2?1320:988;g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(.35,t0+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.18);o.connect(g).connect(AC.destination);o.start(t0+d);o.stop(t0+d+.2)})}catch(e){}}
 async function notify(title,body,tag){try{if(!('Notification' in window)||Notification.permission!=='granted')return;const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
   if(reg)reg.showNotification(title,{body,icon:'/livreur-192.png',badge:'/livreur-192.png',tag,renotify:true,vibrate:[300,120,300],data:{url:'/livreur'}});else new Notification(title,{body,icon:'/livreur-192.png',tag})}catch(e){}}
-function alertNew(fresh){if(navigator.vibrate)navigator.vibrate([300,120,300,120,300]);ring();
+function alertNew(fresh){lastRing=Date.now();if(navigator.vibrate)navigator.vibrate([300,120,300,120,300]);ring();
   const m=fresh.length>1?fresh.length+' nouvelles courses':'Nouvelle course '+fresh[0].no+(fresh[0].client.adr?' · '+fresh[0].client.adr:'');toast('🛵 '+m);
   if(document.visibilityState!=='visible')notify('🛵 '+m,'Ouvrez l’application pour accepter ou refuser.','new')}
+/* la sonnerie se répète toutes les 30 secondes tant qu'une course attend d'être acceptée ou refusée */
+let lastRing=0;setInterval(()=>{if(!ME||!LIST.some(isNew)||Date.now()-lastRing<29000)return;lastRing=Date.now();ring();try{navigator.vibrate&&navigator.vibrate([300,120,300,120,300])}catch(e){}},5000);
 
 /* ---------- alertes même application fermée (notifications du téléphone) ---------- */
 const pushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
