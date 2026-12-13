@@ -25,7 +25,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));r.log=[...(r.log||[]),{t:q.t,m:'Paiement déclaré : '+(kind==='abo'?'abonnement '+plan+' '+months+' mois':'frais de service '+mons.join(', '))+' · '+q.amt+(q.ref?' · réf. '+q.ref:'')}].slice(-30);await L.putShop(r);
       return L.ok(res,{ok:true,id:q.id})}
     /* paiement en ligne FedaPay : le montant est calculé ici, l'offre s'active seule quand FedaPay confirme le paiement */
-    if(a==='fpay'){const M=await L.money(true);if(!M.subs.on||!M.fpay.on||!FP.ready())return L.err(res,403,'off');
+    if(a==='fpay'){await L.money(true);if(!L.fpOn())return L.err(res,403,'off');
       const plan=['starter','pro','business'].includes(b.plan)?b.plan:'',months=[1,3,6,12].includes(+b.months)?+b.months:0;if(!plan||!months)return L.err(res,400,'plan');
       if(await L.limited('fpay:'+id,20,86400))return L.err(res,429,'too_many');
       const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();if(!/^[\w.-]+(:\d+)?$/.test(host))return L.err(res,400,'host');

@@ -49,5 +49,5 @@ function sigOk(rawBody,header,tol=600){const sec=WH();if(!sec)return true;let t=
   for(const it of String(header||'').split(',')){const i=it.indexOf('='),k=it.slice(0,i).trim(),v=it.slice(i+1).trim();if(k==='t')t=parseInt(v,10);else if(k==='s')S.push(v)}
   if(t<0||!S.length||Math.abs(Date.now()/1000-t)>tol)return false;
   const exp=L.crypto.createHmac('sha256',sec).update(`${t}.${rawBody}`,'utf8').digest('hex');return S.some(s=>L.same(s,exp))}
-const status=()=>({key:ready(),env:ENV(),wh:!!WH()});
+const status=()=>({key:ready(),env:ENV(),wh:!!WH(),try:L.fpTry()});
 module.exports={ready,start,settle,sigOk,status,price,ENV};

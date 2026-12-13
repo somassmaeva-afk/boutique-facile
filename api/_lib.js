@@ -70,12 +70,16 @@ const aiFor=r=>{const A=moneyNow().ai;if(!A.on||!r||isRO(r))return false;if(A.wh
   if(A.who==='paid')return r.status==='active'&&!expired(r)&&!!r.plan&&!['gratuit','essai'].includes(r.plan);return A.list.includes(r.id)};
 const founder=r=>{const F=moneyNow().found;return!!(F.on&&r&&r.created&&(!F.until||r.created<F.until))};
 /* ce que l'application Pro reçoit des réglages : seulement ce qui est allumé */
-function mPub(r){const M=moneyNow(),o={};if(M.subs.on)o.subs={plans:M.subs.plans,...(founder(r)?{fd:M.found.pct}:{})};if(M.com.on)o.com=M.com.pct;if(M.dlv.on)o.dlv=M.dlv.pct;
-  if(M.momo.on&&M.momo.num)o.momo={name:M.momo.name,num:M.momo.num,holder:M.momo.holder};if(M.subs.on&&M.fpay.on&&process.env.FEDAPAY_SECRET_KEY)o.fpay=1;if(aiFor(r))o.ai=1;return o}
+/* essai FedaPay sur la version d'essai Vercel (Preview) avec une clé de test : les offres et le paiement en ligne s'affichent là seulement,
+   sans rien allumer dans les réglages partagés avec l'application en ligne */
+const fpTry=()=>process.env.VERCEL_ENV==='preview'&&/^sk_sandbox_/.test(String(process.env.FEDAPAY_SECRET_KEY||'').trim());
+const fpOn=()=>{const M=moneyNow();return!!String(process.env.FEDAPAY_SECRET_KEY||'').trim()&&((M.subs.on&&M.fpay.on)||fpTry())};
+function mPub(r){const M=moneyNow(),o={};if(M.subs.on||fpTry())o.subs={plans:M.subs.plans,...(founder(r)?{fd:M.found.pct}:{})};if(M.com.on)o.com=M.com.pct;if(M.dlv.on)o.dlv=M.dlv.pct;
+  if(M.momo.on&&M.momo.num)o.momo={name:M.momo.name,num:M.momo.num,holder:M.momo.holder};if(fpOn())o.fpay=1;if(aiFor(r))o.ai=1;return o}
 const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),g:grace()?1:0,ep:effPlan(r),m:mPub(r),fp:(r.fp||[]).slice(-24),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',al:(S&&S.al)||AL,sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
 /* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
    bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
 async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a'}}
-module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,ok,err,hotp,b32dec};
+module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,ok,err,hotp,b32dec};
