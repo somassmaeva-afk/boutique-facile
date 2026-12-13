@@ -1678,14 +1678,28 @@ function saMoney(){const J=SA.M;if(!J)return'<p class="mute">Chargement…</p>';
   <h2>5. Mise en avant payante ${st(!V.free)}</h2><div class="card"><p style="margin:0">${V.free?'Gratuite pendant le lancement (jusqu’à '+esc(V.freeMax)+' jours, une vidéo à la fois).':'Payante : '+fmt(V.price)+' par jour. Les boutiques envoient une demande, vous validez après paiement.'}</p><div class="actions" style="justify-content:flex-start"><button type="button" class="btn" data-act="sa_tab" data-v="vids">Régler dans l’onglet Vidéos</button></div></div>
   <h2>6. Paiement Mobile Money ${st(C.momo.on)}</h2><div class="card">${sw('sm_momo',C.momo.on,'Afficher un numéro où les boutiques paient','En attendant un prestataire de paiement branché à l’application : la boutique paie à ce numéro, saisit la référence, puis vous validez ici.')}
    <div class="two"><div><label for="sm_mn">Opérateur</label><input id="sm_mn" value="${esc(C.momo.name)}" placeholder="MTN MoMo, Moov Money, Wave…"></div><div><label for="sm_mu">Numéro</label><input id="sm_mu" value="${esc(C.momo.num)}" placeholder="+229 …"></div></div><label for="sm_mh">Au nom de</label><input id="sm_mh" value="${esc(C.momo.holder)}"></div>
+  ${saAiHtml(C.ai||{},J.ai||{})}
   <div class="actions"><button class="btn main" data-act="sa_msave">Enregistrer</button></div>
   ${fees.length?`<h2>Frais de service par boutique</h2>${fees.map(F=>`<div class="card sa-shop"><div class="row"><div class="grow"><b>${esc(F.shop||F.sid)}</b><small>${Object.entries(F.m).sort().reverse().slice(0,6).map(([k,x])=>k+' : '+fmt(x.ca+x.da)+(F.fp.includes(k)?' (réglé)':k===cur?' (en cours)':'')).join(' · ')}</small></div><b class="num">${fmt(F.sum)}</b></div>${F.sum?`<div class="sa-act"><button class="btn main" data-act="sa_mfee" data-id="${esc(F.sid)}" data-v="${esc(F.due.map(([k])=>k).join(','))}">Marquer réglé (${esc(F.due.map(([k])=>k).join(', '))})</button>${F.tel?`<a class="btn" href="${esc(waUrl(F.tel,'Bonjour '+(F.shop||'')+', ici l’assistance Boutique Facile. Vos frais de service à régler : '+F.sum+'.'))}" target="_blank" rel="noopener">WhatsApp</a>`:''}</div>`:''}</div>`).join('')}`:''}
   ${J.reqs.filter(x=>x.st!=='att').length?`<details style="margin-top:12px"><summary class="mute">Paiements déjà traités (${J.reqs.filter(x=>x.st!=='att').length})</summary>${J.reqs.filter(x=>x.st!=='att').map(q=>`<div class="mute" style="font-size:13px">${esc(dstr(q.t))} · ${esc(q.shop||'')} · ${fmt(q.amt)} · ${q.st==='ok'?'validé':'refusé'}${q.ref?' · réf. '+esc(q.ref):''}</div>`).join('')}</details>`:''}`}
+/* 7. assistant IA de la caisse : éteint par défaut, pour des boutiques choisies, les abonnements payants ou toutes */
+function saAiHtml(A,U){const sel=new Set(A.list||[]),shops=(SA.list||[]).slice().sort((x,y)=>String(x.name||'').localeCompare(String(y.name||''))),w=A.who||'list';
+  const rad=(v,t,sub)=>`<label class="check" style="margin:4px 0"><input type="radio" name="sm_aiw" value="${v}" ${w===v?'checked':''}><span><b>${t}</b>${sub?`<br><small class="mute">${sub}</small>`:''}</span></label>`;
+  return`<h2>7. Assistant IA de la caisse <span class="tag ${A.on?'ok':''}">${A.on?'Allumé':'Éteint'}</span></h2><div class="card">
+   <label class="check" style="margin:6px 0"><input type="checkbox" id="sm_ai" ${A.on?'checked':''}><span><b>Allumer l’assistant IA</b><br><small class="mute">Le vendeur parle (français ou anglais) : l’IA remplit le panier, calcule la monnaie, applique la remise et le mode de paiement, corrige le panier, prévient du stock bas et répond aux questions. Elle ne valide jamais une vente seule. Chaque demande est payée au fournisseur d’IA ; si personne ne s’en sert, rien n’est dépensé.</small></span></label>
+   ${U.key?'':`<div class="lic warn" style="display:block;margin:8px 0"><b>Clé du fournisseur d’IA absente.</b> Ajoutez la variable <b data-notr>ANTHROPIC_API_KEY</b> dans Vercel (Settings › Environment Variables), puis redéployez. Tant qu’elle manque, l’assistant reste éteint pour tout le monde.</div>`}
+   <h3 style="margin:10px 0 4px">Pour quelles boutiques ?</h3>
+   ${rad('list','Seulement les boutiques cochées ci-dessous','Conseillé pour commencer avec quelques boutiques.')}${rad('paid','Les boutiques qui ont un abonnement payant en cours','')}${rad('all','Toutes les boutiques','')}
+   <details style="margin:6px 0"${w==='list'?' open':''}><summary class="mute">Boutiques choisies (${sel.size})</summary><div style="max-height:260px;overflow:auto">${shops.map(r=>`<label class="check" style="margin:2px 0"><input type="checkbox" class="sm_ais" value="${esc(r.id)}" ${sel.has(r.id)?'checked':''}><span>${esc(r.name||r.id)}${U.shops&&U.shops[r.id]?` <small class="mute">· ${U.shops[r.id]} aujourd’hui</small>`:''}</span></label>`).join('')||'<p class="mute">Aucune boutique.</p>'}</div></details>
+   <div class="two"><div><label for="sm_aid">Demandes par boutique et par jour</label><input id="sm_aid" inputmode="numeric" value="${A.day||40}"></div><div><label for="sm_aim">Demandes par jour, toutes boutiques réunies</label><input id="sm_aim" inputmode="numeric" value="${A.max||500}"></div></div>
+   <label for="sm_aimo">Modèle d’IA</label><select id="sm_aimo">${[['claude-haiku-5-5','Rapide et économique (Claude Haiku 5.5) · conseillé'],['claude-sonnet-5-5','Plus précis, environ 20 fois plus cher (Claude Sonnet 5.5)'],['claude-opus-5-5','Le plus précis, environ 40 fois plus cher (Claude Opus 5.5)']].map(([v,l])=>`<option value="${v}" ${A.model===v?'selected':''}>${l}</option>`).join('')}</select>
+   <p class="mute" style="margin-top:8px">Aujourd’hui : <b>${U.today||0}</b> demande(s). Ce mois-ci : <b>${U.month||0}</b> demande(s), dépense estimée <b>${(U.usd||0).toLocaleString('fr-FR')} $</b> (≈ ${Math.round((U.usd||0)*600).toLocaleString('fr-FR')} F CFA). Pour plafonner la facture, chargez un petit crédit à l’avance chez le fournisseur d’IA, sans recharge automatique.</p></div>`}
 async function saMClick(a,el){
   if(a==='sa_msave'){const g=id=>document.getElementById(id),num=id=>String(g(id)?.value||'').replace(/[^\d.,]/g,'').replace(',','.'),plans={};
     SA_MPL.forEach(([k])=>{plans[k]={prod:num('sm_a_'+k),vend:num('sm_v_'+k),...(k==='gratuit'?{}:{p:num('sm_p_'+k)})}});
     const fu=g('sm_fu').value,cfg={launch:g('sm_launch').checked,subs:{on:g('sm_subs').checked,plans},found:{on:g('sm_found').checked,pct:num('sm_fpct'),until:fu?new Date(fu+'T00:00:00').getTime():0},
-      com:{on:g('sm_com').checked,pct:num('sm_cp')},dlv:{on:g('sm_dlv').checked,pct:num('sm_dp')},momo:{on:g('sm_momo').checked,name:g('sm_mn').value,num:g('sm_mu').value,holder:g('sm_mh').value}};
+      com:{on:g('sm_com').checked,pct:num('sm_cp')},dlv:{on:g('sm_dlv').checked,pct:num('sm_dp')},momo:{on:g('sm_momo').checked,name:g('sm_mn').value,num:g('sm_mu').value,holder:g('sm_mh').value},
+      ai:{on:g('sm_ai').checked,who:(document.querySelector('input[name="sm_aiw"]:checked')||{}).value||'list',list:[...document.querySelectorAll('.sm_ais:checked')].map(x=>x.value),day:num('sm_aid'),max:num('sm_aim'),model:g('sm_aimo').value}};
     if(cfg.momo.on&&!cfg.momo.num.trim())return toast('Saisissez le numéro Mobile Money.');
     await saCall('m_cfg',{cfg});SA.M=await saCall('m_get');render();return toast('Réglages enregistrés. Les boutiques les reçoivent à leur prochaine connexion (au plus 10 minutes).')}
   if(a==='sa_mfee'){if(!el.dataset.armed){confirmBtn(el,'Confirmer le règlement',()=>saMClick(a,el));return}await saCall('m_fee',{sid:el.dataset.id,mons:String(el.dataset.v||'').split(',').filter(Boolean)});SA.M=await saCall('m_get');render();return toast('Frais marqués comme réglés.')}
@@ -2705,7 +2719,7 @@ function webDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecogni
   const best=R=>{let b=R[0].transcript,bs=-1;for(let j=0;j<R.length;j++){const sc=dictScore(R[j].transcript)+(R[j].confidence||0)*0.5-(j*0.05);if(sc>bs){bs=sc;b=R[j].transcript}}return b};
   /* une phrase entendue mais jamais « finalisée » par le navigateur (micro arrêté trop tôt, réseau lent) n'est plus perdue */
   const flushP=()=>{const t=lastP.trim();lastP='';if(t&&norm(t)!==norm(lastF)){lastF=t;emit('f',{text:t})}};
-  const mk=()=>{const x=new SR();x.lang=lang==='en'?'en-US':'fr-FR';x.interimResults=true;x.continuous=!MOB;x.maxAlternatives=5;
+  const mk=()=>{const x=new SR();x.lang=micL()==='en'?'en-US':'fr-FR';x.interimResults=true;x.continuous=!MOB;x.maxAlternatives=5;
     /* chaque écouteur ne répond que pour la reconnaissance en cours : un ancien micro qui s'arrête ne relance plus rien */
     x.onstart=()=>{if(x!==r)return;if(rej){rej=null;resF&&resF()}if(!on){on=true;emit('s',{state:'listening',hint:'ready'})}};
     x.onspeechstart=()=>{if(x===r)emit('s',{state:'listening',hint:'speech'})};
@@ -3963,7 +3977,7 @@ function startDict(t){
   if(!dict)return false;
   if(dict.active()){const was=target;dict.stop().catch(()=>{});if(was===t){target=null;return true}}
   try{speechSynthesis.cancel()}catch(e){}
-  target=t;dict.start({language:lang==='en'?'en':'fr'}).catch(e=>{if(e.code==='not_granted')toast('Micro refusé : autorisez le micro pour ce site, ou utilisez le micro du clavier.');else if(e.code!=='stopped')toast('La dictée n’a pas pu démarrer. Réessayez ou écrivez.')});
+  target=t;dict.start({language:micL()}).catch(e=>{if(e.code==='not_granted')toast('Micro refusé : autorisez le micro pour ce site, ou utilisez le micro du clavier.');else if(e.code!=='stopped')toast('La dictée n’a pas pu démarrer. Réessayez ou écrivez.')});
   return true;
 }
 function stopDict(){clearTimeout(silT);clearTimeout(autoT);if(dict&&dict.active())dict.stop().catch(()=>{});target=null}
@@ -4028,12 +4042,15 @@ function doNav(nv){const say=m=>{toast(m);speak(m)};
 /* ---------- voix : assistant intelligent ---------- */
 const EX=['Ouvre l’entreprise','Va dans la caisse','Montre les reçus','Vends 2 riz et 1 huile par Mobile Money','J’ai reçu 20 sucres à 600 chez le grossiste, à crédit','Quel est le prix du lait ?','Le prix de vente de l’huile passe à 1 400','J’ai payé 20 000 au grossiste','Dépense transport 2 000','Nouveau produit biscuits, achat 100, vente 150, 30 en stock','Quel est mon bénéfice cette semaine ?','Quels produits se vendent le moins ?','Quel stock dois-je renouveler ?','Compare les ventes de ce mois avec le mois précédent','Prépare un rapport pour mon fournisseur'];
 let plan=[];
+const EX_AI=['3 sacs de riz, 2 bidons d’huile et un savon','Le client donne 20 000','Fais-lui 500 de remise, paiement Mobile Money','Enlève le savon','Mets 4 riz au lieu de 3','Two bags of rice and one soap','Combien j’ai vendu aujourd’hui ?','Quel vendeur a le plus vendu cette semaine ?'];
+const vaLangSt=on=>'white-space:nowrap;'+(on?'font-weight:700;outline:2px solid currentColor':''),vaLangHtml=()=>`<div role="group" aria-label="Langue du micro / Microphone language" data-notr style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 8px"><small class="mute">Micro / Mic :</small><button type="button" class="chip" data-act="vamiclang" data-v="fr" aria-pressed="${micL()==='fr'}" style="${vaLangSt(micL()==='fr')}">🇫🇷 Français</button><button type="button" class="chip" data-act="vamiclang" data-v="en" aria-pressed="${micL()==='en'}" style="${vaLangSt(micL()==='en')}">🇬🇧 English</button></div>`;
 function openVoice(fromClick){
-  modal('Assistant vocal',`<div class="va-state">${dict?`<button type="button" class="va-mic" data-act="vamic" aria-label="Parler ou arrêter">${MIC}</button>`:''}<div class="grow"><b id="vaStatus">${dict?'Touchez le micro et parlez naturellement : une vente, une question ou « ouvre entreprise ».':'Écrivez votre demande, ou touchez le micro de votre clavier pour dicter.'}</b><div class="mute" id="vaLive"></div></div></div><div class="chips" id="vaHits" aria-live="polite"></div>
+  aiCheck().then(a=>{const b=$('#vaAi');if(b)b.innerHTML=a.on?aiBadge():''}).catch(()=>{});
+  modal('Assistant vocal',`<div id="vaAi">${aiSt.on?aiBadge():''}</div>${dict?vaLangHtml():''}<div class="va-state">${dict?`<button type="button" class="va-mic" data-act="vamic" aria-label="Parler ou arrêter">${MIC}</button>`:''}<div class="grow"><b id="vaStatus">${dict?'Touchez le micro et parlez naturellement : une vente, une question ou « ouvre entreprise ».':'Écrivez votre demande, ou touchez le micro de votre clavier pour dicter.'}</b><div class="mute" id="vaLive"></div></div></div><div class="chips" id="vaHits" aria-live="polite"></div>
     <label for="vaText">Votre demande (corrigée automatiquement, modifiable)</label><textarea id="vaText" placeholder="Ex. : vends 3 sardines et 2 savons, payé par Mobile Money"></textarea>
     <div class="actions" style="margin-top:10px"><button type="button" class="btn main wide" data-act="analyze">Comprendre ma demande</button></div>
     <div id="vaOut" aria-live="polite"></div>
-    <div id="vaEx"><p class="mute" style="margin-top:14px">Exemples à dire :</p><div class="chips">${EX.map(x=>`<button type="button" class="chip" data-act="vaex" data-v="${esc(x)}">« ${esc(x)} »</button>`).join('')}</div></div>`);
+    <div id="vaEx"><p class="mute" style="margin-top:14px">Exemples à dire :</p><div class="chips">${(aiSt.on&&vaCaisse()?EX_AI:EX).map(x=>`<button type="button" class="chip" data-act="vaex" data-v="${esc(x)}">« ${esc(x)} »</button>`).join('')}</div></div>`);
   if(fromClick&&dict)startDict('va');
 }
 const NW={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90,hundred:100,thousand:1000,zero:0,un:1,une:1,deux:2,trois:3,quatre:4,cinq:5,six:6,sept:7,huit:8,neuf:9,dix:10,onze:11,douze:12,treize:13,quatorze:14,quinze:15,seize:16,vingt:20,vingts:20,trente:30,quarante:40,cinquante:50,soixante:60,cent:100,cents:100,mille:1000,million:1e6,millions:1e6};
@@ -4213,6 +4230,9 @@ async function analyze(){
   const ta=$('#vaText');if(!ta||vaBusy)return;const txt=ta.value.trim();if(!txt){ta.focus();return}
   {const nv=navCmd(txt);if(nv){doNav(nv);return}}
   vaBusy=true;$('#vaOut').innerHTML='<p class="mute" style="margin-top:12px">Un instant…</p>';$('#vaEx')?.remove();
+  if(aiSt.on&&shop.sk&&navigator.onLine){let r=null,er='';try{r=await aiAsk(txt)}catch(e){er=e&&e.code||'error';if(['off','key'].includes(er))aiSt.on=false}
+    if(r){vaBusy=false;if(!$('#vaOut'))return;aiShow(txt,r);return}
+    toast(aiErrMsg(er))}
   {const sq2=quickAnswer(txt)||smartQ(txt);if(sq2){vaBusy=false;plan=[];$('#vaOut').innerHTML=`<p style="margin-top:14px;font-weight:600" id="vaMsg"></p>${sq2.html}`;$('#vaMsg').textContent=L(sq2.msg);if(lang==='en')trNode($('#vaOut'));speak(sq2.msg);return}}
   const fx=fixText(txt);if(fx!==txt)ta.value=fx;
   let res=localParse(fx,tab==='finance'&&fsub==='depenses'?'depense':''),smart=false;const force=aiForce;aiForce=false;
@@ -4232,6 +4252,79 @@ async function analyze(){
   document.querySelectorAll('#vaPlan .row').forEach((r,i)=>{if(!plan[i])return;r.querySelector('b').textContent=plan[i].t;r.querySelector('small').textContent=plan[i].d});
   speak(msg);
 }
+const aiBadge=()=>`<p class="lic" role="status" style="margin:0 0 8px;padding:8px 10px"><span aria-hidden="true">✨</span> <span class="grow"><b>${esc(L('Assistant IA activé'))}</b><small style="display:block">${esc(vaCaisse()?L('Dites les articles, la somme reçue, une remise ou une correction : je remplis le panier, vous validez.'):L('Je comprends le français et l’anglais. Je prépare, vous validez.'))}</small></span></p>`;
+/* ---------- assistant IA de la caisse (Claude, par le serveur) : éteint tant que le super administrateur ne l'allume pas ----------
+   Il comprend le français et l'anglais (même mélangés). Il remplit le panier, calcule la monnaie, applique remise et mode de paiement,
+   corrige le panier, prévient du stock bas, propose de créer un article introuvable et répond aux questions. Il ne valide jamais une vente. */
+let aiSt={on:false,left:0,t:0},aiHist=[],aiHistT=0;
+const micL=()=>cfg&&(cfg.micLang==='en'||cfg.micLang==='fr')?cfg.micLang:lang==='en'?'en':'fr';
+const vaCaisse=()=>tab==='caisse'&&csub==='vendre';
+async function aiCheck(force){if(!SYNC_OK()||!shop||!shop.sk||!navigator.onLine){aiSt={on:false,left:0,t:Date.now()};return aiSt}
+  if(!force&&Date.now()-aiSt.t<5*60000&&aiSt.sid===shop.id)return aiSt;
+  try{const r=await fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'state',k:shop.sk})});const j=await r.json().catch(()=>({}));
+    aiSt={on:!!(r.ok&&j.on),left:+j.left||0,t:Date.now(),sid:shop.id}}catch(e){aiSt={on:false,left:0,t:Date.now(),sid:shop.id}}return aiSt}
+/* ce que l'IA reçoit : les articles (les plus proches de la demande d'abord), le panier, les chiffres utiles. Jamais les prix d'achat pour un vendeur. */
+function vaData(txt){const adm=isAdm(),W=toks(words2num(txt)).filter(w=>!STOP.has(w)),t0=day0(Date.now()),wd=(new Date(t0).getDay()+6)%7,w0=t0-wd*DAY;
+  const sc=p=>{const T=toks(p.name+' '+(p.cat||''));let s=0;W.forEach(w=>T.forEach(x=>s=Math.max(s,wscore(w,x))));return s};
+  const inCart=new Set(cartIds());let list=P.list.filter(p=>!p.x);
+  if(list.length>300){const r=list.map(p=>[p,inCart.has(p.id)?9:sc(p)]).sort((a,b)=>b[1]-a[1]);list=r.slice(0,300).map(x=>x[0])}
+  const S=sales().filter(v=>!v.void),by=(a,b)=>{const m={};S.filter(v=>v.t>=a&&v.t<b).forEach(v=>{const k=v.by||'?';m[k]=m[k]||{n:0,ca:0};m[k].n++;m[k].ca+=v.total});return Object.entries(m).sort((x,y)=>y[1].ca-x[1].ca).map(([k,x])=>`${k} : ${x.n} vente(s), ${Math.round(x.ca)}`).join(' ; ')||'aucune'};
+  const top=(a,b)=>soldBy(a,b).filter(o=>o.q).sort((x,y)=>y.q-x.q).slice(0,5).map(o=>`${o.p.name} (${o.q})`).join(', ')||'aucun';
+  const d=statsR(t0,t0+DAY),wk=statsR(w0,t0+DAY),y=statsR(t0-DAY,t0),ids=cartIds(),sub=cartSub(),tot=Math.round(cartTotal());
+  return`Boutique : ${shop.name} (${shop.act||'commerce'}, ${shop.country||'Afrique'}). Monnaie : ${cur().s}. Date : ${new Date().toLocaleString('fr-FR')}. Personne connectée : ${user?.name||'?'} (${adm?'administrateur':'vendeur'}).
+ARTICLES (id | nom | catégorie | unité | prix de vente | stock disponible | seuil d'alerte${adm?' | prix d\'achat':''}) :
+${list.map(p=>`${p.id} | ${p.name} | ${p.cat||''} | ${p.unit||''} | ${p.price} | ${r4(avail(p))} | ${p.min}${adm?' | '+p.cost:''}`).join('\n')||'(aucun article)'}${P.list.length>list.length?`\n(${P.list.length-list.length} autres articles non listés : les plus proches de la demande sont ci-dessus)`:''}
+PANIER EN COURS : ${ids.length?ids.map(id=>`${id} | ${prod(id).name} | quantité ${cart[id]} | prix ${priceOf(id)}`).join(' ; '):'vide'}
+Sous-total ${Math.round(sub)}${remise?`, remise « ${remise} »`:''}, total à payer ${tot}, paiement ${pay}${num(recu)?`, reçu du client ${num(recu)}`:''}${client&&client.name?`, client ${client.name}`:''}. Remise maximale autorisée : ${maxRem()} %.
+CHIFFRES : aujourd'hui ${d.n} vente(s) pour ${Math.round(d.ca)} ; hier ${y.n} pour ${Math.round(y.ca)} ; cette semaine ${wk.n} pour ${Math.round(wk.ca)}.${adm?` Bénéfice net estimé aujourd'hui ${Math.round(d.net)}, cette semaine ${Math.round(wk.net)}.`:''}
+VENTES PAR VENDEUR aujourd'hui : ${by(t0,t0+DAY)}. Cette semaine : ${by(w0,t0+DAY)}.
+ARTICLES LES PLUS VENDUS aujourd'hui : ${top(t0,t0+DAY)}. Cette semaine : ${top(w0,t0+DAY)}.
+${SUP.list.length&&adm?`FOURNISSEURS (id | nom | dû) : ${SUP.list.slice(0,60).map(s=>`${s.id} | ${s.name} | ${Math.round(due(s.id))}`).join(' ; ')}`:''}`}
+async function aiAsk(txt){if(Date.now()-aiHistT>3*60000)aiHist=[];
+  const r=await Promise.race([fetch('/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'ask',k:shop.sk,txt,data:vaData(txt),hist:aiHist,lang:micL(),mode:vaCaisse()?'caisse':'gestion'})}),new Promise((_,rj)=>setTimeout(()=>rj({code:'timeout'}),30000))]);
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:j.error||r.status};
+  if(typeof j.left==='number')aiSt.left=j.left;aiHist=[...aiHist,{u:txt,a:JSON.stringify({message:j.message||'',actions:j.actions||[]})}].slice(-3);aiHistT=Date.now();
+  return{message:String(j.message||''),actions:Array.isArray(j.actions)?j.actions:[]}}
+const aiErrMsg=c=>({limit:'Vous avez utilisé toutes les demandes à l’IA prévues pour aujourd’hui. L’assistant simple continue de fonctionner.',limit_all:'L’IA a atteint sa limite du jour. L’assistant simple continue de fonctionner.',off:'L’assistant IA n’est pas activé pour cette boutique.',timeout:'L’IA met trop de temps à répondre. J’utilise l’assistant simple.'})[c]||'L’IA ne répond pas pour le moment. J’utilise l’assistant simple.';
+/* actions du panier : appliquées tout de suite (rien n'est enregistré tant que la personne ne valide pas la vente) */
+function aiCart(acts){const notes=[],touched=[];const P2=p=>p&&!p.x;
+  const put=(pid,q,price)=>{const p=prod(String(pid));if(!P2(p))return;let n=qround(num(q),p.unit);if(!(n>0)){delete cart[p.id];delete cartPrice[p.id];return}
+    const mx=avail(p);if(n>mx){n=qround(mx,p.unit);notes.push(L('Stock insuffisant')+' : '+p.name+', '+qtxt(n,p.unit)+' '+L('disponible(s)'))}
+    if(n>0){cart[p.id]=n;if(isAdm()&&num(price)>0)cartPrice[p.id]=num(price)}else{delete cart[p.id];delete cartPrice[p.id]}touched.push(p)};
+  for(const a of acts){switch(a.type){
+    case'panier':case'vente':(Array.isArray(a.items)?a.items:[]).forEach(i=>{const p=prod(String(i.pid));if(P2(p))put(p.id,(cart[p.id]||0)+num(i.qty||1),i.price)});
+      if(a.type==='vente'&&(a.pay||a.client))aiPay({pay:a.pay,client:a.client},notes);break;
+    case'quantite':put(a.pid,a.qty,null);break;
+    case'retirer':{const p=prod(String(a.pid));if(p){delete cart[p.id];delete cartPrice[p.id]}break}
+    case'vider':cartReset();break;
+    case'encaisser':aiPay(a,notes);break}}
+  const low=[...new Set(touched.filter(p=>avail(p)-(cart[p.id]||0)<=p.min).map(p=>p.name+' ('+L('il restera')+' '+qtxt(Math.max(0,avail(p)-(cart[p.id]||0)),p.unit)+')'))];
+  if(low.length)notes.push(L('Attention, stock bas')+' : '+low.join(', '));
+  try{renderCart()}catch(e){}return notes}
+function aiPay(a,notes){if(a.pay&&PAYS.some(x=>x[0]===a.pay))pay=a.pay;if(a.recu!=null&&num(a.recu)>0)recu=String(Math.round(num(a.recu)));
+  if(a.remise!=null&&String(a.remise).trim()){const r=String(a.remise).trim(),pc=/%$/.test(r),v=num(r.replace('%',''));
+    if(!maxRem())notes.push(L('Remise non autorisée pour votre profil.'));else{remise=pc?v+'%':String(Math.round(v));const s=cartSub();if(s&&discOf(s)<(pc?s*v/100:v)-1)notes.push(L('Remise limitée à')+' '+maxRem()+' %')}}
+  if(a.client&&String(a.client).trim())client={...(client||{}),name:String(a.client).trim().slice(0,60)}}
+function aiCartCard(){const ids=cartIds();if(!ids.length)return`<p class="mute">${esc(L('Le panier est vide.'))}</p>`;const tot=Math.round(cartTotal()),rc=num(recu);
+  return`<div class="ai-card"><b class="ai-t">${esc(L('Panier'))}</b>${ids.map(id=>aiRow(`${esc(qtxt(cart[id],prod(id).unit))} × ${esc(prod(id).name)}`,fmt(cart[id]*priceOf(id)))).join('')}${discOf(cartSub())?aiRow(esc(L('Remise')),'− '+fmt(discOf(cartSub()))):''}${aiRow('<b>'+esc(L('Total à payer'))+'</b>','<b>'+fmt(tot)+'</b>')}${aiRow(esc(L('Paiement')),esc(payLab(pay)))}${rc?aiRow(esc(L('Reçu du client')),fmt(rc))+(rc<tot?aiRow('<b>'+esc(L('Il manque'))+'</b>','<b>'+fmt(tot-rc)+'</b>','neg'):aiRow('<b>'+esc(L('Monnaie à rendre'))+'</b>','<b>'+fmt(rc-tot)+'</b>','pos')):''}</div>
+  <div class="actions"><button type="button" class="btn hot" data-act="vacart">${esc(L('Voir le panier et valider la vente'))}</button></div>`}
+/* réponse de l'IA : le panier est rempli tout de suite, les autres opérations attendent « Valider » */
+function aiShow(txt,res){const C=vaCaisse(),CART=['panier','quantite','retirer','vider','encaisser'];let acts=res.actions.filter(a=>a&&a.type);
+  if(!C)acts=acts.filter(a=>!CART.includes(a.type));
+  const cartActs=C?acts.filter(a=>CART.includes(a.type)||a.type==='vente'):[],newCart=C?acts.filter(a=>a.type==='nouveau'&&num(a.panier)>0):[];
+  const notes=cartActs.length?aiCart(cartActs):[];
+  const looks=[...new Set(acts.filter(a=>a.type==='consulter').flatMap(a=>Array.isArray(a.pids)?a.pids.map(String):[]))].map(prod).filter(Boolean);
+  plan=acts.filter(a=>!CART.includes(a.type)&&a.type!=='consulter'&&!(C&&a.type==='vente')).map(describe).filter(Boolean);
+  plan.forEach(x=>{const n=newCart.find(a=>a===x.a);if(n)x.d+=' · '+L('puis')+' '+num(n.panier)+' '+L('dans le panier')});
+  const msg=[res.message||'',...notes].filter(Boolean).join(' ')||(plan.length?L('Voici ce que j’ai compris. Vérifiez puis validez.'):L('Je n’ai pas compris. Pouvez-vous reformuler ?'));
+  const ta=$('#vaText');if(ta&&C)ta.value='';
+  $('#vaOut').innerHTML=`<p class="mute" style="margin:12px 0 0">${esc(L('Vous'))} : « ${esc(txt)} »</p><p style="margin-top:6px;font-weight:600" id="vaMsg"></p>${looks.length?`<div class="plan">${looks.map(priceCard).join('')}</div>`:''}
+    ${plan.length?`<div class="plan" id="vaPlan">${plan.map(x=>`<div class="row"><span class="${x.warn?'ko-i':'ok-i'}" aria-hidden="true">${x.warn?'!':'✓'}</span><div class="grow"><b></b><small></small></div></div>`).join('')}</div>
+    <div class="actions"><button type="button" class="btn" data-act="vaclear">Corriger</button><button type="button" class="btn hot" data-act="vaok">Valider ${plan.length>1?'les '+plan.length+' opérations':'l’opération'}</button></div>`:''}
+    ${C&&(cartActs.length||cartIds().length)?aiCartCard():''}<p class="mute" style="margin-top:8px;font-size:12px">✨ ${esc(L('Assistant IA'))}${aiSt.left?' · '+aiSt.left+' '+esc(L('demande(s) restante(s) aujourd’hui')):''}</p>`;
+  $('#vaMsg').textContent=msg;
+  document.querySelectorAll('#vaPlan .row').forEach((r,i)=>{if(!plan[i])return;r.querySelector('b').textContent=plan[i].t;r.querySelector('small').textContent=plan[i].d});
+  speak(msg)}
 async function applyPlan(){
   const done=[],touched=[];let lastSale=null;
   for(const{a}of plan){
@@ -4239,7 +4332,7 @@ async function applyPlan(){
     switch(a.type){
       case'vente':{const s=await doSale(a.items,a.pay,{client:a.client});if(s){lastSale=s;done.push('vente de '+fmt(s.total)+(isAdm()?' (bénéfice '+fmt(s.total-s.cost)+')':''));a.items.forEach(i=>touched.push(prod(i.pid)))}break}
       case'stock':{const p=prod(a.pid);if(p){doRestock(p,a.qty,a.cost,a.sid,a.credit);done.push(`${a.qty} ${p.name} en stock`)}break}
-      case'nouveau':{const np={id:newId(),name:String(a.name).trim().slice(0,80),cat:String(a.cat||'Divers').slice(0,40),unit:UNITS.includes(a.unit)?a.unit:'pièce',code:'',cost:num(a.cost),price:num(a.price),qty:Math.round(num(a.qty)),min:Math.round(num(a.min))||5};P.list.push(np);logMv(np.id,'creation',np.qty,'Créé par la voix');notify('new',{pid:np.id,name:np.name,price:np.price,unit:np.unit});save(K('products'));done.push('produit '+np.name+' créé');break}
+      case'nouveau':{const np={id:newId(),name:String(a.name).trim().slice(0,80),cat:String(a.cat||'Divers').slice(0,40),unit:UNITS.includes(a.unit)?a.unit:'pièce',code:'',cost:num(a.cost),price:num(a.price),qty:Math.round(num(a.qty)),min:Math.round(num(a.min))||5};P.list.push(np);logMv(np.id,'creation',np.qty,'Créé par la voix');notify('new',{pid:np.id,name:np.name,price:np.price,unit:np.unit});save(K('products'));done.push('produit '+np.name+' créé');if(num(a.panier)>0&&vaCaisse()&&np.qty>0){cart[np.id]=qround(Math.min(num(a.panier),np.qty),np.unit);done.push(cart[np.id]+' dans le panier')}break}
       case'prix':{const p=prod(a.pid);if(p){if(a.cost>0)p.cost=a.cost;if(a.price>0&&a.price!==p.price){notify('price',{pid:p.id,name:p.name,old:p.price,price:a.price,unit:p.unit});p.price=a.price}save(K('products'));done.push('prix de '+p.name+' mis à jour')}break}
       case'paiement':case'achat_credit':SUP.moves.push({id:newId(),sid:a.sid,type:a.type==='paiement'?'paiement':'achat',amount:num(a.amount),note:String(a.note||'').slice(0,120),t:Date.now()});save(K('sup'));done.push(a.type==='paiement'?'paiement de '+fmt(num(a.amount))+' noté':'dette de '+fmt(num(a.amount))+' notée');break;
       case'fournisseur':SUP.list.push({id:newId(),name:String(a.name).slice(0,80),tel:String(a.tel||'').slice(0,30)});save(K('sup'));done.push('fournisseur ajouté');break;
@@ -5191,6 +5284,8 @@ document.addEventListener('click',e=>{
     case'analyze':stopDict();target='va';analyze();break;
     case'vaclear':plan=[];$('#vaOut').innerHTML='';$('#vaText').focus();break;
     case'vaok':el.disabled=true;applyPlan();break;
+    case'vamiclang':{cfg.micLang=v==='en'?'en':'fr';save('cfg');const was=dict&&dict.active()&&target==='va';if(was)stopDict();document.querySelectorAll('[data-act="vamiclang"]').forEach(b=>{const on=b.dataset.v===cfg.micLang;b.setAttribute('aria-pressed',on);b.style.cssText=vaLangSt(on)});toast(cfg.micLang==='en'?'Micro : English':'Micro : français');if(was)setTimeout(()=>startDict('va'),300);break}
+    case'vacart':stopDict();closeM();tab='caisse';csub='vendre';render();break;
   }
 });
 document.addEventListener('input',e=>{const id=e.target.id;
