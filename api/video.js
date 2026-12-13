@@ -4,13 +4,34 @@ const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const RW=process.env.BLOB_READ_WRITE_TOKEN||'',STORE=RW.split('_')[3]||'',BAPI=(process.env.VERCEL_BLOB_API_URL||'https://vercel.com/api/blob').replace(/\/$/,''),BVER='13';
 const blobOk=()=>!!(RW&&STORE);
-const MAXB=60*1024*1024,TYPES=['video/mp4','video/webm','video/quicktime'];
+const MAXB=120*1024*1024,TYPES=['video/mp4','video/webm','video/quicktime'];
+/* durée maximale d'une vidéo (secondes) selon l'offre : réglable par le super administrateur, 10 minutes au plus sur le stockage actuel */
+const DURDEF={gratuit:180,starter:180,essai:600,pro:600,business:600},DMAX=600,PLANS=['gratuit','starter','essai','pro','business'];
+/* longues vidéos (jusqu'à 60 min) : hébergées par Cloudflare Stream, payant ; éteintes tant que le super administrateur ne les allume pas */
+const CF_ACC=process.env.CF_STREAM_ACCOUNT_ID||'',CF_TOK=process.env.CF_STREAM_API_TOKEN||'',CF_API='https://api.cloudflare.com/client/v4/accounts/'+CF_ACC+'/stream';
+const cfOk=()=>!!(CF_ACC&&CF_TOK),UID_RE=/^[0-9a-f]{32}$/;
+const cfF=async(path,o={})=>{const r=await fetch(CF_API+path,{...o,headers:{authorization:'Bearer '+CF_TOK,...(o.headers||{})}});let j=null;try{j=await r.json()}catch(e){}return{ok:r.ok,j:j&&j.result}};
 /* vidéos publiées chaque semaine selon l'abonnement de la boutique (l'essai donne le niveau Pro) */
 const QUOTA={gratuit:1,starter:3,essai:10,pro:10,business:30},MAXON=40;
 const IP=req=>String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
 const VID_RE=/^v[0-9a-f]{12}$/,DID_RE=/^[0-9a-f]{16,40}$/;
 /* réglages du super administrateur : prix de la mise en avant, lancement gratuit */
-async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'null')}catch(e){}return Object.assign({price:1000,free:true,freeMax:3},isO(c)?c:{})}
+async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'null')}catch(e){}c=isO(c)?c:{};const C=Object.assign({price:1000,free:true,freeMax:3},c);
+  C.dur={...DURDEF,...(isO(c.dur)?c.dur:{})};C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
+const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
+/* durée permise en longue vidéo pour cette boutique (0 = pas de longue vidéo) */
+const longOf=(rec,C)=>C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.includes(L.effPlan(rec))?Math.max(DMAX,Math.min(3600,Math.round(+C.long.max||60)*60)):0;
+/* articles montrés dans la vidéo : [{p:article, t:seconde où il apparaît}] */
+function itemsOf(x,max){let a=x;if(typeof a==='string'){try{a=JSON.parse(a)}catch(e){a=null}}if(!Array.isArray(a))return[];const seen=new Set(),out=[];
+  for(const o of a){if(!isO(o))continue;const p=s(o.p,40);if(!/^[\w-]{1,40}$/.test(p)||seen.has(p))continue;seen.add(p);out.push({p,t:Math.max(0,Math.min(max||3600,Math.round((+o.t||0)*10)/10))});if(out.length>=20)break}
+  return out.sort((a,b)=>a.t-b.t)}
+const pidsOf=v=>Array.isArray(v.pids)&&v.pids.length?v.pids:[{p:v.pid,t:0}];
+/* début et fin gardés (coupe sans réencoder) : la lecture commence à a et s'arrête à b */
+function trim(q,dur){const d=Math.max(0,+dur||0);let a=Math.max(0,Math.round((+q.ta||0)*10)/10),b=Math.round((+q.tb||0)*10)/10;if(!(b>a)||b>=d-.2)b=0;if(d&&a>=d-1)a=0;return{a,b}}
+/* longue vidéo en cours de traitement chez Cloudflare : prête ? on demande alors la version MP4 lisible partout */
+async function cfSync(v){if(!v.cf||v.st!=='proc'||!cfOk())return v;try{const g=await cfF('/'+v.cf);if(!g.ok||!g.j)return v;
+  if(g.j.status&&g.j.status.state==='error'){v.st='err';await putVid(v);return v}if(!g.j.readyToStream)return v;if(+g.j.duration>0)v.dur=Math.round(+g.j.duration);
+  const d=await cfF('/'+v.cf+'/downloads',{method:'POST'}),D=d.j&&d.j.default;if(D&&D.status==='ready'&&/^https:\/\/[\w.-]+\.(cloudflarestream\.com|videodelivery\.net)\//.test(String(D.url||''))){v.url=D.url;v.st=v.hid?'off':'on';delete v.hid;await putVid(v);await L.kv1('DEL',FEED_C)}}catch(e){}return v}
 async function allVids(){const a=await L.kv1('HGETALL','bf:vid')||[],out=[];for(let i=0;i<a.length;i+=2){try{const v=JSON.parse(a[i+1]);if(isO(v)&&v.id)out.push(v)}catch(e){}}return out}
 async function getVid(id){if(!VID_RE.test(String(id||'')))return null;try{return JSON.parse(await L.kv1('HGET','bf:vid',id)||'null')}catch(e){return null}}
 const putVid=v=>L.kv1('HSET','bf:vid',v.id,JSON.stringify(v));
@@ -34,16 +55,17 @@ async function merchant(q){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))
 async function shIdx(sid){try{const o=JSON.parse(await L.kv1('GET','bf:vsh:'+sid)||'null');if(isO(o))return{ids:Array.isArray(o.ids)?o.ids:[],ts:Array.isArray(o.ts)?o.ts:[]}}catch(e){}return{ids:[],ts:[]}}
 const putIdx=(sid,o)=>L.kv1('SET','bf:vsh:'+sid,JSON.stringify({ids:o.ids.slice(-200),ts:o.ts.filter(t=>Date.now()-t<8*L.DAY).slice(-60)}));
 const quotaOf=rec=>QUOTA[L.effPlan(rec)]||QUOTA.gratuit;
-async function mine(m){const I=await shIdx(m.sid),V=(await Promise.all(I.ids.map(getVid))).filter(Boolean),St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),S=await L.settings();
+async function mine(m){const I=await shIdx(m.sid),V=(await Promise.all(I.ids.map(getVid))).filter(Boolean);let np=0;for(const v of V)if(v.st==='proc'&&np++<4)await cfSync(v);const St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),S=await L.settings();
   const wk=I.ts.filter(t=>Date.now()-t<7*L.DAY),qt=quotaOf(m.rec);
-  return{blob:blobOk(),plan:m.rec.plan||'',quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
-    list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,pid:v.pid,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
+  return{blob:blobOk(),plan:m.rec.plan||'',ep:L.effPlan(m.rec),dmax:durOf(m.rec,C),lmax:longOf(m.rec,C),long:C.long.on&&cfOk()?C.long.plans:[],quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
+    list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,pid:v.pid,pids:pidsOf(v),ttl:v.ttl||'',a:v.a||0,b:v.b||0,lg:v.cf?1:0,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
 async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(res,403,'key');
   if(a==='mine')return L.ok(res,await mine(m));
   if(L.isRO(m.rec))return L.err(res,403,'ro');
   if(a==='tok'){if(!blobOk())return L.err(res,503,'blob');const I=await shIdx(m.sid),wk=I.ts.filter(t=>Date.now()-t<7*L.DAY);
     if(wk.length>=quotaOf(m.rec))return L.err(res,429,'quota');if((await Promise.all(I.ids.map(getVid))).filter(v=>v&&v.st==='on').length>=MAXON)return L.err(res,429,'max');
     if(await L.limited('vtok:'+m.sid,30,86400))return L.err(res,429,'too_many');
+    if(+q.dur>durOf(m.rec,await cfg())+2)return L.err(res,413,'long');
     const type=TYPES.includes(String(q.type))?String(q.type):'video/mp4',ext=type==='video/webm'?'webm':type==='video/quicktime'?'mov':'mp4',pathname='v/'+m.sid+'/'+L.rnd(10)+'.'+ext;
     await L.kv1('SET','bf:vpend:'+L.sha(pathname),m.sid,'EX','7200');return L.ok(res,{token:clientToken(pathname),pathname,store:STORE,api:process.env.VIDEO_CLIENT_API||'https://vercel.com/api/blob',ver:BVER,type,max:MAXB})}
   if(a==='add'){if(req.method!=='POST')return L.err(res,405,'method');const url=String(q.url||''),pathname=String(q.pathname||'');
@@ -52,11 +74,25 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     const h=await bHead(url);if(!h||!(+h.size>0))return L.err(res,404,'blob');
     const pid=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid))return L.err(res,400,'pid');
     const I=await shIdx(m.sid);if(I.ts.filter(t=>Date.now()-t<7*L.DAY).length>=quotaOf(m.rec)){await bDel([url]);return L.err(res,429,'quota')}
-    const id='v'+L.rnd(6),pd=String(q.poster||''),v={id,sid:m.sid,pid,url,path:pathname,cap:s(q.cap,150),t:Date.now(),st:'on',dur:Math.max(0,Math.min(600,Math.round(+q.dur||0))),size:+h.size,type:String(h.contentType||'').slice(0,40)};
-    if(IMG_RE.test(pd)&&pd.length<200000){v.pv=L.sha(pd).slice(0,10);await L.kv1('HSET','bf:vidp',id,pd)}
-    await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:'+L.sha(pathname));await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}
+    const C=await cfg(),dur=Math.max(0,Math.min(DMAX,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,pid,url,path:pathname,cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'on',dur,size:+h.size,type:String(h.contentType||'').slice(0,40),...trim(q,dur)};
+    const it=itemsOf(q.items,dur||DMAX);v.pids=it.length?it:[{p:pid,t:0}];v.pid=v.pids[0].p;if(((v.b||dur)-v.a)>durOf(m.rec,C)+3){await bDel([url]);return L.err(res,413,'long')}
+    await setPoster(v,q.poster);await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:'+L.sha(pathname));await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}
+  /* longue vidéo : adresse d'envoi unique chez Cloudflare Stream (envoi par morceaux, reprise possible), puis enregistrement */
+  if(a==='ltok'){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),lm=longOf(m.rec,C);if(!lm)return L.err(res,403,'long_off');
+    const I=await shIdx(m.sid);if(I.ts.filter(t=>Date.now()-t<7*L.DAY).length>=quotaOf(m.rec))return L.err(res,429,'quota');
+    if((await Promise.all(I.ids.map(getVid))).filter(v=>v&&(v.st==='on'||v.st==='proc')).length>=MAXON)return L.err(res,429,'max');
+    if(await L.limited('vltok:'+m.sid,10,86400))return L.err(res,429,'too_many');const size=Math.round(+q.size||0);if(!(size>0)||size>4*1024**3)return L.err(res,400,'size');
+    const b64=x=>Buffer.from(String(x)).toString('base64'),r=await fetch(CF_API+'?direct_user=true',{method:'POST',headers:{authorization:'Bearer '+CF_TOK,'Tus-Resumable':'1.0.0','Upload-Length':String(size),'Upload-Metadata':'maxDurationSeconds '+b64(lm)+',name '+b64(m.sid)}});
+    const loc=r.headers.get('location')||'',uid=String(r.headers.get('stream-media-id')||(loc.match(/([0-9a-f]{32})(?:\?|$)/)||[])[1]||'');
+    if(!r.ok||!/^https:\/\//.test(loc)||!UID_RE.test(uid))return L.err(res,502,'cf');await L.kv1('SET','bf:vpend:cf:'+uid,m.sid,'EX','86400');return L.ok(res,{loc,uid,max:lm})}
+  if(a==='ladd'){if(req.method!=='POST')return L.err(res,405,'method');const uid=String(q.uid||'');if(!UID_RE.test(uid))return L.err(res,400,'uid');
+    if(await L.kv1('GET','bf:vpend:cf:'+uid)!==m.sid)return L.err(res,403,'pending');const C=await cfg(),lm=longOf(m.rec,C)||3600,pid=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid))return L.err(res,400,'pid');
+    const I=await shIdx(m.sid),dur=Math.max(0,Math.min(lm,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,pid,cf:uid,url:'',cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'proc',dur,size:Math.round(+q.size||0),type:'cf',...trim(q,dur)};
+    const it=itemsOf(q.items,dur||lm);v.pids=it.length?it:[{p:pid,t:0}];v.pid=v.pids[0].p;await setPoster(v,q.poster);
+    await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:cf:'+uid);await cfSync(v);return L.ok(res,await mine(m))}
   if(a==='vset'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');const op=String(q.op||'');
-    if(op==='hide')v.st='off';else if(op==='show'){if(v.mod)return L.err(res,403,'mod');v.st='on'}else if(op==='cap'){v.cap=s(q.cap,150)}else if(op==='pid'){const p=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(p))return L.err(res,400,'pid');v.pid=p}
+    if(op==='hide'){if(v.st==='proc')v.hid=1;else v.st='off'}else if(op==='show'){if(v.mod)return L.err(res,403,'mod');if(v.st==='proc')delete v.hid;else if(v.st!=='err')v.st='on'}
+    else if(op==='meta'){if(q.cap!=null)v.cap=s(q.cap,150);if(q.ttl!=null)v.ttl=s(q.ttl,80);if(q.items!=null){const it=itemsOf(q.items,v.dur||3600);if(!it.length)return L.err(res,400,'pid');v.pids=it;v.pid=it[0].p}}else if(op==='cap'){v.cap=s(q.cap,150)}else if(op==='pid'){const p=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(p))return L.err(res,400,'pid');v.pid=p}
     else if(op==='del'){await delVid(v);await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}else return L.err(res,400,'op');
     await putVid(v);await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}
   /* mise en avant : gratuite pendant le lancement (une à la fois), sinon demande validée par le super administrateur après paiement */
@@ -68,14 +104,17 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
   if(a==='unboost'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');await L.kv1('HDEL','bf:vreq',v.id);return L.ok(res,await mine(m))}
   return L.err(res,400,'action')}
 async function delVid(v){await L.pipe([['HDEL','bf:vid',v.id],['HDEL','bf:vidp',v.id],['HDEL','bf:vsp',v.id],['HDEL','bf:vreq',v.id],['DEL','bf:vst:'+v.id],['DEL','bf:vlk:'+v.id]]);
-  const I=await shIdx(v.sid);I.ids=I.ids.filter(x=>x!==v.id);await putIdx(v.sid,I);if(v.url&&urlOk(v.url))await bDel([v.url])}
+  const I=await shIdx(v.sid);I.ids=I.ids.filter(x=>x!==v.id);await putIdx(v.sid,I);if(v.url&&urlOk(v.url))await bDel([v.url]);if(v.cf&&cfOk())await cfF('/'+v.cf,{method:'DELETE'}).catch(()=>{})}
+async function setPoster(v,pd){pd=String(pd||'');if(IMG_RE.test(pd)&&pd.length<200000){v.pv=L.sha(pd).slice(0,10);await L.kv1('HSET','bf:vidp',v.id,pd)}}
 /* ---------- fil « Découvrir » : vidéos sponsorisées intercalées, puis les plus fraîches et les plus appréciées ---------- */
 const FEED_C='bf:vfeed1';
 async function base(){const raw=await L.kv1('GET',FEED_C);if(raw){try{return JSON.parse(raw)}catch(e){}}
   const F=await require('./market.js').buildAll(),SH={},IT={};F.shops.forEach(x=>SH[x.id]=x);F.items.forEach(i=>IT[i.s+'|'+i.id]=i);
-  const V=(await allVids()).filter(v=>v.st==='on'&&!v.mod&&SH[v.sid]&&IT[v.sid+'|'+v.pid]).sort((a,b)=>b.t-a.t).slice(0,300),St=await stats(V.map(v=>v.id)),SP=await spAll();
-  const list=V.map(v=>{const sh=SH[v.sid],i=IT[v.sid+'|'+v.pid],st=St[v.id];return{id:v.id,url:v.url,poster:posterUrl(v),cap:v.cap,t:v.t,dur:v.dur||0,sp:spOn(SP[v.id])?1:0,
-    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city},item:{id:i.id,name:i.name,price:i.price,old:i.old||0,img:i.img,avail:i.avail,unit:i.unit},l:st.l,v:st.v,
+  const A=await allVids();let np=0;for(const v of A)if(v.st==='proc'&&Date.now()-v.t<3*L.DAY&&np++<3)await cfSync(v);
+  const its=v=>pidsOf(v).map(x=>{const i=IT[v.sid+'|'+x.p];return i?{id:i.id,name:i.name,price:i.price,old:i.old||0,img:i.img,avail:i.avail,unit:i.unit,t:x.t}:null}).filter(Boolean);
+  const V=A.filter(v=>v.st==='on'&&v.url&&!v.mod&&SH[v.sid]&&its(v).length).sort((a,b)=>b.t-a.t).slice(0,300),St=await stats(V.map(v=>v.id)),SP=await spAll();
+  const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,url:v.url,poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
+    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city},item:I[0],items:I.length>1?I:undefined,l:st.l,v:st.v,
     sc:(st.l*3+st.c*5+st.o*12+st.s*4+st.k*2)/(st.v+25)}});
   const B={t:Date.now(),list};try{await L.kv1('SET',FEED_C,JSON.stringify(B),'EX','60')}catch(e){}return B}
 async function feed(q,res){const B=await base(),fol=new Set(String(q.fol||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x))),seen=new Set(String(q.seen||'').split(',').filter(x=>VID_RE.test(x)));
@@ -104,8 +143,10 @@ async function admin(a,b,res){
   if(a==='v_list'){const V=await allVids(),St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),names={};
     for(const v of V)if(!(v.sid in names)){const r=await L.getShop(v.sid);names[v.sid]=r?{name:r.name||'',tel:r.tel||'',plan:r.plan||''}:{name:'',tel:'',plan:''}}
     const list=V.sort((x,y)=>y.t-x.t).map(v=>({...v,shop:names[v.sid].name,stel:names[v.sid].tel,plan:names[v.sid].plan,poster:posterUrl(v),st2:St[v.id],sp:SP[v.id]||null,rq:RQ[v.id]||null}));
-    return L.ok(res,{list,cfg:C,blob:blobOk(),now:Date.now()})}
+    return L.ok(res,{list,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
   if(a==='v_cfg'){const C=await cfg();if(b.price!=null)C.price=Math.max(0,Math.min(1e7,Math.round(+b.price)||0));if(b.free!=null)C.free=!!b.free;if(b.freeMax!=null)C.freeMax=Math.max(1,Math.min(30,Math.round(+b.freeMax)||3));
+    if(isO(b.dur))for(const k of PLANS)if(b.dur[k]!=null)C.dur[k]=Math.max(15,Math.min(DMAX,Math.round(+b.dur[k]*60)||DURDEF[k]));
+    if(isO(b.long)){if(b.long.on!=null)C.long.on=!!b.long.on;if(Array.isArray(b.long.plans))C.long.plans=b.long.plans.filter(x=>PLANS.includes(x));if(b.long.max!=null)C.long.max=Math.max(11,Math.min(60,Math.round(+b.long.max)||60))}
     await L.kv1('SET','bf:vcfg',JSON.stringify(C));return L.ok(res,{cfg:C})}
   if(a==='v_set'){const v=await getVid(b.id);if(!v)return L.err(res,404,'vid');const op=String(b.op||''),why=String(b.why||'').replace(/\s+/g,' ').trim().slice(0,160);
     if(op==='sponsor'){const d=Math.max(1,Math.min(90,Math.round(+b.days)||1)),SP=await spAll(),cur=SP[v.id],from=spOn(cur)?+cur.until:Date.now();
@@ -119,7 +160,7 @@ async function admin(a,b,res){
     else return L.err(res,400,'op');
     await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
-const MER=['mine','tok','add','vset','boost','unboost'];
+const MER=['mine','tok','add','ltok','ladd','vset','boost','unboost'];
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(a==='feed')return await feed(q,res);

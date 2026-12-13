@@ -86,7 +86,7 @@ const D={
 'Position refusée : autorisez la localisation pour ce site dans les réglages du téléphone.':'Location denied: allow location for this site in the phone settings.','Boutiques triées de la plus proche à la plus loin.':'Shops sorted from closest to farthest.','Position refusée : autorisez la localisation pour voir les boutiques proches.':'Location denied: allow location to see nearby shops.',
 'Merci pour votre note !':'Thank you for your rating!','⭐ Merci ! Votre note aide les autres clients.':'⭐ Thank you! Your rating helps other customers.','Note non envoyée : vérifiez votre connexion.':'Rating not sent: check your connection.','Lien copié : collez-le dans Chrome ou Safari':'Link copied: paste it in Chrome or Safari',
 'Vidéos des boutiques':'Shop videos','Regarder ›':'Watch ›','Sponsorisé':'Sponsored','J’aime':'Like','Commander':'Order','Ajouter au panier':'Add to cart','Vidéos · Marché Boutique Facile':'Videos · Boutique Facile Market','Découvrir':'Discover','Activer le son':'Turn sound on','Son activé':'Sound on',
-'Vidéo précédente':'Previous video','Vidéo suivante':'Next video','Chargement des vidéos…':'Loading videos…','Vidéos indisponibles pour l’instant.':'Videos unavailable right now.','Réessayer':'Try again','Pas encore de vidéos':'No videos yet','Les boutiques du marché publient bientôt leurs vidéos. Revenez vite !':'Market shops will post their videos soon. Come back soon!',
+'Articles dans la vidéo':'Items in the video','articles dans la vidéo':'items in the video','Vidéo précédente':'Previous video','Vidéo suivante':'Next video','Chargement des vidéos…':'Loading videos…','Vidéos indisponibles pour l’instant.':'Videos unavailable right now.','Réessayer':'Try again','Pas encore de vidéos':'No videos yet','Les boutiques du marché publient bientôt leurs vidéos. Revenez vite !':'Market shops will post their videos soon. Come back soon!',
 'Retour à l’accueil':'Back to home','Vous avez tout vu !':'You have seen everything!','Revenez plus tard pour de nouvelles vidéos.':'Come back later for new videos.','Revoir depuis le début':'Watch again from the start','🔊 Son activé':'🔊 Sound on','Article épuisé.':'Item sold out.',
 'Alertes':'Alerts','Retour':'Back','Plus':'More','Voir l’article':'View item','Voir la boutique':'View shop','Livraison possible':'Delivery available','Mobile Money':'Mobile Money','espèces':'cash','Espèces':'Cash','Mobile Money ou espèces':'Mobile Money or cash',
 '🏪 Vous êtes commerçant ? Gérez votre boutique et vendez en ligne ›':'🏪 Are you a seller? Manage your shop and sell online ›','Langue':'Language','Langue / Language':'Language / Langue',
@@ -436,6 +436,18 @@ body.vfo{overflow:hidden}body.vfo .toast{bottom:auto;top:calc(66px + env(safe-ar
 .vs .vbtn .btn.lt{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .vs .vbtn .btn.ok{background:#16834b!important;color:#fff}
 .vs .vprog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2);z-index:4}.vs .vprog i{display:block;height:100%;width:0;background:#fff}
+.vs.vlong .vprog{height:5px;cursor:pointer}.vs.vlong .vprog::before{content:'';position:absolute;left:0;right:0;bottom:0;height:26px}.vs.vlong .vbot{padding-bottom:calc(22px + env(safe-area-inset-bottom))}
+.vs .vtm{position:absolute;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:4;font-size:11.5px;font-weight:700;opacity:.85;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px rgba(0,0,0,.6);pointer-events:none}
+.vs .vttl{display:block;font-size:16px;margin-top:4px;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.vs .vall{display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;background:rgba(0,0,0,.45);color:#fff;font:inherit;font-size:13px;padding:6px 12px;margin:0 0 8px;cursor:pointer;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.vs .vit.sw{animation:vitIn .45s var(--spring) both}
+#vsheet{position:absolute;inset:0;z-index:8;display:flex;align-items:flex-end;justify-content:center;background:rgba(0,0,0,.25)}#vsheet[hidden]{display:none}
+#vsheet .vsh-in{width:100%;max-width:520px;max-height:72%;overflow:auto;background:rgba(20,21,42,.94);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:22px 22px 0 0;padding:14px 14px calc(16px + env(safe-area-inset-bottom));animation:vitIn .35s var(--spring) both}
+#vsheet .vsh-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}#vsheet .vsh-h b{font-size:17px}#vsheet .vx{width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.15);color:#fff;cursor:pointer}
+#vsheet .vsh-r{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+#vsheet .vit{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.96);color:var(--ink);border-radius:16px;padding:8px}#vsheet .vit .vim{flex:none;width:50px;height:50px;border-radius:12px;overflow:hidden;background:#eef0fb;display:grid;place-items:center;font-weight:800;color:var(--brand);cursor:pointer}#vsheet .vit .vim img{width:100%;height:100%;object-fit:cover}
+#vsheet .vit .grow{flex:1;min-width:0;cursor:pointer}#vsheet .vit b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#vsheet .vpr{font-weight:800;color:var(--brand)}#vsheet .vpr s{color:var(--mute);font-weight:600;font-size:12px;margin-left:5px}
+#vsheet .vbtn{display:flex;gap:8px;margin-top:8px}#vsheet .vbtn .btn{flex:1;justify-content:center;padding:10px;font-size:14px;border-radius:14px}#vsheet .vbtn .btn.lt{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.35)}#vsheet .vbtn .btn.ok{background:#16834b!important;color:#fff}
 .vf-top{position:absolute;left:0;right:0;top:0;z-index:6;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;pointer-events:none}
 .vf-top>*{pointer-events:auto}.vf-top .vx{width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.35);color:#fff;display:grid;place-items:center;cursor:pointer}.vf-top .vx svg{width:22px;height:22px}
 .vf-top b{font-size:17px;text-shadow:0 1px 6px rgba(0,0,0,.5)}.vf-top .sp{flex:1}
@@ -1168,16 +1180,25 @@ function vEv(v,e){vapi('ev',{id:v.id,e,d:DID()},true).catch(()=>{})}
 /* petites vignettes des vidéos sur l'accueil */
 function vRail(){const box=$('#vrail');if(!box)return;vLoad().then(L0=>{const b=$('#vrail');if(!b||view!=='list')return;if(!L0.length){b.innerHTML='';return}
   b.innerHTML=`<div class="sech"><h2><em>🎬</em>Vidéos des boutiques</h2><button class="lnk" data-act="vopen" data-k="0">Regarder ›</button></div><div class="rail vrl">${L0.slice(0,12).map((v,n)=>`<button type="button" class="vc" style="--n:${n}" data-act="vopen" data-k="${n}">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy">`:''}<span class="vpi">${ico('play')}</span>${v.sp?'<span class="vsp2">Sponsorisé</span>':''}<span class="vt"><b>${esc(v.item.name)}</b><span>${esc(v.shop.name)} · ${vfmt(v.item.price,v.shop.cur)}</span></span></button>`).join('')}</div>`}).catch(()=>{const b=$('#vrail');if(b)b.innerHTML=''})}
-function vSlide(v,k){const lk=VLK().includes(v.id),i=v.item,sh=v.shop,inCart=(lsJ('mk:cart:'+sh.id,{})[i.id]||0)>0;
-  return`<section class="vs paused" data-k="${k}" data-id="${esc(v.id)}"><div class="vw">${v.poster?`<div class="vbg" style="background-image:url('${esc(v.poster)}')"></div>`:''}<video playsinline webkit-playsinline loop muted preload="none" ${v.poster?`poster="${esc(v.poster)}"`:''} data-src="${esc(v.url)}"></video>
+const vIts=v=>v.items&&v.items.length?v.items:[v.item];
+const vInCart=(v,i)=>(lsJ('mk:cart:'+v.shop.id,{})[i.id]||0)>0;
+function vBtnH(v,k,j){const i=vIts(v)[j]||v.item,inCart=vInCart(v,i);return`<button type="button" class="btn lt" data-act="vitem" data-k="${k}" data-j="${j}">Voir l’article</button>${i.avail>0?`<button type="button" class="btn main${inCart?' ok':''}" data-act="vcart" data-k="${k}" data-j="${j}">${inCart?ico('ck')+'Commander':ico('bag')+'Ajouter au panier'}</button>`:'<button type="button" class="btn" disabled>Épuisé</button>'}`}
+function vItH(v,k,j){const i=vIts(v)[j]||v.item,sh=v.shop;return`<span class="vim" data-act="vitem" data-k="${k}" data-j="${j}">${i.img?`<img src="${esc(i.img)}" alt="">`:esc(ini(i.name))}</span><span class="grow" data-act="vitem" data-k="${k}" data-j="${j}"><b>${esc(i.name)}</b><span class="vpr">${vfmt(i.price,sh.cur)}${i.old?`<s>${vfmt(i.old,sh.cur)}</s>`:''}</span></span>`}
+function vSlide(v,k){const lk=VLK().includes(v.id),sh=v.shop,I=vIts(v),lg=(v.b||v.dur)-(v.a||0)>90;
+  return`<section class="vs paused${lg?' vlong':''}" data-k="${k}" data-id="${esc(v.id)}"><div class="vw">${v.poster?`<div class="vbg" style="background-image:url('${esc(v.poster)}')"></div>`:''}<video playsinline webkit-playsinline loop muted preload="none" ${v.poster?`poster="${esc(v.poster)}"`:''} data-src="${esc(v.url)}"></video>
    <div class="vgr"></div><span class="vpl">${ico('play')}</span><span class="vbig">❤️</span>${v.sp?'<span class="vsp">Sponsorisé</span>':''}
    <div class="vside"><button type="button" data-act="vshop" data-k="${k}" aria-label="Voir la boutique ${esc(sh.name)}"><span class="vlg">${sh.logo?`<img src="${esc(sh.logo)}" alt="">`:esc(ini(sh.name))}</span></button>
     <button type="button" class="vlk${lk?' on':''}" data-act="vlike" data-k="${k}" aria-label="J’aime">${ico('heart')}<span>${kfmt(v.l)}</span></button>
     <button type="button" data-act="vshare" data-k="${k}" aria-label="Partager">${ico('share')}<span>Partager</span></button></div>
-   <div class="vbot"><button type="button" class="vsh" data-act="vshop" data-k="${k}">@${esc(sh.name)} ${sh.city?`<small>· ${esc(sh.city.split(',').pop().trim())}</small>`:''}</button>${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:'<div style="height:8px"></div>'}
-    <div class="vit"><span class="vim" data-act="vitem" data-k="${k}">${i.img?`<img src="${esc(i.img)}" alt="">`:esc(ini(i.name))}</span><span class="grow" data-act="vitem" data-k="${k}"><b>${esc(i.name)}</b><span class="vpr">${vfmt(i.price,sh.cur)}${i.old?`<s>${vfmt(i.old,sh.cur)}</s>`:''}</span></span></div>
-    <div class="vbtn"><button type="button" class="btn lt" data-act="vitem" data-k="${k}">Voir l’article</button>${i.avail>0?`<button type="button" class="btn main${inCart?' ok':''}" data-act="vcart" data-k="${k}">${inCart?ico('ck')+'Commander':ico('bag')+'Ajouter au panier'}</button>`:'<button type="button" class="btn" disabled>Épuisé</button>'}</div></div>
-   <div class="vprog"><i></i></div></div></section>`}
+   <div class="vbot"><button type="button" class="vsh" data-act="vshop" data-k="${k}">@${esc(sh.name)} ${sh.city?`<small>· ${esc(sh.city.split(',').pop().trim())}</small>`:''}</button>${v.ttl?`<b class="vttl">${esc(v.ttl)}</b>`:''}${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:'<div style="height:8px"></div>'}
+    ${I.length>1?`<button type="button" class="vall" data-act="vall" data-k="${k}">🛍️ <b>${I.length}</b> <span>articles dans la vidéo</span></button>`:''}
+    <div class="vit" data-j="0">${vItH(v,k,0)}</div>
+    <div class="vbtn">${vBtnH(v,k,0)}</div></div>
+   ${lg?'<span class="vtm">0:00</span>':''}<div class="vprog" data-act="vseek" data-k="${k}"><i></i></div></div></section>`}
+const vT=s=>{s=Math.max(0,Math.floor(+s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
+/* liste des articles montrés dans la vidéo : la vidéo continue derrière */
+function vAll(k){const v=(VF||[])[k];if(!v)return;const el=$('#vf');if(!el)return;let sh=$('#vsheet');if(!sh){sh=document.createElement('div');sh.id='vsheet';el.appendChild(sh)}
+  sh.innerHTML=`<div class="vsh-in"><div class="vsh-h"><b>Articles dans la vidéo</b><button type="button" class="vx" data-act="vsx" aria-label="Fermer">✕</button></div>${vIts(v).map((i,j)=>`<div class="vsh-r"><div class="vit">${vItH(v,k,j)}</div><div class="vbtn">${vBtnH(v,k,j)}</div></div>`).join('')}</div>`;sh.hidden=false}
 function vfClose(){const el=$('#vf');if(el){el.querySelectorAll('video').forEach(x=>{try{x.pause();x.removeAttribute('src');x.load()}catch(e){}});el.remove()}if(vObs){vObs.disconnect();vObs=null}document.body.classList.remove('vfo')}
 async function vidV(start){view='vid';document.title='Vidéos · Marché Boutique Facile';bar();let el=$('#vf');
   if(!el){el=document.createElement('div');el.id='vf';document.body.appendChild(el)}document.body.classList.add('vfo');
@@ -1191,12 +1212,15 @@ async function vidV(start){view='vid';document.title='Vidéos · Marché Boutiqu
   const sc=$('#vfs');vObs=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting&&e.intersectionRatio>.6&&e.target.dataset.k!=='end')vAct(+e.target.dataset.k)})},{root:sc,threshold:[.6]});
   sc.querySelectorAll('.vs').forEach(s=>vObs.observe(s));if(VI)sc.scrollTop=VI*sc.clientHeight;vAct(VI)}
 /* seule la vidéo à l'écran joue ; la suivante se prépare, les lointaines libèrent la mémoire */
-function vAct(k){const L0=VF||[],sc=$('#vfs');if(!sc)return;VI=k;sc.querySelectorAll('.vs[data-id]').forEach(s=>{const j=+s.dataset.k,vd=s.querySelector('video');
+function vAct(k){const L0=VF||[],sc=$('#vfs');if(!sc)return;if(VI!==k){const sh=$('#vsheet');if(sh)sh.hidden=true}VI=k;sc.querySelectorAll('.vs[data-id]').forEach(s=>{const j=+s.dataset.k,vd=s.querySelector('video');
   if(Math.abs(j-k)<=1){if(!vd.getAttribute('src')){vd.src=vd.dataset.src;vd.preload=j===k?'auto':'metadata'}}else if(vd.getAttribute('src')){vd.pause();vd.removeAttribute('src');vd.load()}
   if(j===k){vd.muted=VMUTE;const p=vd.play();if(p&&p.catch)p.catch(()=>{if(!vd.muted){vd.muted=true;VMUTE=true;vSnd();vd.play().catch(()=>{})}});s.classList.remove('paused');vWatch(s,L0[j])}else{vd.pause();s.classList.add('paused')}});
   const v=L0[k];if(v&&history.replaceState)history.replaceState(null,'','/marche?v=vid&id='+encodeURIComponent(v.id))}
-function vWatch(s,v){const vd=s.querySelector('video'),bar0=s.querySelector('.vprog i');if(vd._w)return;vd._w=1;
-  vd.addEventListener('timeupdate',()=>{if(vd.duration)bar0.style.width=(vd.currentTime/vd.duration*100)+'%';if(!v._seen&&vd.currentTime>2){v._seen=1;vEv(v,'v');const Z=VSEEN().filter(x=>x!==v.id);Z.push(v.id);lsS('mk:vseen',Z.slice(-200))}});
+function vWatch(s,v){const vd=s.querySelector('video'),bar0=s.querySelector('.vprog i'),tmE=s.querySelector('.vtm'),I=vIts(v),A=+v.a||0;if(vd._w)return;vd._w=1;
+  const B=()=>+v.b||(isFinite(vd.duration)?vd.duration:0);if(A)vd.addEventListener('loadedmetadata',()=>{if(vd.currentTime<A)vd.currentTime=A});
+  vd.addEventListener('timeupdate',()=>{const ct=vd.currentTime,b=B();if(A&&ct<A-.3)vd.currentTime=A;else if(+v.b&&ct>=v.b){vd.currentTime=A;if(!vd.loop)vd.pause()}
+    if(b>A)bar0.style.width=Math.min(100,Math.max(0,(ct-A)/(b-A)*100))+'%';if(tmE)tmE.textContent=vT(ct-A)+' / '+vT(b-A);
+    if(I.length>1){let j=0;I.forEach((x,n)=>{if(+x.t<=ct+.2)j=n});const it=s.querySelector('.vbot .vit');if(it&&+it.dataset.j!==j){it.dataset.j=j;it.innerHTML=vItH(v,+s.dataset.k,j);s.querySelector('.vbot .vbtn').innerHTML=vBtnH(v,+s.dataset.k,j);it.classList.remove('sw');void it.offsetWidth;it.classList.add('sw')}}if(!v._seen&&vd.currentTime>2){v._seen=1;vEv(v,'v');const Z=VSEEN().filter(x=>x!==v.id);Z.push(v.id);lsS('mk:vseen',Z.slice(-200))}});
   vd.addEventListener('pause',()=>s.classList.add('paused'));vd.addEventListener('play',()=>s.classList.remove('paused'));
   /* toucher : pause ou lecture ; double toucher : j'aime */
   let last=0,tm=null;vd.parentNode.addEventListener('click',e=>{if(e.target.closest('[data-act]'))return;const now=Date.now();
@@ -1207,23 +1231,25 @@ function vLike(k,force){const v=(VF||[])[k];if(!v)return;const L0=VLK(),on=force
   v.l=Math.max(0,(v.l||0)+(on?1:-1));const b=document.querySelector(`.vs[data-k="${k}"] .vlk`);if(b){b.classList.toggle('on',on);b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');b.querySelector('span').textContent=kfmt(v.l)}
   if(navigator.vibrate)navigator.vibrate(12);vapi('like',{id:v.id,d:DID(),on:on?1:0},true).then(j=>{v.l=j.l;if(b)b.querySelector('span').textContent=kfmt(j.l)}).catch(()=>{})}
 /* ajouter au panier depuis la vidéo : le panier de la boutique, et la vidéo qui a fait vendre */
-function vCart(k,el){const v=(VF||[])[k];if(!v)return;const i=v.item,sid=v.shop.id,C=lsJ('mk:cart:'+sid,{});
+function vCart(k,el,j){const v=(VF||[])[k];if(!v)return;const i=vIts(v)[j||0]||v.item,sid=v.shop.id,C=lsJ('mk:cart:'+sid,{});
   if((C[i.id]||0)>0){vfClose();history.pushState(null,'','/marche?b='+encodeURIComponent(sid));q='';cat='';shopV(sid).then(()=>{if(S&&S.id===sid&&cartN()){checkoutV.mode=null;checkoutV();scrollTo(0,0)}});return}
   if(!(i.avail>0)){toast('Article épuisé.');return}const st=stepOf(i);C[i.id]=Math.min(i.avail,st);lsS('mk:cart:'+sid,C);
   const A=lsJ('mk:vat:'+sid,{});A[i.id]=v.id;lsS('mk:vat:'+sid,A);vEv(v,'c');if(navigator.vibrate)navigator.vibrate(15);
-  el.classList.add('ok');el.innerHTML=ico('ck')+'Commander';toast('🛍️ Ajouté au panier de '+v.shop.name+'. Touchez « Commander » pour finir.')}
+  document.querySelectorAll(`[data-act="vcart"][data-k="${k}"][data-j="${j||0}"]`).forEach(b=>{b.classList.add('ok');b.innerHTML=ico('ck')+'Commander'});toast('🛍️ Ajouté au panier de '+v.shop.name+'. Touchez « Commander » pour finir.')}
 function vShare(k){const v=(VF||[])[k];if(!v)return;const u=location.origin+'/marche?v=vid&id='+encodeURIComponent(v.id),t=v.item.name+' à '+vfmt(v.item.price,v.shop.cur)+' chez '+v.shop.name+' : regardez la vidéo sur le Marché Boutique Facile';t=MKI.L(t);vEv(v,'s');
   if(navigator.share)navigator.share({title:'Marché Boutique Facile',text:t,url:u}).catch(()=>{});else window.open(waUrl(t+' '+u),'_blank','noopener')}
-document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,k=+el.dataset.k||0;if(!/^v[a-z]+$/.test(a)||!['vopen','vclose','vsnd','vgo','vlike','vshare','vcart','vitem','vshop','vcap','vagain','vretry'].includes(a))return;e.stopPropagation();
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,k=+el.dataset.k||0;if(!/^v[a-z]+$/.test(a)||!['vopen','vclose','vsnd','vgo','vlike','vshare','vcart','vitem','vshop','vcap','vagain','vretry','vall','vsx','vseek'].includes(a))return;e.stopPropagation();const j=+el.dataset.j||0;
+  if(a==='vall')return vAll(k);if(a==='vsx'){const sh=$('#vsheet');if(sh)sh.hidden=true;return}
+  if(a==='vseek'){const v=(VF||[])[k],vd=el.closest('.vs')&&el.closest('.vs').querySelector('video');if(!v||!vd||!isFinite(vd.duration))return;const r=el.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),A=+v.a||0,b=+v.b||vd.duration;vd.currentTime=A+f*(b-A);return}
   if(a==='vopen'){history.pushState(null,'','/marche?v=vid');scrollTo(0,0);vidV(k);return}
   if(a==='vclose'){vfClose();go('home');return}
   if(a==='vsnd'){VMUTE=!VMUTE;vSnd();const vd=document.querySelector(`.vs[data-k="${VI}"] video`);if(vd&&vd.paused)vd.play().catch(()=>{});return}
   if(a==='vgo'){const sc=$('#vfs');if(sc)sc.scrollBy({top:(+el.dataset.d||1)*sc.clientHeight,behavior:'smooth'});return}
-  if(a==='vlike')return vLike(k);if(a==='vshare')return vShare(k);if(a==='vcart')return vCart(k,el);
+  if(a==='vlike')return vLike(k);if(a==='vshare')return vShare(k);if(a==='vcart')return vCart(k,el,j);
   if(a==='vcap'){el.classList.toggle('open');return}
   if(a==='vagain'){VF=null;vidV(0);return}if(a==='vretry')return vidV(VI);
   const v=(VF||[])[k];if(!v)return;
-  if(a==='vitem'){vEv(v,'k');vfClose();openItem(v.shop.id,v.item.id);return}
+  if(a==='vitem'){vEv(v,'k');vfClose();openItem(v.shop.id,(vIts(v)[j]||v.item).id);return}
   if(a==='vshop'){vfClose();history.pushState(null,'','/marche?b='+encodeURIComponent(v.shop.id));q='';cat='';shopV(v.shop.id);scrollTo(0,0)}},true);
 document.addEventListener('keydown',e=>{if(view!=='vid'||!$('#vfs'))return;const sc=$('#vfs');if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();sc.scrollBy({top:sc.clientHeight,behavior:'smooth'})}else if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();sc.scrollBy({top:-sc.clientHeight,behavior:'smooth'})}
   else if(e.key===' '){e.preventDefault();const vd=document.querySelector(`.vs[data-k="${VI}"] video`);if(vd){if(vd.paused)vd.play().catch(()=>{});else vd.pause()}}else if(e.key==='m'){VMUTE=!VMUTE;vSnd()}else if(e.key==='Escape'){vfClose();go('home')}});
