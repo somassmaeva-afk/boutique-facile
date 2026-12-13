@@ -1252,6 +1252,7 @@ let lang=(()=>{try{return localStorage.getItem('bf:lang')==='en'?'en':'fr'}catch
 const LOC=()=>lang==='en'?'en-GB':'fr-FR';
 const NUMRE=/\d+(?:[\s  .,]\d+)*/g;
 const D={
+'Vos vidéos publicitaires sur le Marché':'Your video ads on the Marché',
 'Boutique Facile':'Boutique Facile','Chargement…':'Loading…','Menu':'Menu','Catalogue':'Catalogue','Caisse':'Checkout','Finance':'Finance','Entreprise':'Business','Parler':'Speak',"Parler à l'assistant":'Talk to the assistant','Entreprise et compte':'Business and account','Mon entreprise':'My business','Couleurs de l’application':'App colours',
 'Boutique Facile · ventes, stock, factures et bénéfices':'Boutique Facile · sales, stock, invoices and profits',
 'Enregistrement…':'Saving…','enregistré en ligne':'saved online','enregistré sur cet appareil':'saved on this device','Erreur d’enregistrement, nouvel essai…':'Save error, retrying…','Espace plein : effacez d’anciennes données':'Storage full: delete old data',
@@ -5024,7 +5025,7 @@ async function mvCall(a,body={}){const r=await fetch('/api/video',{method:'POST'
 const mvPub=()=>P.list.filter(p=>p.pub&&+p.price>0);
 const mvD=t=>new Date(t).toLocaleDateString(LOC(),{day:'numeric',month:'long'});
 function mvRub(){if(!isAdm())return'';const C=mkCfg(),ok=SYNC_OK()&&!!shop.sk;
-  return rub('mkv','film','Vidéos du Marché',MV&&MV.list?MV.list.filter(v=>v.st==='on'&&!v.mod).length+' '+L('en ligne')+(MV.list.some(v=>v.sp)?' · '+L('mise en avant active'):''):L('Publicité vidéo, comme TikTok'),`<p class="mute">${esc(L('Filmez vos articles en courtes vidéos verticales. Les clients du Marché les font défiler dans « Vidéos », touchent « Voir l’article » ou « Ajouter au panier », et vous voyez combien de personnes ont regardé, aimé et acheté.'))}</p>
+  return rub('mkv','film','Vidéos du Marché',MV&&MV.list?MV.list.filter(v=>v.st==='on'&&!v.mod).length+' '+L('en ligne')+(MV.list.some(v=>v.sp)?' · '+L('mise en avant active'):''):L('Vos vidéos publicitaires sur le Marché'),`<p class="mute">${esc(L('Filmez vos articles en courtes vidéos verticales. Les clients du Marché les font défiler dans « Vidéos », touchent « Voir l’article » ou « Ajouter au panier », et vous voyez combien de personnes ont regardé, aimé et acheté.'))}</p>
   ${!ok?`<p class="lot-note">${esc(L('Les vidéos ont besoin d’internet et de la synchronisation.'))}</p>`:!C.on?`<p class="lot-note">${esc(L('Ouvrez d’abord votre boutique en ligne (rubrique « Boutique en ligne ») : vos vidéos y renvoient.'))}</p>`:`<div id="mv_box">${MV?mvHtml():`<small class="mute">${esc(L('Chargement…'))}</small>`}</div>${(setTimeout(()=>mvFill(),0),'')}`}`)}
 async function mvFill(force){if(!force&&MV&&Date.now()-MVt<30000)return mvPaint();try{MV=await mvCall('mine');MVt=Date.now()}catch(e){const b=$('#mv_box');if(b&&!MV)b.innerHTML=`<p class="mute">${esc(L(e.code==='key'?'Vidéos indisponibles : synchronisez d’abord l’appareil.':'Vidéos indisponibles : vérifiez internet et réessayez.'))}</p>`;return}mvPaint()}
 function mvPaint(){const b=$('#mv_box');if(b)b.innerHTML=mvHtml()}
