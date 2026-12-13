@@ -58,6 +58,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         if(c.found){if(c.found.on!=null)X.found.on=!!c.found.on;if(c.found.pct!=null)X.found.pct=n(c.found.pct,1,100,50);if(c.found.until!=null)X.found.until=n(c.found.until,0,4102444800000,0)}
         for(const k of['com','dlv'])if(c[k]){if(c[k].on!=null)X[k].on=!!c[k].on;if(c[k].pct!=null)X[k].pct=Math.max(0,Math.min(50,Math.round((+c[k].pct||0)*10)/10))}
         if(c.momo){if(c.momo.on!=null)X.momo.on=!!c.momo.on;if(c.momo.name!=null)X.momo.name=t80(c.momo.name,40);if(c.momo.num!=null)X.momo.num=t80(c.momo.num,30);if(c.momo.holder!=null)X.momo.holder=t80(c.momo.holder,60)}
+        if(c.ai){const A=X.ai;if(c.ai.on!=null)A.on=!!c.ai.on;if(['list','paid','all'].includes(c.ai.who))A.who=c.ai.who;
+          if(Array.isArray(c.ai.list))A.list=[...new Set(c.ai.list.map(String).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,500);
+          if(c.ai.day!=null)A.day=n(c.ai.day,1,1000,40);if(c.ai.max!=null)A.max=n(c.ai.max,1,100000,500);if(L.AI_MODELS.includes(c.ai.model))A.model=c.ai.model}
         if(X.momo.on&&!X.momo.num)return L.err(res,400,'momo');
         await L.kv1('SET','bf:money',JSON.stringify(X));await L.money(true);await L.kv1('DEL','bf:mk:feed4').catch(()=>{});return L.ok(res,{cfg:X})}
       if(a==='m_get'){const shops=await shopsAll(),now=Date.now(),plans={},fees={};let est=0;
@@ -70,7 +73,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
             if(o.st==='livree'){x.n++;x.ca+=+o.bf.ca||0;x.da+=+o.bf.da||0}else if(o.st!=='refusee')x.wait++}})}
         const ra=await L.kv1('HGETALL','bf:payreq')||[],reqs=[];for(let i=0;i<ra.length;i+=2){try{reqs.push(JSON.parse(ra[i+1]))}catch(e){}}reqs.sort((x,y)=>(x.st==='att'?0:1)-(y.st==='att'?0:1)||y.t-x.t);
         return L.ok(res,{cfg:M,plans,est,paying:shops.filter(r=>r.status==='active'&&!(r.exp&&now>r.exp)&&r.plan&&!['gratuit','essai'].includes(r.plan)).length,shops:shops.length,
-          founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),vcfg:await require('./video.js').vcfg(),now})}
+          founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),vcfg:await require('./video.js').vcfg(),ai:await require('./ai.js').usage(),now})}
       if(a==='m_fee'){const r=await L.getShop(String(b.sid||''));if(!r)return L.err(res,404,'shop');const mons=(Array.isArray(b.mons)?b.mons:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x))).slice(0,24);if(!mons.length)return L.err(res,400,'mons');
         await markPaid(r,mons,'Frais de service réglés : '+mons.join(', ')+(b.amt?' · '+n(b.amt,0,1e9,0):''));return L.ok(res,{ok:true,fp:r.fp})}
       if(a==='m_req'){const id=String(b.id||''),raw=await L.kv1('HGET','bf:payreq',id);if(!raw)return L.err(res,404,'req');const q=JSON.parse(raw);if(q.st!=='att')return L.err(res,409,'done');

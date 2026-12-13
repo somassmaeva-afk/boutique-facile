@@ -1,0 +1,8 @@
+{
+  "name": "boutique-facile",
+  "private": true,
+  "description": "Boutique Facile · fonctions serveur (Vercel)",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  }
+}
