@@ -1121,6 +1121,31 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
 .alm-go2 .ag-t{flex:1;min-width:0}.alm-go2 b{display:block;font-size:14.5px;line-height:1.25}.alm-go2 small{display:block;color:var(--mute);font-size:12.5px;line-height:1.3;margin-top:2px;white-space:normal}
 .alm-go2 .ag-b{flex:none;padding:8px 14px;border-radius:999px;background:linear-gradient(135deg,var(--b1),var(--b2));color:#fff;font-weight:800;font-size:13.5px}
 @media(prefers-reduced-motion:reduce){.alm-go2 .ag-i{animation:none}}
+/* carte sonnerie des commandes */
+.mk-chips .alm2{flex-basis:100%}
+.alm2{--st:var(--mute);display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;margin:0 0 10px;padding:12px 12px 12px 14px;border-radius:18px;background:var(--panel);border:1.5px solid var(--line);border-left:6px solid var(--st);box-shadow:var(--shadow);text-align:left}
+.alm2.st-on{--st:var(--gain);background:color-mix(in srgb,var(--gain) 7%,var(--panel));border-color:color-mix(in srgb,var(--gain) 40%,var(--line))}
+.alm2.st-off{--st:light-dark(#8a8fa8,#7c8099)}
+.alm2.st-bad{--st:var(--bad);background:color-mix(in srgb,var(--bad) 5%,var(--panel))}
+.alm2-i{flex:none;width:44px;height:44px;display:grid;place-items:center;border-radius:14px;font-size:22px;background:color-mix(in srgb,var(--st) 16%,var(--panel));filter:grayscale(.85);opacity:.75}
+.alm2.st-on .alm2-i{filter:none;opacity:1;animation:almRing 2.4s ease-in-out infinite}
+.alm2-t{flex:1;min-width:0}.alm2-t b{display:block;font-size:15px;line-height:1.25}
+.alm2-t small{display:block;color:var(--mute);font-size:12.5px;line-height:1.35;margin-top:4px}
+.alm2-p{display:inline-flex;align-items:center;gap:6px;margin-top:4px;padding:2px 10px 2px 8px;border-radius:999px;font-size:12.5px;font-weight:800;color:var(--st);background:color-mix(in srgb,var(--st) 14%,transparent)}
+.alm2-p i{width:8px;height:8px;border-radius:50%;background:var(--st)}
+.alm2.st-on .alm2-p i{box-shadow:0 0 0 0 color-mix(in srgb,var(--gain) 60%,transparent);animation:almDot 1.8s ease-out infinite}@keyframes almDot{to{box-shadow:0 0 0 7px transparent}}
+.alm2-a{flex:none;display:flex;flex-direction:column;align-items:center;gap:8px}
+.alm-sw{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border:0;background:none;color:inherit;font:inherit;cursor:pointer;min-width:64px}
+.alm-tr{position:relative;width:56px;height:32px;border-radius:999px;background:light-dark(#c9ccdc,#454a66);transition:background .2s}
+.alm-kn{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgb(0 0 0/.25);transition:transform .2s}
+.alm-sw.on .alm-tr{background:var(--gain)}.alm-sw.on .alm-kn{transform:translateX(24px)}
+.alm-sl{font-size:12.5px;font-weight:800;color:var(--brandInk)}.alm-sw.on .alm-sl{color:var(--gain)}
+.alm-sw:not(.on) .alm-tr{box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 25%,transparent)}.alm-sw:not(.on):not(.ask) .alm-sl{padding:5px 14px;border-radius:999px;background:linear-gradient(135deg,var(--b1),var(--b2));color:#fff;font-size:13.5px;box-shadow:0 4px 10px -4px color-mix(in srgb,var(--brand) 70%,transparent)}
+.alm-sw.ask .alm-tr{background:var(--bad)}.alm-sw.ask .alm-sl{color:var(--bad)}
+.alm-sw:disabled{opacity:.55}.alm-sw:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:12px}
+.alm2-test{border:1.5px solid var(--line);background:var(--panel);color:inherit;font:inherit;font-size:12.5px;font-weight:700;padding:5px 10px;border-radius:999px;cursor:pointer;white-space:nowrap}
+.alm2.cmp{padding:8px 10px 8px 12px}.alm2.cmp .alm2-i{width:36px;height:36px;font-size:18px;border-radius:11px}.alm2.cmp .alm2-t b{font-size:14px}.alm2.cmp .alm2-p{margin-top:2px}
+@media(prefers-reduced-motion:reduce){.alm2-i,.alm2-p i{animation:none!important}.alm-kn,.alm-tr{transition:none}}
 /* fenêtre « Vendre » */
 .spk-l{display:flex;flex-direction:column;gap:6px;margin:10px 0 0;padding-bottom:6px}
 .spk-r{display:flex;align-items:center;gap:8px;border:1.5px solid var(--line);border-radius:14px;background:var(--panel);padding:4px 6px 4px 4px;animation:spkIn .18s ease both}
@@ -4621,7 +4646,7 @@ function mkBanner(){const N=mkNew(),R=mkOpen().filter(mkLate),D=((MK&&MK.list)||
   const ch=(A,k,cl,i,a,b)=>A.length?`<button type="button" class="mk-chip ${cl}" data-act="mkpop" data-v="${k}"><span aria-hidden="true">${i}</span><span class="mk-ct"><b>${A.length}</b> ${esc(L(A.length>1?b:a))}</span><span class="mk-chip-go" aria-hidden="true">›</span></button>`:'';
   return`<div class="mk-chips" role="status">${ch(R,'late','warn','⏰','commande en retard','commandes en retard')}${ch(F,'ref','warn','🛵','course refusée par un livreur','courses refusées par un livreur')}${ch(D,'disp','warn','⚠️','problème signalé par un client','problèmes signalés par des clients')}${ch(N,'new','info','🛎️','nouvelle commande en ligne','nouvelles commandes en ligne')}</div>`}
 function mkBar(){const O=mkOpen();if(!O.length&&!mkCfg().on)return'';const n=mkNew().length,lt=O.filter(mkLate).length;
-  return(almState()==='off'?almCard():'')+`<button type="button" class="mk-chip ${lt?'warn':n?'info':''}" data-act="mkpop" data-v="open"><span aria-hidden="true">🌐</span><span class="mk-ct">${O.length?`<b>${O.length}</b> ${esc(L(O.length>1?'commandes en ligne en cours':'commande en ligne en cours'))}`:esc(L('Commandes en ligne'))}${n?` · <b>${n}</b> ${esc(L('à accepter'))}`:''}${lt?` · <b>${lt}</b> ${esc(L('en retard'))}`:''}</span><span class="mk-chip-go" aria-hidden="true">›</span></button>`}
+  return(['off','on'].includes(almState())?almCard(almState()==='on'):'')+`<button type="button" class="mk-chip ${lt?'warn':n?'info':''}" data-act="mkpop" data-v="open"><span aria-hidden="true">🌐</span><span class="mk-ct">${O.length?`<b>${O.length}</b> ${esc(L(O.length>1?'commandes en ligne en cours':'commande en ligne en cours'))}`:esc(L('Commandes en ligne'))}${n?` · <b>${n}</b> ${esc(L('à accepter'))}`:''}${lt?` · <b>${lt}</b> ${esc(L('en retard'))}`:''}</span><span class="mk-chip-go" aria-hidden="true">›</span></button>`}
 /* -- fenêtre des commandes : en retard, nouvelles, problèmes, en cours -- */
 let MKPOP=null;
 const MKPOP_T={late:'Commandes en retard',new:'Nouvelles commandes',disp:'Problèmes signalés par des clients',ref:'Courses refusées par un livreur',open:'Commandes en ligne en cours'};
@@ -4688,15 +4713,20 @@ async function almPushOn(test){if(!almPushOk()||!shop||!shop.sk)return false;if(
     await opsCall('spsub',{sub:sub.toJSON(),test:test?1:0,who:(user&&user.name)||''});lsS(almPK(),Date.now());return true}catch(e){return false}}
 /* une fois par jour, l'abonnement est renvoyé au serveur (au cas où le téléphone l'aurait changé) */
 setTimeout(()=>{if(almState()==='on'&&Date.now()-lsJ(almPK(),0)>864e5)almPushOn(false)},15000);
-function almCard(){const s=almState();if(s==='nosync')return'';
-  if(s==='on')return`<div class="card alm-card on"><div class="row" style="border:0;padding:0;align-items:center"><span class="alm-i" aria-hidden="true">🔔</span><div class="grow"><b>${esc(L('Sonnerie des commandes activée'))}</b><small class="mute">${esc(L('Ce téléphone sonne à chaque commande, même application fermée.'))}</small></div><button type="button" class="btn sm" data-act="almtest">🔊 ${esc(L('Tester'))}</button></div></div>`;
-  if(s==='none')return`<div class="card alm-card"><b>🔔 ${esc(L('Sonnerie des commandes'))}</b><p class="mute" style="margin:4px 0 0">${esc(L(almIOS()&&!almStandalone()?'Sur iPhone, installez d’abord l’application : touchez Partager ⬆️ puis « Sur l’écran d’accueil ». Ouvrez-la ensuite depuis l’écran d’accueil et revenez ici pour activer la sonnerie.':'Ce navigateur ne peut pas sonner quand l’application est fermée. Gardez l’application ouverte, ou utilisez Chrome sur Android.'))}</p></div>`;
-  if(s==='denied')return`<div class="card alm-card"><b>🔕 ${esc(L('Les notifications sont bloquées sur ce téléphone'))}</b><p class="mute" style="margin:4px 0 0">${esc(L('Autorisez-les dans les réglages du téléphone (Réglages › Notifications, ou le cadenas à côté de l’adresse du site), puis revenez ici.'))}</p></div>`;
-  return`<button type="button" class="alm-go2" data-act="almon"><span class="ag-i" aria-hidden="true">🔔</span><span class="ag-t"><b>${esc(L('Sonnerie des commandes'))}</b><small>${esc(L('Ce téléphone sonne et vibre à chaque commande, même en veille'))}</small></span><span class="ag-b">${esc(L('Activer'))}</span></button>`}
+Object.assign(D,{"Sonnerie des commandes":"Order ringer","Activée":"On","Désactivée":"Off","Bloquée":"Blocked","Indisponible":"Unavailable","Activer":"Turn on","Tester":"Test","Désactiver ?":"Turn off?","Ce téléphone sonne et vibre à chaque commande, même en veille.":"This phone rings and vibrates for every order, even asleep.","Touchez « Activer » : ce téléphone sonnera et vibrera à chaque commande, même en veille.":"Tap “Turn on”: this phone will ring and vibrate for every order, even asleep.","Sonnerie désactivée sur ce téléphone.":"Ringer turned off on this phone.","Sonnerie des commandes : activée":"Order ringer: on","Sonnerie des commandes : désactivée":"Order ringer: off"});
+/* carte « Sonnerie des commandes » : état bien visible (Activée en vert / Désactivée en gris) + interrupteur */
+function almCard(compact){const s=almState();if(s==='nosync')return'';
+  const on=s==='on',st={on:['on','Activée'],off:['off','Désactivée'],denied:['bad','Bloquée'],none:['bad','Indisponible']}[s]||['off','Désactivée'];
+  const txt=on?'Ce téléphone sonne et vibre à chaque commande, même en veille.':s==='off'?'Touchez « Activer » : ce téléphone sonnera et vibrera à chaque commande, même en veille.':s==='denied'?'Autorisez-les dans les réglages du téléphone (Réglages › Notifications, ou le cadenas à côté de l’adresse du site), puis revenez ici.':almIOS()&&!almStandalone()?'Sur iPhone, installez d’abord l’application : touchez Partager ⬆️ puis « Sur l’écran d’accueil ». Ouvrez-la ensuite depuis l’écran d’accueil et revenez ici pour activer la sonnerie.':'Ce navigateur ne peut pas sonner quand l’application est fermée. Gardez l’application ouverte, ou utilisez Chrome sur Android.';
+  const sw=on||s==='off'?`<button type="button" class="alm-sw${on?' on':''}" role="switch" aria-checked="${on}" data-act="${on?'almoff':'almon'}" aria-label="${esc(L(on?'Sonnerie des commandes : activée':'Sonnerie des commandes : désactivée'))}"><span class="alm-tr" aria-hidden="true"><span class="alm-kn"></span></span><span class="alm-sl">${esc(L(on?'Activée':'Activer'))}</span></button>`:'';
+  return`<div class="alm2 st-${st[0]}${compact?' cmp':''}" role="group" aria-label="${esc(L('Sonnerie des commandes'))}"><span class="alm2-i" aria-hidden="true">${s==='denied'?'🔕':'🔔'}</span><div class="alm2-t"><b>${esc(L('Sonnerie des commandes'))}</b><span class="alm2-p"><i aria-hidden="true"></i>${esc(L(st[1]))}</span>${compact?'':`<small>${esc(L(txt))}</small>`}</div><div class="alm2-a">${sw}${on&&!compact?`<button type="button" class="alm2-test" data-act="almtest">🔊 ${esc(L('Tester'))}</button>`:''}</div></div>`}
+async function almPushOff(){try{const reg=await navigator.serviceWorker.ready,sub=await reg.pushManager.getSubscription();if(sub)await sub.unsubscribe()}catch(e){}lsS(almPK(),0)}
 async function almAct(a,el){
   if(a==='almon'){if(el)el.disabled=true;acUnlock();const ok=await almPushOn(true);if(ok){shopRing();toast('🔔 '+L('Sonnerie activée : une notification d’essai arrive sur ce téléphone.'))}
     else toast('Notification' in window&&Notification.permission==='denied'?L('Notifications refusées : autorisez-les dans les réglages du téléphone.'):L('Activation impossible pour l’instant : vérifiez internet et réessayez.'));render();return}
   if(a==='almtest'){acUnlock();setTimeout(()=>{shopRing();almVib()},60);try{const j=await opsCall('sptest');toast(L('Sonnerie jouée. Notification d’essai envoyée à')+' '+j.sent+' '+L(j.sent>1?'téléphones':'téléphone')+'.')}catch(e){toast(L('Sonnerie jouée. Notification d’essai impossible : vérifiez internet.'))}return}
+  if(a==='almoff'){if(el&&!el.dataset.armed){el.dataset.armed=1;const l=el.querySelector('.alm-sl');if(l)l.textContent=L('Désactiver ?');el.classList.add('ask');setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.classList.remove('ask');if(l)l.textContent=L('Activée')}},4000);return}
+    await almPushOff();toast('🔕 '+L('Sonnerie désactivée sur ce téléphone.'));render();return}
   if(a==='almsnd'){lsS('bf:almsnd',almSnd()?0:1);render();return}
   if(a==='almmute'){acUnlock();ALM.mute=Date.now()<ALM.mute?0:Date.now()+10*6e4;mkAlarm();toast(ALM.mute?L('Sonnerie coupée 10 minutes. Le bandeau reste affiché.'):L('Sonnerie remise.'))}}
 /* message du service des notifications : une alerte vient d'arriver, ou on a touché une notification */
@@ -5086,7 +5116,7 @@ document.addEventListener('click',e=>{
     case'spkadd':{const p=prod(id);if(p&&(cart[id]||0)<avail(p)){cart[id]=qround(Math.min(avail(p),(cart[id]||0)+qstep(p.unit)),p.unit);renderCart();spkPaint()}else if(p)toast(L('Stock disponible : ')+qtxt(avail(p),p.unit)+'.');break}
     case'spksub':{if(cart[id]>1)cart[id]--;else{delete cart[id];delete cartPrice[id]}renderCart();spkPaint();break}
     case'spkdone':{closeM();setTimeout(()=>{const sl=$('#sale');if(sl)sl.scrollIntoView({behavior:'smooth',block:'start'})},60);break}
-    case'almon':case'almtest':case'almmute':almAct(a,el);break;
+    case'almon':case'almoff':case'almtest':case'almmute':almAct(a,el);break;
     case'mkgo':closeDrawer();closeM();webOpen();break;
     case'webback':webBack();break;
     case'mkset':closeDrawer();if(tab!=='entreprise'){prevTab=tab;prevSub=csub}tab='entreprise';render();setTimeout(()=>rubGo('mk'),50);break;
