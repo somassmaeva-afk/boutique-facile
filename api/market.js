@@ -17,7 +17,7 @@ const geoOf=g=>{if(!isO(g))return null;const la=+g.lat,ln=+g.lng;return isFinite
 /* marché physique choisi par le commerçant : identifiant du marché et allée ou stand, ou « hors marché » */
 const placeOf=m=>{const p=isO(m.place)?m.place:null;if(!p)return{mkt:'',stall:''};const id=String(p.m||'');return{mkt:!p.out&&/^[\w-]{2,40}$/.test(id)?id:'',stall:p.out?'':s(p.st,60)}};
 /* type d'enseigne sur le Marché : boutique, supermarché ou grand magasin (par défaut, un supermarché dans Pro est un supermarché) */
-const kindOf=h=>{const k=isO(h.mk)?String(h.mk.kind||''):'';if(k==='super'||k==='grand')return k;if(k==='boutique')return'';return h.btype==='super'?'super':''};
+const kindOf=h=>{const k=isO(h.mk)?String(h.mk.kind||''):'';if(k==='super'||k==='grand'||k==='mobile')return k;if(k==='boutique')return'';return h.btype==='super'?'super':''};
 /* tarif de livraison : prix fixe, ou selon la distance (prix de base jusqu'à i km, puis k par km entamé, distance maximale x,
    livraison offerte dès f d'achat). La distance en ligne droite est multipliée par r (1,3 par défaut) pour approcher le trajet par la route. */
 const dkOf=m=>{const n=(x,a,b)=>Math.min(b,Math.max(a,+x||0)),r=+m.fr;return{m:m.fm==='km'?'km':'fixe',b:Math.round(n(m.fb,0,1e7)),i:Math.round(n(m.fi,0,100)*10)/10,k:Math.round(n(m.fk,0,1e6)),x:Math.round(n(m.fx,0,500)*10)/10,f:Math.round(n(m.ff,0,1e9)),r:r>=1&&r<=2?Math.round(r*100)/100:1.3}};
@@ -26,7 +26,7 @@ function dFee(sh,sub,pos){const d=sh.dk||dkOf({}),km=pos&&sh.geo?Math.round(KM(s
   if(d.f>0&&sub>=d.f)return{fee:0,km,free:1};
   if(d.m!=='km')return{fee:sh.fee,km};if(km==null)return{fee:d.b,km};
   return{fee:Math.round(d.b+Math.max(0,Math.ceil(km-d.i-1e-9))*d.k),km}}
-function pubShop(T,IX){const h=T.shop,m=h.mk;return{kind:kindOf(h),open:openOf(m),geo:geoOf(m.geo),cover:IX&&IX._cover&&IX._cover[0]?imgUrl(h.id,'_cover',1,IX._cover[0]):'',id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
+function pubShop(T,IX){const h=T.shop,m=h.mk,kd=kindOf(h);return{kind:kd,open:openOf(m),geo:kd==='mobile'?null:geoOf(m.geo),cover:IX&&IX._cover&&IX._cover[0]?imgUrl(h.id,'_cover',1,IX._cover[0]):'',id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
   desc:s(m.desc,300),hours:s(m.hours,120),retrait:m.retrait!==false,livraison:!!m.livraison,fee:Math.max(0,Math.round(+m.fee||0)),dk:dkOf(m),zone:s(m.zone,160),...placeOf(m),logo:typeof h.logo==='string'&&h.logo.length<60000&&/^data:image\//.test(h.logo)?h.logo:''}}
 function reservedBy(O){const m={};(O.list||[]).filter(holds).forEach(o=>(o.items||[]).forEach(i=>{m[i.pid]=(m[i.pid]||0)+(+i.qty||0)}));return m}
 const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0)-(res[p.id]||0));
@@ -115,6 +115,17 @@ async function buildAll(){const raw=await L.kv1('GET',FEED_K);if(raw){try{return
   try{await L.kv1('SET',FEED_K,js,'EX','120')}catch(e){}return F}
 /* ---------- marchés : nombre de boutiques par marché, boutiques d'un marché et boutiques proches ---------- */
 const KM=(a,b)=>{const r=x=>x*Math.PI/180,dl=r(b.lat-a.lat),dn=r(b.lng-a.lng),h=Math.sin(dl/2)**2+Math.cos(r(a.lat))*Math.cos(r(b.lat))*Math.sin(dn/2)**2;return 12742*Math.asin(Math.sqrt(h))};
+/* ---------- vendeurs mobiles : position partagée par le vendeur quand il touche « Je suis en vente » (bf:vpos) ----------
+   Jamais sans son accord : « J'arrête » efface la position. Une position de plus de 10 minutes n'est plus montrée
+   (application fermée, plus de réseau) : le vendeur apparaît alors « pas en vente en ce moment ». */
+const LIVE_MS=10*6e4;
+const liveOf=v=>{try{const p=JSON.parse(v||'null');return p&&Date.now()-p.t<LIVE_MS?{lat:Math.round(p.lat*1e4)/1e4,lng:Math.round(p.lng*1e4)/1e4,t:p.t}:null}catch(e){return null}};
+async function livePos(ids){if(ids&&!ids.length)return{};const out={};
+  if(ids){const v=await L.kv1('HMGET','bf:vpos',...ids)||[];ids.forEach((id,j)=>{const p=liveOf(v[j]);if(p)out[id]=p});return out}
+  const a=await L.kv1('HGETALL','bf:vpos')||[];for(let i=0;i<a.length;i+=2){const p=liveOf(a[i+1]);if(p)out[a[i]]=p}return out}
+/* fiche d'un vendeur mobile : sa position du moment remplace l'adresse fixe (distance, frais de livraison) */
+const withLive=(x,LV)=>x&&x.kind==='mobile'?{...x,geo:LV[x.id]?{lat:LV[x.id].lat,lng:LV[x.id].lng}:null,live:LV[x.id]||null}:x;
+async function liveList(L0){const ids=L0.filter(x=>x&&x.kind==='mobile').map(x=>x.id);if(!ids.length)return L0;const LV=await livePos(ids);return L0.map(x=>withLive(x,LV))}
 async function idxAll(){const all=await L.kv1('HGETALL','bf:mk:idx')||[],idx=[];for(let i=0;i<all.length;i+=2){try{idx.push(JSON.parse(all[i+1]))}catch(e){}}return idx}
 async function places(){let raw=await L.kv1('GET','bf:places:c');if(raw){try{return JSON.parse(raw)}catch(e){}}
   const list=PL.pubList(await PL.all(L)),ids=new Set(list.map(m=>m.id)),n={},out={};
@@ -123,19 +134,21 @@ async function places(){let raw=await L.kv1('GET','bf:places:c');if(raw){try{ret
 async function cardOf(x){const d=await shopData(String(x.id||''));if(!d)return null;const id=d.T.shop.id,IX=await imgIdx(id),sh=pubShop(d.T,IX),its=pubItems(d.P,d.O,IX,id),rt=rtOf(await L.kv1('HGET','bf:mkrt',id));
   return{id,kind:sh.kind,name:sh.name,city:sh.city,country:sh.country,cur:sh.cur,desc:sh.desc.slice(0,140),hours:sh.hours,logo:logoUrl(id,x.logo),cover:sh.cover,retrait:sh.retrait,livraison:sh.livraison,fee:sh.fee,dk:sh.dk,open:sh.open,geo:sh.geo,mkt:sh.mkt,stall:sh.stall,rt,n:its.length,t:x.t||0}}
 async function market(q,res){const id=String(q.id||'');if(!/^[\w-]{2,40}$/.test(id))return L.err(res,400,'id');const CK='bf:mkt:c:'+id;
-  const raw=await L.kv1('GET',CK);if(raw){res.setHeader('Content-Type','application/json');res.statusCode=200;return res.end(raw)}
+  const raw=await L.kv1('GET',CK);if(raw)return mktOut(raw,res);
   const P=await places(),m=P.list.find(x=>x.id===id);if(!m)return L.err(res,404,'mkt');const idx=await idxAll();
   /* dans le marché : le commerçant l'a choisi ; près du marché : boutique hors marché à moins de 2 km */
   const inM=idx.filter(x=>x.mkt===id),near=idx.filter(x=>x.mkt!==id&&x.geo&&KM(m,x.geo)<=2).sort((a,b)=>KM(m,a.geo)-KM(m,b.geo));
   const build=async L0=>(await Promise.all(L0.slice(0,60).map(x=>cardOf(x).catch(()=>null)))).filter(Boolean);
   const out=JSON.stringify({mkt:{...m,n:inM.length},shops:await build(inM),near:await build(near.slice(0,20))});
-  try{await L.kv1('SET',CK,out,'EX','60')}catch(e){}res.setHeader('Content-Type','application/json');res.statusCode=200;return res.end(out)}
+  try{await L.kv1('SET',CK,out,'EX','60')}catch(e){}return mktOut(out,res)}
+/* positions des vendeurs mobiles du marché, ajoutées à chaque réponse (jamais gardées en mémoire) */
+async function mktOut(raw,res){let j;try{j=JSON.parse(raw)}catch(e){j=null}if(j&&Array.isArray(j.shops)){j.shops=await liveList(j.shops);j.near=await liveList(j.near||[])}return L.ok(res,j||{})}
 const nrm=x=>String(x||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const disc=i=>i.old>0?(i.old-i.price)/i.old:0;
 async function feed(q,res){const F=await buildAll(),live=F.items.filter(i=>i.avail>0),top=(L0,f,n)=>L0.slice().sort(f).slice(0,n);
   const cats={};for(const i of live){const c=i.cat||'Divers';cats[c]=(cats[c]||0)+1}
   const fol=String(q.fol||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x)).slice(0,100),fs=new Set(fol),wk=Date.now()-7*L.DAY;
-  return L.ok(res,{t:F.t,shops:F.shops,
+  return L.ok(res,{t:F.t,shops:await liveList(F.shops),
     promo:top(live.filter(i=>i.old>0),(a,b)=>disc(b)-disc(a),12),
     nouv:top(live.filter(i=>i.t0>0),(a,b)=>b.t0-a.t0,16),
     best:top(live.filter(i=>i.sold>0),(a,b)=>b.sold-a.sold,16),
@@ -145,7 +158,7 @@ async function feed(q,res){const F=await buildAll(),live=F.items.filter(i=>i.ava
     fp:fol.length?F.items.filter(i=>fs.has(i.s)&&(i.old>0||i.t0>wk)).slice(0,40):[]})}
 /* recherche d'articles ; k=sup : seulement les supermarchés et grands magasins ; c : un pays */
 function find(q,res){return buildAll().then(F=>{const w=nrm(q.q).split(/\s+/).filter(Boolean).slice(0,6),cat=String(q.cat||''),sid=String(q.s||''),SN={},ok=new Set(),sup=q.k==='sup',c=String(q.c||'');
-  F.shops.forEach(x=>{SN[x.id]=nrm(x.name);if((!sup||x.kind)&&(!c||!x.country||x.country===c))ok.add(x.id)});
+  F.shops.forEach(x=>{SN[x.id]=nrm(x.name);if((!sup||x.kind==='super'||x.kind==='grand')&&(!c||!x.country||x.country===c))ok.add(x.id)});
   let L0=F.items.filter(i=>ok.has(i.s)&&(!cat||(i.cat||'Divers')===cat)&&(!sid||i.s===sid)&&w.every(t=>nrm(i.name+' '+i.cat).includes(t)||(SN[i.s]||'').includes(t)));
   const so=String(q.sort||'prix');L0.sort(so==='promo'?(a,b)=>disc(b)-disc(a):so==='new'?(a,b)=>b.t0-a.t0:so==='best'?(a,b)=>b.sold-a.sold:(a,b)=>(b.avail>0)-(a.avail>0)||a.price-b.price);
   return L.ok(res,{n:L0.length,list:L0.slice(0,90)})})}
@@ -169,8 +182,19 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='shops'){const all=await L.kv1('HGETALL','bf:mk:idx')||[],list=[];for(let i=0;i<all.length;i+=2){try{list.push(JSON.parse(all[i+1]))}catch(e){}}
       list.sort((x,y)=>(y.t||0)-(x.t||0));const out=list.slice(0,300);
       /* photo de couverture de chaque boutique (les 60 premières) */
-      await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:out})}
-    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=pubShop(d.T,IX);sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+      await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:await liveList(out)})}
+    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=(await liveList([pubShop(d.T,IX)]))[0];sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+    /* positions du moment des vendeurs mobiles (le point qui bouge sur la carte), demandées toutes les 30 secondes */
+    if(a==='live'){const ids=[...new Set(String(q.ids||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,40);return L.ok(res,{live:await livePos(ids),now:Date.now()})}
+    /* le vendeur mobile partage sa position (« Je suis en vente ») ou l'arrête (« J'arrête ») : code de la boutique, administrateur ou vendeur */
+    if(a==='vpos'){if(req.method!=='POST')return L.err(res,405,'method');const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return L.err(res,403,'key');const ko=await L.keyOf(k);if(!ko)return L.err(res,403,'key');
+      const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec)return L.err(res,403,'shop');
+      if(q.off){await L.kv1('HDEL','bf:vpos',sid);return L.ok(res,{off:true})}
+      if(L.isRO(rec))return L.err(res,403,'ro');let T=null;try{T=JSON.parse(await L.kv1('HGET',ko.ns+':d','team')||'null')}catch(e){}
+      const h=T&&T.shop;if(!isO(h)||h.id!==sid||kindOf(h)!=='mobile')return L.err(res,409,'kind');if(!isO(h.mk)||!h.mk.on)return L.err(res,409,'off');
+      const la=+q.lat,ln=+q.lng;if(!isFinite(la)||!isFinite(ln)||Math.abs(la)>90||Math.abs(ln)>180||(!la&&!ln))return L.err(res,400,'pos');
+      if(await L.limited('vpo:'+sid,240,3600))return L.err(res,429,'too_many');const t=Date.now();
+      await L.kv1('HSET','bf:vpos',sid,JSON.stringify({lat:Math.round(la*1e5)/1e5,lng:Math.round(ln*1e5)/1e5,acc:Math.min(5000,Math.round(+q.acc||0)),t}));return L.ok(res,{t})}
     /* annuaire des marchés : pays, villes, marchés (gardé 5 minutes en mémoire) */
     if(a==='places')return L.ok(res,await places());
     if(a==='mkt')return await market(q,res);
@@ -192,14 +216,16 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       /* position du livreur, seulement pendant la livraison et si elle a moins de 15 minutes */
       const en=out.filter(o=>o.st==='livraison'&&o.cour&&o.cour.id);if(en.length){const pv=await L.kv1('HMGET','bf:cpos',...en.map(o=>o.cour.id))||[];en.forEach((o,j)=>{try{const p=JSON.parse(pv[j]||'null');if(p&&Date.now()-p.t<15*6e4)o.pos={lat:p.lat,lng:p.lng,t:p.t}}catch(e){}})}
       out.forEach(o=>{if(o.cour)delete o.cour.id});
+      /* vendeur mobile : sa position du moment, pour aller vers lui ou le voir arriver (commande en cours seulement) */
+      if(kindOf(d.T.shop)==='mobile'){const sid0=d.T.shop.id,p=(await livePos([sid0]))[sid0];out.forEach(o=>{o.mob=1;if(p&&OPEN.includes(o.st))o.spos=p})}
       if(out.length){const rv=await L.kv1('HMGET','bf:mkrate:'+d.T.shop.id,...out.map(o=>o.id))||[];out.forEach((o,j)=>{if(rv[j])o.rate=+rv[j]})}return L.ok(res,{orders:out})}
     if(a==='order'){if(req.method!=='POST')return L.err(res,405,'method');
       const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mko:'+ip,15,3600))return L.err(res,429,'too_many');
-      const id=String(q.id||''),d=await shopData(id);if(!d)return L.err(res,404,'shop');const sh=pubShop(d.T);
+      const id=String(q.id||''),d=await shopData(id);if(!d)return L.err(res,404,'shop');const sh=(await liveList([pubShop(d.T)]))[0];
       const c=isO(q.client)?q.client:{},name=s(c.name,60),tel=s(c.tel,30).replace(/[^\d+ ]/g,''),adr=s(c.adr,160);if(name.length<2||tel.replace(/\D/g,'').length<8)return L.err(res,400,'client');
       const mode=q.mode==='livraison'?'livraison':'retrait';if(mode==='livraison'&&!sh.livraison||mode==='retrait'&&!sh.retrait)return L.err(res,400,'mode');if(mode==='livraison'&&adr.length<4)return L.err(res,400,'adr');
       /* frais selon la distance : la position du client (partagée au moment de commander) est nécessaire */
-      const pos=mode==='livraison'?geoOf(q.pos):null;if(mode==='livraison'&&sh.dk.m==='km'&&sh.geo&&!pos)return L.err(res,400,'pos');
+      const pos=mode==='livraison'?geoOf(q.pos):null;if(mode==='livraison'&&!pos&&((sh.dk.m==='km'&&sh.geo)||sh.kind==='mobile'))return L.err(res,400,'pos');
       const want=(Array.isArray(q.items)?q.items:[]).slice(0,60);if(!want.length)return L.err(res,400,'items');
       const tk=L.rnd(16),code=String(L.crypto.randomInt(100000,1000000)),oid='w'+L.rnd(8);let bad=null,order=null;
       if(await L.limited('mks:'+id,200,86400))return L.err(res,429,'too_many');
