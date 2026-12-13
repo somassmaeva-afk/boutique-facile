@@ -30,7 +30,7 @@ const POS_FRESH=15*6e4;
 async function cState(ids){if(!ids.length)return{};const[a,b,c,d]=await L.pipe([['HMGET','bf:cst',...ids],['HMGET','bf:cseen',...ids],['HMGET','bf:cpos',...ids],['HMGET','bf:cpush',...ids]]),out={},now=Date.now();
   ids.forEach((id,i)=>{let st=null,pos=null;try{st=JSON.parse(a[i]||'null')}catch(e){}try{pos=JSON.parse(c[i]||'null')}catch(e){}
     let np=0;try{np=(JSON.parse(d[i]||'[]')||[]).length}catch(e){}out[id]={on:st?!!st.on:true,seen:+b[i]||0,pos:pos&&now-pos.t<POS_FRESH?pos:null,push:np}});return out}
-module.exports=async(req,res)=>{
+module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   /* rappels des alertes : appelé toutes les 5 minutes par la tâche planifiée (sans effet s'il a tourné il y a moins de 2 minutes) */
