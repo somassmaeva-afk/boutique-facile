@@ -1,5 +1,5 @@
 /* Boutique Facile · inscription des boutiques, abonnement, double authentification · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js');
+const L=require('./_lib.js'),FP=require('./_fedapay.js');
 const s80=x=>String(x||'').slice(0,80);
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   if(req.method!=='POST')return L.err(res,405,'method');
@@ -24,6 +24,15 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const q={id:'q'+L.rnd(6),sid:id,shop:s80(r.name),tel:s80(r.tel),kind,plan,months,mons,amt:Math.max(0,Math.min(1e9,Math.round(+b.amt)||0)),ref:String(b.ref||'').replace(/\s+/g,' ').trim().slice(0,80),how:String(b.how||'').slice(0,40),t:Date.now(),st:'att'};
       await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));r.log=[...(r.log||[]),{t:q.t,m:'Paiement déclaré : '+(kind==='abo'?'abonnement '+plan+' '+months+' mois':'frais de service '+mons.join(', '))+' · '+q.amt+(q.ref?' · réf. '+q.ref:'')}].slice(-30);await L.putShop(r);
       return L.ok(res,{ok:true,id:q.id})}
+    /* paiement en ligne FedaPay : le montant est calculé ici, l'offre s'active seule quand FedaPay confirme le paiement */
+    if(a==='fpay'){const M=await L.money(true);if(!M.subs.on||!M.fpay.on||!FP.ready())return L.err(res,403,'off');
+      const plan=['starter','pro','business'].includes(b.plan)?b.plan:'',months=[1,3,6,12].includes(+b.months)?+b.months:0;if(!plan||!months)return L.err(res,400,'plan');
+      if(await L.limited('fpay:'+id,20,86400))return L.err(res,429,'too_many');
+      const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();if(!/^[\w.-]+(:\d+)?$/.test(host))return L.err(res,400,'host');
+      const proto=/^localhost(:\d+)?$/.test(host)?'http':'https';
+      try{const j=await FP.start(r,plan,months,proto+'://'+host);return L.ok(res,{url:j.url,amt:j.amt})}catch(e){return L.err(res,e.code==='amount'?400:502,e.code==='amount'?'amount':'fedapay')}}
+    if(a==='fpcheck'){const last=(r.fpq||[]).slice(-1)[0],st=last?await FP.settle(last).catch(()=>'wait'):'none';
+      return L.ok(res,{st,...L.pub(await L.getShop(id)||r,S)})}
     if(a==='tfa-init'){r.tfaP=L.newSecret();await L.putShop(r);return L.ok(res,{uri:L.otpUri(s80(b.label||r.name),r.tfaP),secret:r.tfaP})}
     if(a==='tfa-on'){if(!r.tfaP)return L.err(res,400,'state');const st=L.totpStep(r.tfaP,b.code,0);if(!st)return L.err(res,403,'bad_totp');r.tfa=r.tfaP;delete r.tfaP;r.tfaOn=true;r.tfaLast=st;await L.putShop(r);return L.ok(res,L.pub(r,S))}
     if(a==='doc-put'){if(L.isRO(r))return L.err(res,403,'ro');const b64=String(b.pdf||'');if(!b64||b64.length>1400000||!/^[A-Za-z0-9+/=]+$/.test(b64))return L.err(res,400,'bad_pdf');

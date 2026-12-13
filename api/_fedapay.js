@@ -1,0 +1,53 @@
+/* Boutique Facile · paiement en ligne des abonnements avec FedaPay (MTN MoMo, Moov Money, Celtiis Cash, cartes) · © 2026 MESMIN — Tous droits réservés
+   Variables à ajouter dans Vercel (Settings › Environment Variables), jamais dans le code ni dans une discussion :
+   - FEDAPAY_SECRET_KEY     : clé secrète FedaPay (sk_sandbox_… pour les essais, sk_live_… pour le vrai argent)
+   - FEDAPAY_WEBHOOK_SECRET : secret du webhook FedaPay (wh_sandbox_… ou wh_live_…), conseillé
+   - FEDAPAY_ENV            : facultatif, « sandbox » ou « live » ; sinon déduit du début de la clé secrète
+   Une boutique choisit une offre → on crée une transaction FedaPay au bon montant (calculé ici, jamais par l'application)
+   → la boutique paie sur la page FedaPay → FedaPay prévient /api/pay (webhook) et y renvoie la boutique.
+   Dans les deux cas on redemande la transaction à FedaPay : l'offre n'est activée que si FedaPay confirme le paiement. */
+const L=require('./_lib.js');
+const KEY=()=>String(process.env.FEDAPAY_SECRET_KEY||'').trim();
+const WH=()=>String(process.env.FEDAPAY_WEBHOOK_SECRET||'').trim();
+const ENV=()=>{const e=String(process.env.FEDAPAY_ENV||'').trim().toLowerCase();if(e==='live'||e==='production')return'live';if(e==='sandbox'||e==='test')return'sandbox';return/^sk_live_/.test(KEY())?'live':'sandbox'};
+const BASE=()=>String(process.env.FEDAPAY_API_BASE||'').trim().replace(/\/$/,'')||(ENV()==='live'?'https://api.fedapay.com':'https://sandbox-api.fedapay.com');
+const ready=()=>!!KEY();
+const PAID=['approved','transferred'];
+const PN={starter:'Starter',pro:'Pro',business:'Business'};
+async function api(method,path,body){const r=await fetch(BASE()+'/v1'+path,{method,headers:{Authorization:'Bearer '+KEY(),'Content-Type':'application/json',Accept:'application/json'},body:body?JSON.stringify(body):undefined});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error('fedapay '+r.status),{status:r.status,j});return j}
+const unwrap=j=>(j&&(j['v1/transaction']||j.transaction))||j||{};
+/* montant d'un abonnement : prix de l'offre (remise membres fondateurs comprise) × nombre de mois, comme l'affiche l'application */
+function price(M,r,plan,months){const P=M.subs.plans[plan];if(!P)return 0;const p=+P.p||0;return Math.round(L.founder(r)?Math.round(p*(100-M.found.pct)/100):p)*months}
+/* crée la transaction et renvoie l'adresse de la page de paiement FedaPay */
+async function start(r,plan,months,origin){const M=await L.money(true),amt=price(M,r,plan,months);if(amt<100)throw Object.assign(new Error('amount'),{code:'amount'});
+  const tx=unwrap(await api('POST','/transactions',{description:`Boutique Facile · offre ${PN[plan]||plan} · ${months} mois · ${String(r.name||r.id).slice(0,60)}`,amount:amt,currency:{iso:'XOF'},
+    callback_url:origin+'/api/pay',custom_metadata:{sid:r.id,plan,months}}));
+  if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
+  const rec={tx:String(tx.id),sid:r.id,plan,months,amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
+  await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));
+  r.fpq=[...(r.fpq||[]).filter(x=>x!==rec.tx),rec.tx].slice(-6);await L.putShop(r);
+  return{url:tk.url,amt}}
+/* vérifie une transaction auprès de FedaPay et active l'offre une seule fois ; renvoie 'ok', 'wait' ou 'no' */
+async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);if(!txid||!ready())return'no';
+  const raw=await L.kv1('HGET','bf:fpay',txid);if(!raw)return'no';const rec=JSON.parse(raw);if(rec.st==='ok')return'ok';if(rec.st==='no')return'no';
+  let tx;try{tx=unwrap(await api('GET','/transactions/'+txid))}catch(e){return'wait'}
+  const st=String(tx.status||''),cur=String((tx.currency&&tx.currency.iso)||tx.currency_iso||'XOF').toUpperCase();
+  if(!PAID.includes(st)){if(['declined','canceled','cancelled','refunded','expired'].includes(st)){rec.st='no';rec.why=st;rec.rt=Date.now();await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));return'no'}return'wait'}
+  if(String(tx.id)!==txid||Math.round(+tx.amount||0)<rec.amt||cur!=='XOF')return'wait';
+  /* une seule activation, même si le webhook et le retour de la boutique arrivent en même temps */
+  if(!+(await L.kv1('HSETNX','bf:fpdone',txid,String(Date.now()))))return'ok';
+  const r=await L.getShop(rec.sid),now=Date.now();
+  if(r){r.plan=rec.plan;r.status='active';r.exp=Math.max(now,r.exp||0)+rec.months*30*L.DAY;
+    r.log=[...(r.log||[]),{t:now,m:`Paiement FedaPay reçu (${rec.amt}${tx.reference?' · réf. '+tx.reference:''}) : abonnement ${PN[rec.plan]||rec.plan} activé pour ${rec.months} mois`}].slice(-30);await L.putShop(r)}
+  rec.st='ok';rec.rt=now;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
+  /* visible dans l'onglet Revenus du super administrateur, avec les paiements déjà traités */
+  const q={id:'f'+txid,sid:rec.sid,shop:String((r&&r.name)||'').slice(0,80),tel:String((r&&r.tel)||'').slice(0,80),kind:'abo',plan:rec.plan,months:rec.months,mons:[],amt:rec.amt,ref:rec.ref,how:'FedaPay'+(rec.env==='live'?'':' (test)'),t:rec.t,st:'ok',rt:now};
+  await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));return'ok'}
+/* signature du webhook : en-tête X-FEDAPAY-SIGNATURE « t=…,s=… », HMAC SHA-256 de « t.corps » avec le secret du webhook */
+function sigOk(rawBody,header,tol=600){const sec=WH();if(!sec)return true;let t=-1;const S=[];
+  for(const it of String(header||'').split(',')){const i=it.indexOf('='),k=it.slice(0,i).trim(),v=it.slice(i+1).trim();if(k==='t')t=parseInt(v,10);else if(k==='s')S.push(v)}
+  if(t<0||!S.length||Math.abs(Date.now()/1000-t)>tol)return false;
+  const exp=L.crypto.createHmac('sha256',sec).update(`${t}.${rawBody}`,'utf8').digest('hex');return S.some(s=>L.same(s,exp))}
+const status=()=>({key:ready(),env:ENV(),wh:!!WH()});
+module.exports={ready,start,settle,sigOk,status,price,ENV};

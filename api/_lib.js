@@ -44,16 +44,17 @@ async function settings(){const v=await kv1('GET','bf:settings');const S=Object.
    found  : prix « membres fondateurs » (remise en %) pour les boutiques inscrites avant une date
    com    : commission (%) sur les commandes en ligne du Marché, jamais sur les ventes en caisse
    dlv    : part (%) sur les frais de livraison des commandes du Marché
-   momo   : numéro Mobile Money où les boutiques paient (en attendant un prestataire de paiement branché)
+   momo   : numéro Mobile Money où les boutiques paient à la main (le super administrateur valide)
+   fpay   : paiement en ligne des abonnements avec FedaPay (clé dans Vercel : FEDAPAY_SECRET_KEY), l'offre s'active seule
    ai     : assistant IA de la caisse (Claude) · who : 'list' (boutiques choisies), 'paid' (abonnement payant en cours), 'all' (toutes)
             day : demandes par boutique et par jour · max : demandes par jour pour toutes les boutiques réunies (plafond de dépense) */
 const PLAN_IDS=['gratuit','starter','pro','business'];
 const AI_MODELS=['claude-haiku-5-5','claude-sonnet-5-5','claude-opus-5-5'];
 const MDEF=()=>({launch:false,subs:{on:false,plans:{gratuit:{p:0,prod:100,vend:1},starter:{p:2000,prod:0,vend:3},pro:{p:5000,prod:0,vend:10},business:{p:15000,prod:0,vend:0}}},
-  found:{on:false,pct:50,until:0},com:{on:false,pct:3},dlv:{on:false,pct:10},momo:{on:false,name:'',num:'',holder:''},
+  found:{on:false,pct:50,until:0},com:{on:false,pct:3},dlv:{on:false,pct:10},momo:{on:false,name:'',num:'',holder:''},fpay:{on:false},
   ai:{on:false,who:'list',list:[],day:40,max:500,model:'claude-haiku-5-5'}});
 let MONEY=null,MONEY_T=0;
-function moneyFix(o){const d=MDEF(),x=o&&typeof o==='object'?o:{};const M={...d,...x,subs:{...d.subs,...(x.subs||{}),plans:{}},found:{...d.found,...(x.found||{})},com:{...d.com,...(x.com||{})},dlv:{...d.dlv,...(x.dlv||{})},momo:{...d.momo,...(x.momo||{})},ai:{...d.ai,...(x.ai||{})}};
+function moneyFix(o){const d=MDEF(),x=o&&typeof o==='object'?o:{};const M={...d,...x,subs:{...d.subs,...(x.subs||{}),plans:{}},found:{...d.found,...(x.found||{})},com:{...d.com,...(x.com||{})},dlv:{...d.dlv,...(x.dlv||{})},momo:{...d.momo,...(x.momo||{})},fpay:{...d.fpay,...(x.fpay||{})},ai:{...d.ai,...(x.ai||{})}};
   if(!Array.isArray(M.ai.list))M.ai.list=[];if(!AI_MODELS.includes(M.ai.model))M.ai.model=d.ai.model;
   for(const k of PLAN_IDS)M.subs.plans[k]={...d.subs.plans[k],...(((x.subs||{}).plans||{})[k]||{})};return M}
 async function money(fresh){if(!fresh&&MONEY&&Date.now()-MONEY_T<60000)return MONEY;let v=null;try{v=JSON.parse(await kv1('GET','bf:money')||'null')}catch(e){}MONEY=moneyFix(v);MONEY_T=Date.now();return MONEY}
@@ -70,7 +71,7 @@ const aiFor=r=>{const A=moneyNow().ai;if(!A.on||!r||isRO(r))return false;if(A.wh
 const founder=r=>{const F=moneyNow().found;return!!(F.on&&r&&r.created&&(!F.until||r.created<F.until))};
 /* ce que l'application Pro reçoit des réglages : seulement ce qui est allumé */
 function mPub(r){const M=moneyNow(),o={};if(M.subs.on)o.subs={plans:M.subs.plans,...(founder(r)?{fd:M.found.pct}:{})};if(M.com.on)o.com=M.com.pct;if(M.dlv.on)o.dlv=M.dlv.pct;
-  if(M.momo.on&&M.momo.num)o.momo={name:M.momo.name,num:M.momo.num,holder:M.momo.holder};if(aiFor(r))o.ai=1;return o}
+  if(M.momo.on&&M.momo.num)o.momo={name:M.momo.name,num:M.momo.num,holder:M.momo.holder};if(M.subs.on&&M.fpay.on&&process.env.FEDAPAY_SECRET_KEY)o.fpay=1;if(aiFor(r))o.ai=1;return o}
 const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),g:grace()?1:0,ep:effPlan(r),m:mPub(r),fp:(r.fp||[]).slice(-24),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',al:(S&&S.al)||AL,sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
