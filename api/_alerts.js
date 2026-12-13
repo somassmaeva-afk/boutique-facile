@@ -44,7 +44,7 @@ async function clientEvents(ns,sid,ev){if(!ev.length)return;const has=await L.kv
   const sh=await shopInfo(ns);await Promise.all(go.slice(0,20).map(e=>toClient(sid,e.o,e.ev,sh.name)))}
 /* ---------- rappels (toutes les 5 minutes) ---------- */
 const since=o=>{const h=(Array.isArray(o.h)?o.h:[]).filter(x=>x&&x.st===o.st);return h.length?h[h.length-1].t:o.t};
-async function tick(force){
+async function tick(force){await L.money().catch(()=>{});
   const trial=!!process.env.VERCEL_ENV&&process.env.VERCEL_ENV!=='production';
   if(!force&&!(await L.kv1('SET',trial?'bf:tick:essai':'bf:tick','1','NX','EX','110')))return{skip:1};
   const ids=(await L.kv1('HKEYS','bf:mk:idx'))||[];if(!ids.length)return{shops:0};

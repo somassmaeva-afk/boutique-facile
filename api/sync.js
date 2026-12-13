@@ -42,7 +42,7 @@ function vTeam(cur,c,b){if(!isO(cur)||!isO(c))return cur;const T=JSON.parse(JSON
 function fillCost(m,before,PC){if(!isO(m)||!Array.isArray(m.sales))return;const had=new Set(((isO(before)&&before.sales)||[]).filter(isO).map(s=>s.id));
   for(const s of m.sales){if(!isO(s)||had.has(s.id))continue;let t=0;for(const i of s.items||[]){if(!isO(i))continue;if(!i.x||!(typeof i.cost==='number'&&isFinite(i.cost)))i.cost=+PC[i.pid]||0;t+=(+i.qty||0)*i.cost}s.cost=Math.round(t*100)/100}}
 const keyOk=k=>/^[A-Z2-9]{20}$/.test(k);
-module.exports=async(req,res)=>{
+module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   res.setHeader('Cache-Control','no-store');
   if(req.method==='GET'){res.status(200).json({ok:!!(KV_URL&&KV_TOK)});return}
   if(req.method!=='POST'){res.status(405).json({error:'method'});return}

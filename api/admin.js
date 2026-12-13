@@ -3,7 +3,7 @@ const L=require('./_lib.js');
 const PLANS={essai:'Essai gratuit',gratuit:'Gratuit',starter:'Starter',pro:'Pro',business:'Business'};
 async function sess(tok){if(!tok||!/^[0-9a-f]{64}$/.test(tok))return null;const v=await L.kv1('GET','bf:sess:'+L.sha(tok));return v==='super'?v:null}
 async function newSess(){const t=L.rnd(32);await L.kv1('SET','bf:sess:'+L.sha(t),'super','EX',43200);return t}
-module.exports=async(req,res)=>{
+module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   if(req.method!=='POST')return L.err(res,405,'method');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const b=L.body(req),a=b.a,ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
@@ -48,9 +48,43 @@ module.exports=async(req,res)=>{
       if(a==='p_edit'){const m=fields(cur&&!cur.x?cur:{});await L.kv1('HSET','bf:places',id,JSON.stringify(m));await drop();return L.ok(res,{ok:true})}
       if(a==='p_del'){if(base)await L.kv1('HSET','bf:places',id,JSON.stringify({x:1}));else await L.kv1('HDEL','bf:places',id);await drop();return L.ok(res,{ok:true})}
       return L.err(res,400,'action')}
+    /* ---------- formules payantes : réglages, revenus, paiements déclarés par les boutiques ---------- */
+    if(typeof a==='string'&&a.startsWith('m_')){const M=await L.money(true),n=(x,lo,hi,d)=>{const v=Math.round(+x);return isFinite(v)?Math.max(lo,Math.min(hi,v)):d},t80=(x,k)=>String(x==null?'':x).replace(/[\u0000-\u001f<>]/g,' ').trim().slice(0,k);
+      const shopsAll=async()=>{const all=await L.kv1('HGETALL','bf:shops')||[],o=[];for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);if(r&&r.id)o.push(r)}catch(e){}}return o};
+      const markPaid=async(r,mons,m)=>{r.fp=[...new Set([...(r.fp||[]),...mons])].sort().slice(-36);r.log=[...(r.log||[]),{t:Date.now(),m}].slice(-30);await L.putShop(r)};
+      if(a==='m_cfg'){const c=b.cfg&&typeof b.cfg==='object'?b.cfg:{},X=L.moneyFix(M);
+        if(c.launch!=null)X.launch=!!c.launch;
+        if(c.subs){if(c.subs.on!=null)X.subs.on=!!c.subs.on;for(const k of L.PLAN_IDS){const P=(c.subs.plans||{})[k];if(!P)continue;const q=X.subs.plans[k];if(P.p!=null)q.p=k==='gratuit'?0:n(P.p,0,1e7,q.p);if(P.prod!=null)q.prod=n(P.prod,0,1e6,q.prod);if(P.vend!=null)q.vend=n(P.vend,0,1000,q.vend)}}
+        if(c.found){if(c.found.on!=null)X.found.on=!!c.found.on;if(c.found.pct!=null)X.found.pct=n(c.found.pct,1,100,50);if(c.found.until!=null)X.found.until=n(c.found.until,0,4102444800000,0)}
+        for(const k of['com','dlv'])if(c[k]){if(c[k].on!=null)X[k].on=!!c[k].on;if(c[k].pct!=null)X[k].pct=Math.max(0,Math.min(50,Math.round((+c[k].pct||0)*10)/10))}
+        if(c.momo){if(c.momo.on!=null)X.momo.on=!!c.momo.on;if(c.momo.name!=null)X.momo.name=t80(c.momo.name,40);if(c.momo.num!=null)X.momo.num=t80(c.momo.num,30);if(c.momo.holder!=null)X.momo.holder=t80(c.momo.holder,60)}
+        if(X.momo.on&&!X.momo.num)return L.err(res,400,'momo');
+        await L.kv1('SET','bf:money',JSON.stringify(X));await L.money(true);await L.kv1('DEL','bf:mk:feed4').catch(()=>{});return L.ok(res,{cfg:X})}
+      if(a==='m_get'){const shops=await shopsAll(),now=Date.now(),plans={},fees={};let est=0;
+        for(const r of shops){const ep=L.effPlan(r),pay=r.status==='active'&&!(r.exp&&now>r.exp)&&r.plan&&r.plan!=='gratuit'&&r.plan!=='essai';plans[ep]=(plans[ep]||0)+1;
+          if(pay){const P=M.subs.plans[r.plan];if(P)est+=Math.round(P.p*(L.founder(r)?(100-M.found.pct)/100:1))}}
+        const withNs=shops.filter(r=>r.ns);
+        for(let i=0;i<withNs.length;i+=40){const part=withNs.slice(i,i+40),vals=await L.pipe(part.map(r=>['HGET',r.ns+':d',r.id+'_orders']));
+          part.forEach((r,j)=>{let O;try{O=JSON.parse(vals[j]||'null')}catch(e){O=null}for(const o of(O&&Array.isArray(O.list)?O.list:[])){if(!o||!o.bf||typeof o.bf!=='object')continue;
+            const mon=new Date(o.done||o.t||0).toISOString().slice(0,7),F=fees[r.id]=fees[r.id]||{sid:r.id,shop:r.name||'',tel:r.tel||'',fp:r.fp||[],m:{}},x=F.m[mon]=F.m[mon]||{n:0,ca:0,da:0,wait:0};
+            if(o.st==='livree'){x.n++;x.ca+=+o.bf.ca||0;x.da+=+o.bf.da||0}else if(o.st!=='refusee')x.wait++}})}
+        const ra=await L.kv1('HGETALL','bf:payreq')||[],reqs=[];for(let i=0;i<ra.length;i+=2){try{reqs.push(JSON.parse(ra[i+1]))}catch(e){}}reqs.sort((x,y)=>(x.st==='att'?0:1)-(y.st==='att'?0:1)||y.t-x.t);
+        return L.ok(res,{cfg:M,plans,est,paying:shops.filter(r=>r.status==='active'&&!(r.exp&&now>r.exp)&&r.plan&&!['gratuit','essai'].includes(r.plan)).length,shops:shops.length,
+          founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),vcfg:await require('./video.js').vcfg(),now})}
+      if(a==='m_fee'){const r=await L.getShop(String(b.sid||''));if(!r)return L.err(res,404,'shop');const mons=(Array.isArray(b.mons)?b.mons:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x))).slice(0,24);if(!mons.length)return L.err(res,400,'mons');
+        await markPaid(r,mons,'Frais de service réglés : '+mons.join(', ')+(b.amt?' · '+n(b.amt,0,1e9,0):''));return L.ok(res,{ok:true,fp:r.fp})}
+      if(a==='m_req'){const id=String(b.id||''),raw=await L.kv1('HGET','bf:payreq',id);if(!raw)return L.err(res,404,'req');const q=JSON.parse(raw);if(q.st!=='att')return L.err(res,409,'done');
+        const r=await L.getShop(q.sid);if(!r)return L.err(res,404,'shop');const now=Date.now();
+        if(b.op==='ok'){if(q.kind==='abo'){const m=n(b.months||q.months,1,36,1),plan=L.PLAN_IDS.includes(b.plan||q.plan)&&(b.plan||q.plan)!=='gratuit'?(b.plan||q.plan):'starter';
+            r.plan=plan;r.status='active';r.exp=Math.max(now,r.exp||0)+m*30*L.DAY;r.log=[...(r.log||[]),{t:now,m:`Paiement reçu (${q.amt}${q.ref?' · réf. '+q.ref:''}) : abonnement ${PLANS[plan]} activé pour ${m} mois`}].slice(-30);await L.putShop(r)}
+          else await markPaid(r,q.mons||[],'Paiement reçu ('+q.amt+(q.ref?' · réf. '+q.ref:'')+') : frais de service '+(q.mons||[]).join(', '));
+          q.st='ok'}
+        else if(b.op==='no'){q.st='no';q.why=t80(b.why,160);r.log=[...(r.log||[]),{t:now,m:'Paiement déclaré non retrouvé'+(q.why?' · '+q.why:'')}].slice(-30);await L.putShop(r)}else return L.err(res,400,'op');
+        q.rt=now;await L.kv1('HSET','bf:payreq',id,JSON.stringify(q));return L.ok(res,{req:q})}
+      return L.err(res,400,'action')}
     if(a==='list'){const all=await L.kv1('HGETALL','bf:shops')||[],S=await L.settings(),list=[];
-      for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);r.hasSk=!!r.sk;delete r.sk;delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
-      list.sort((x,y)=>(y.seen||0)-(x.seen||0));return L.ok(res,{list,settings:S,now:Date.now()})}
+      for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);r.hasSk=!!r.sk;r.ep=L.effPlan(r);r.fd=L.founder(r);delete r.sk;delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
+      list.sort((x,y)=>(y.seen||0)-(x.seen||0));return L.ok(res,{list,settings:S,g:L.grace()?1:0,now:Date.now()})}
     if(a==='settings'){const S=await L.settings();if(b.contact!=null)S.contact=String(b.contact).slice(0,80);if(b.payUrl!=null){const u=String(b.payUrl).trim().slice(0,300);if(u&&!/^https:\/\/[^\s<>"']+$/i.test(u))return L.err(res,400,'bad_url');S.payUrl=u}if(b.trialDays!=null)S.trialDays=Math.max(1,Math.min(90,Math.round(+b.trialDays)||14));if(b.al&&typeof b.al==='object'){const al={};for(const k of['nouvelle','acceptee','prete','livraison','remise']){const v=Math.round(+b.al[k]);if(v>=1&&v<=10080)al[k]=v}S.al={...S.al,...al}}await L.kv1('SET','bf:settings',JSON.stringify(S));return L.ok(res,{settings:S})}
     if(a==='reveal'||a==='resetpin'){const r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');if(!r.sk||!r.ns)return L.err(res,409,'no_sync');const now=Date.now();
       /* chaque intervention a un motif, reste dans l'historique de la boutique et s'affiche chez son propriétaire */

@@ -38,11 +38,35 @@ const putShop=r=>kv1('HSET','bf:shops',r.id,JSON.stringify(r));
 /* délais d'alerte (minutes) : une commande restée plus longtemps à la même étape est signalée en retard */
 const AL={nouvelle:15,acceptee:60,prete:120,livraison:120,remise:1440};
 async function settings(){const v=await kv1('GET','bf:settings');const S=Object.assign({trialDays:14,contact:''},v?JSON.parse(v):{});S.al={...AL,...(S.al||{})};return S}
-const isRO=r=>!!r&&(r.status==='blocked'||(r.exp&&Date.now()>r.exp));
-const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',al:(S&&S.al)||AL,sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
+/* ---------- formules payantes : tout est éteint par défaut, rien ne change tant qu'un interrupteur n'est pas allumé ----------
+   launch : lancement gratuit, aucune boutique ne passe en lecture seule à la fin de son essai ou de son abonnement
+   subs   : abonnements Pro (offres et prix) ; à l'échéance la boutique passe à l'offre Gratuite, limitée, au lieu de la lecture seule
+   found  : prix « membres fondateurs » (remise en %) pour les boutiques inscrites avant une date
+   com    : commission (%) sur les commandes en ligne du Marché, jamais sur les ventes en caisse
+   dlv    : part (%) sur les frais de livraison des commandes du Marché
+   momo   : numéro Mobile Money où les boutiques paient (en attendant un prestataire de paiement branché) */
+const PLAN_IDS=['gratuit','starter','pro','business'];
+const MDEF=()=>({launch:false,subs:{on:false,plans:{gratuit:{p:0,prod:100,vend:1},starter:{p:2000,prod:0,vend:3},pro:{p:5000,prod:0,vend:10},business:{p:15000,prod:0,vend:0}}},
+  found:{on:false,pct:50,until:0},com:{on:false,pct:3},dlv:{on:false,pct:10},momo:{on:false,name:'',num:'',holder:''}});
+let MONEY=null,MONEY_T=0;
+function moneyFix(o){const d=MDEF(),x=o&&typeof o==='object'?o:{};const M={...d,...x,subs:{...d.subs,...(x.subs||{}),plans:{}},found:{...d.found,...(x.found||{})},com:{...d.com,...(x.com||{})},dlv:{...d.dlv,...(x.dlv||{})},momo:{...d.momo,...(x.momo||{})}};
+  for(const k of PLAN_IDS)M.subs.plans[k]={...d.subs.plans[k],...(((x.subs||{}).plans||{})[k]||{})};return M}
+async function money(fresh){if(!fresh&&MONEY&&Date.now()-MONEY_T<60000)return MONEY;let v=null;try{v=JSON.parse(await kv1('GET','bf:money')||'null')}catch(e){}MONEY=moneyFix(v);MONEY_T=Date.now();return MONEY}
+const moneyNow=()=>MONEY||moneyFix(null);
+/* sans lecture seule à l'échéance : lancement gratuit ou abonnements allumés (la boutique continue en offre Gratuite) */
+const grace=()=>{const M=moneyNow();return!!(M.launch||M.subs.on)};
+const expired=r=>!!(r&&r.exp&&Date.now()>r.exp);
+const isRO=r=>!!r&&(r.status==='blocked'||(expired(r)&&!grace()));
+/* offre réellement appliquée : à l'échéance, avec les abonnements allumés, c'est l'offre Gratuite */
+const effPlan=r=>!r?'gratuit':expired(r)&&r.status!=='blocked'&&grace()?(moneyNow().subs.on?'gratuit':'essai'):(r.plan||'gratuit');
+const founder=r=>{const F=moneyNow().found;return!!(F.on&&r&&r.created&&(!F.until||r.created<F.until))};
+/* ce que l'application Pro reçoit des réglages : seulement ce qui est allumé */
+function mPub(r){const M=moneyNow(),o={};if(M.subs.on)o.subs={plans:M.subs.plans,...(founder(r)?{fd:M.found.pct}:{})};if(M.com.on)o.com=M.com.pct;if(M.dlv.on)o.dlv=M.dlv.pct;
+  if(M.momo.on&&M.momo.num)o.momo={name:M.momo.name,num:M.momo.num,holder:M.momo.holder};return o}
+const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),g:grace()?1:0,ep:effPlan(r),m:mPub(r),fp:(r.fp||[]).slice(-24),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',al:(S&&S.al)||AL,sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
 /* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
    bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
 async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a'}}
-module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,ok,err,hotp,b32dec};
+module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,ok,err,hotp,b32dec};
