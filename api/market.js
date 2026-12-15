@@ -39,7 +39,7 @@ async function imgIdx(sid){const a=await L.kv1('HGETALL','bf:mkimgi:'+sid)||[],m
 const today=()=>new Date(Date.now()+0).toISOString().slice(0,10);
 const promoOf=p=>{const v=Math.round(+p.mpro||0);if(!(v>0)||!(v<+p.price))return 0;if(p.mpend&&/^\d{4}-\d{2}-\d{2}$/.test(p.mpend)&&p.mpend<today())return 0;return v};
 function pubItems(P,O,IX,sid){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>{const pr=promoOf(p);const main=typeof p.img==='string'&&IMG_RE.test(p.img)?imgUrl(sid,p.id,0,vOf(p.img)):'',ex=((IX&&IX[p.id])||[]).map((v,i)=>v?imgUrl(sid,p.id,i+1,v):'').filter(Boolean);
-  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:pr||+p.price,...(pr?{old:+p.price,pend:/^\d{4}-\d{2}-\d{2}$/.test(p.mpend||'')?p.mpend:''}:{}),t0:+p.t0||0,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600),car:carOf(p.mcar)}})}
+  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:pr||+p.price,...(!pr&&negOf(p)?{neg:1}:{}),...(pr?{old:+p.price,pend:/^\d{4}-\d{2}-\d{2}$/.test(p.mpend||'')?p.mpend:''}:{}),t0:+p.t0||0,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600),car:carOf(p.mcar)}})}
 /* caractéristiques saisies par le commerçant : « Poids : 5 kg », une par ligne */
 const carOf=t=>String(t||'').split(/\r?\n/).map(l=>l.replace(/[\u0000-\u001f]/g,' ').trim()).filter(Boolean).slice(0,12).map(l=>{const m=l.match(/^([^:]{1,40}?)\s*:\s*(.+)$/);return m?[m[1].trim().slice(0,40),m[2].trim().slice(0,80)]:['',l.slice(0,100)]});
 async function imgGet(q,res){const id=String(q.id||''),pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{4,40}$/.test(id)||!/^[\w-]{1,40}$/.test(pid)||i<0||i>3)return L.err(res,400,'img');
@@ -79,7 +79,15 @@ const pubUser=u=>({email:u.email,name:u.name||'',tel:u.tel||'',adr:u.adr||'',ord
 const cleanFav=a=>(Array.isArray(a)?a:[]).map(x=>String(x||'')).filter(x=>/^[\w-]{4,40}\|[\w-]{1,40}$/.test(x)).slice(-200);
 const cleanFol=a=>[...new Set((Array.isArray(a)?a:[]).map(x=>String(x||'')).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(-100);
 async function account(a,q,req,res){
-  if(a==='cfg')return L.ok(res,{mail:mailOk()});
+  if(a==='cfg')return L.ok(res,{mail:mailOk(),tel:1});
+  /* connexion par numéro de téléphone et code secret (4 à 6 chiffres), sans e-mail : le compte est créé à la première connexion */
+  if(a==='tlogin'){if(req.method!=='POST')return L.err(res,405,'method');const raw=String(q.tel||'').trim(),dg=raw.replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
+    const pin=String(q.pin||'');if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mktl:'+ip,30,3600))return L.err(res,429,'too_many');
+    const e='tel:'+dg,K='bf:mkpin:'+L.sha(e),FK='bf:rl:mktf:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}
+    if(!r){if(!q.create)return L.err(res,404,'new');const salt=L.rnd(8);r={s:salt,h:L.pwHash(pin,salt),t:Date.now()};await L.kv1('SET',K,JSON.stringify(r))}
+    else{if((+await L.kv1('GET',FK)||0)>=8)return L.err(res,429,'locked');if(!L.same(r.h,L.pwHash(pin,r.s))){await L.limited('mktf:'+L.sha(e),8,3600);return L.err(res,401,'pin')}}
+    const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);
+    const u=addOrd(await getUser(e),q.orders);if(!u.tel)u.tel=s(raw,30);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
   if(a==='login'){if(req.method!=='POST')return L.err(res,405,'method');if(!mailOk())return L.err(res,503,'mail');const e=emailOf(q.email);if(!e)return L.err(res,400,'email');
     const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkl:'+ip,20,3600)||await L.limited('mkle:'+L.sha(e),5,3600))return L.err(res,429,'too_many');
     const code=String(L.crypto.randomInt(100000,1000000));await L.pipe([['SET','bf:mkc:'+L.sha(e),JSON.stringify({h:L.sha('code:'+code),n:0})],['EXPIRE','bf:mkc:'+L.sha(e),900]]);
@@ -95,7 +103,7 @@ async function account(a,q,req,res){
   if(a==='mesave'){if(req.method!=='POST')return L.err(res,405,'method');const u=addOrd(await getUser(e),q.orders);if(isO(q.prof)){u.name=s(q.prof.name,60);u.tel=s(q.prof.tel,30).replace(/[^\d+ ]/g,'');u.adr=s(q.prof.adr,160)}if(Array.isArray(q.fav))u.fav=cleanFav(q.fav);if(Array.isArray(q.fol))u.fol=cleanFol(q.fol);await putUser(e,u);return L.ok(res,{user:pubUser(u)})}
   if(a==='logout'){await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
   return L.err(res,400,'action')}
-const ACC=['cfg','login','verify','me','mesave','logout'];
+const ACC=['cfg','login','verify','me','mesave','logout','tlogin'];
 /* ---------- accueil du marché : toutes les boutiques et tous leurs articles, gardés 2 minutes en mémoire ---------- */
 const FEED_K='bf:mk:feed4';
 const pad2=n=>String(n).padStart(2,'0'),mkey=d=>d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1);
@@ -175,6 +183,24 @@ async function rate(q,req,res){if(req.method!=='POST')return L.err(res,405,'meth
   if(!o||!/^[0-9a-f]{16,40}$/.test(tk)||!L.same(o.tkh||'',L.sha(tk)))return L.err(res,403,'order');if(!(o.st==='remise'||o.st==='livree'))return L.err(res,409,'state');if(n<1||n>5)return L.err(res,400,'n');
   await L.kv1('HSET','bf:mkrate:'+id,o.id,String(n));const a=await L.kv1('HVALS','bf:mkrate:'+id)||[];const S0=a.reduce((t,v)=>t+(+v||0),0);
   await L.kv1('HSET','bf:mkrt',id,JSON.stringify({n:a.length,s:S0}));return L.ok(res,{rt:rtOf(JSON.stringify({n:a.length,s:S0}))})}
+/* ---------- marchandage : la boutique fixe un prix plancher (jamais montré) ; au-dessus il est accepté tout de suite,
+   en dessous la boutique répond par un dernier prix, entre l'offre et le prix affiché. Trois offres par article et par jour. ---------- */
+const negOf=p=>{const m=Math.round(+p.pmin||0);return m>0&&m<+p.price?m:0};
+const stepOf=v=>v>=20000?500:v>=5000?100:v>=1000?50:25;
+async function offer(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkof:'+ip,60,3600))return L.err(res,429,'too_many');
+  const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const sid=d.T.shop.id,pid=String(q.pid||''),p=(d.P.list||[]).find(x=>isO(x)&&x.id===pid&&x.pub&&+x.price>0);if(!p)return L.err(res,404,'item');
+  const min=negOf(p);if(!min||promoOf(p))return L.err(res,409,'noneg');const v=Math.round(+q.price||0);if(!(v>0))return L.err(res,400,'price');
+  if(await L.limited('mkofi:'+ip+':'+sid+':'+pid,3,86400))return L.err(res,429,'too_many');
+  const put=async price=>{const tk=L.rnd(8);await L.kv1('SET','bf:off:'+tk,JSON.stringify({sid,pid,price,t:Date.now()}),'EX','86400');return tk};
+  if(v>=min){const price=Math.min(v,+p.price);return L.ok(res,{ok:1,price,tk:await put(price),until:Date.now()+L.DAY})}
+  const st=stepOf(+p.price),c=Math.min(+p.price,Math.max(min,Math.ceil((v+(+p.price))/2/st)*st));return L.ok(res,{ok:0,counter:c,tk:await put(c),until:Date.now()+L.DAY})}
+/* note du livreur donnée par le client après la remise */
+async function crate(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkcr:'+ip,40,3600))return L.err(res,429,'too_many');
+  const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const sid=d.T.shop.id,o=(d.O.list||[]).find(x=>isO(x)&&x.id===String(q.o||'')),tk=String(q.tk||''),n=Math.round(+q.n||0);
+  if(!o||!/^[0-9a-f]{16,40}$/.test(tk)||!L.same(o.tkh||'',L.sha(tk)))return L.err(res,403,'order');if(!(o.st==='remise'||o.st==='livree'))return L.err(res,409,'state');if(n<1||n>5)return L.err(res,400,'n');
+  const cid=String((isO(o.rem)&&o.rem.cid)||(isO(o.cour)&&o.cour.id)||'');if(!/^c[0-9a-f]{12}$/.test(cid))return L.err(res,409,'cour');
+  await L.kv1('HSET','bf:cratev:'+cid,sid+'|'+o.id,String(n));const a=await L.kv1('HVALS','bf:cratev:'+cid)||[],S0=a.reduce((t,v)=>t+(+v||0),0);
+  await L.kv1('HSET','bf:crt',cid,JSON.stringify({n:a.length,s:S0}));return L.ok(res,{rt:{n:a.length,a:Math.round(S0/a.length*10)/10}})}
 /* le client répond à la proposition de la boutique (quantités ajustées, article remplacé) : il l'accepte ou la refuse */
 async function oprop(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkp:'+ip,40,3600))return L.err(res,429,'too_many');
   const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const sid=d.T.shop.id,oid=String(q.o||''),tk=String(q.tk||''),yes=!!q.ok;if(!/^[0-9a-f]{16,40}$/.test(tk))return L.err(res,403,'order');
@@ -236,6 +262,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='logo')return await logoGet(q,res);
     if(a==='rate')return await rate(q,req,res);
     if(a==='oprop')return await oprop(q,req,res);
+    if(a==='offer')return await offer(q,req,res);
+    if(a==='crate')return await crate(q,req,res);
     if(a==='orep')return await orep(q,req,res);
     if(a==='imgput'||a==='imgdel'){if(req.method!=='POST')return L.err(res,405,'method');return await imgSet(q,res,a==='imgdel')}
     if(a==='imgs'){const id=String(q.id||'');if(!/^[\w-]{4,40}$/.test(id))return L.err(res,400,'id');const IX=await imgIdx(id),out={};for(const[k,v]of Object.entries(IX))out[k]=(v||[]).map((x,j)=>x?imgUrl(id,k,j+1,x):'');return L.ok(res,{list:out})}
@@ -243,6 +271,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{id:s(o.cour.id,20),name:s(o.cour.name,60),tel:s(o.cour.tel,30),ok:+o.cour.ok||0}:null,arr:o.st==='livraison'?+o.arr||0:0,pay:o.rem&&o.rem.pay||'',disp:o.disp||null})}
       /* position du livreur, seulement pendant la livraison et si elle a moins de 15 minutes */
       const en=out.filter(o=>o.st==='livraison'&&o.cour&&o.cour.id);if(en.length){const pv=await L.kv1('HMGET','bf:cpos',...en.map(o=>o.cour.id))||[];en.forEach((o,j)=>{try{const p=JSON.parse(pv[j]||'null');if(p&&Date.now()-p.t<15*6e4)o.pos={lat:p.lat,lng:p.lng,t:p.t}}catch(e){}})}
+      {const cids=[...new Set(out.filter(o=>o.cour&&o.cour.id).map(o=>o.cour.id))];if(cids.length){const[rv,cv]=await Promise.all([L.kv1('HMGET','bf:crt',...cids),L.kv1('HMGET',d.r.ns+':cour',...cids)]);const R={},C={};cids.forEach((c,i)=>{try{const x=JSON.parse((rv||[])[i]||'null');if(x&&x.n>0)R[c]={n:x.n,a:Math.round(x.s/x.n*10)/10}}catch(e){}try{C[c]=JSON.parse((cv||[])[i]||'null')}catch(e){}});
+        out.forEach(o=>{if(!o.cour||!o.cour.id)return;const x=C[o.cour.id];if(R[o.cour.id])o.cour.rt=R[o.cour.id];if(x&&x.pl)o.cour.pl=s(x.pl,20);if(x&&x.phv)o.cour.ph='/api/ops?a=cph&id='+encodeURIComponent(x.cid)+'&v='+x.phv})}}
       out.forEach(o=>{if(o.cour)delete o.cour.id});
       /* vendeur mobile : sa position du moment, pour aller vers lui ou le voir arriver (commande en cours seulement) */
       if(kindOf(d.T.shop)==='mobile'){const sid0=d.T.shop.id,p=(await livePos([sid0]))[sid0];out.forEach(o=>{o.mob=1;if(p&&OPEN.includes(o.st))o.spos=p})}
@@ -259,10 +289,12 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       /* repère de livraison (note vocale, photo du portail) : gardé à part, la commande n'en porte que la trace */
       let rp=null;if(mode==='livraison'&&isO(q.rep)){try{rp=await PX.repPut(id,oid,q.rep)}catch(e){rp=null}}
       if(await L.limited('mks:'+id,200,86400))return L.err(res,429,'too_many');
+      /* prix obtenus en marchandant (valables 24 h, pour cet article de cette boutique) */
+      const OFF={};{const tks=[...new Set(want.map(w=>isO(w)?String(w.off||''):'').filter(x=>/^[0-9a-f]{16}$/.test(x)))].slice(0,60);if(tks.length){const v=await L.kv1('MGET',...tks.map(t=>'bf:off:'+t))||[];tks.forEach((t,i)=>{try{const o=JSON.parse(v[i]||'null');if(o&&o.sid===id)OFF[t]=o}catch(e){}})}}
       /* écriture sans perte : le stock et les commandes sont relus juste avant d'enregistrer */
       const ok=await L.update(d.D,d.R,id+'_orders',raw=>{let O;try{O=JSON.parse(raw||'null')||{list:[],seq:0}}catch(e){O={list:[],seq:0}}O.list=Array.isArray(O.list)?O.list:[];
         const items=pubItems(d.P,O),by=new Map(items.map(i=>[i.id,i])),lines=[];bad=null;
-        for(const w of want){const it=isO(w)&&by.get(String(w.pid));const n=Math.round((+w.qty||0)*1000)/1000;if(!it||!(n>0)){bad={error:'item'};return}if(n>it.avail+1e-9){bad={error:'stock',name:it.name,avail:it.avail};return}lines.push({pid:it.id,name:it.name,unit:it.unit,qty:n,price:it.price})}
+        for(const w of want){const it=isO(w)&&by.get(String(w.pid));const n=Math.round((+w.qty||0)*1000)/1000;if(!it||!(n>0)){bad={error:'item'};return}if(n>it.avail+1e-9){bad={error:'stock',name:it.name,avail:it.avail};return}const of=OFF[String(w.off||'')],np=of&&of.pid===it.id&&of.price>0&&of.price<it.price?of.price:0;lines.push({pid:it.id,name:it.name,unit:it.unit,qty:n,price:np||it.price,...(np?{neg:it.price}:{})})}
         const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0)),df=mode==='livraison'?dFee(sh,sub,pos):{fee:0,km:null};if(df.far){bad={error:'far',km:df.km,max:sh.dk.x};return}const fee=df.fee;O.seq=(+O.seq||0)+1;
         order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{}),...(rp?{rep:rp}:{}),...bfOf(sub,fee)};
         O.list.push(order);if(O.list.length>800)O.list=O.list.filter(x=>holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
