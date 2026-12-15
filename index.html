@@ -5808,6 +5808,41 @@ try{Object.assign(D,{'Créneaux de livraison et de retrait':'Delivery and pickup
 try{Object.assign(MK_H,{})}catch(e){}
 })();
 
+/* ===================== Liste du stock en PDF (à tout moment) et codes secrets oubliés (super admin) ===================== */
+(()=>{
+function stockPdf(){const adm=isAdm(),W=595,H=842,M=34,now=new Date(),cs=cur().s;const items=P.list.slice().sort((a,b)=>String(a.cat||'').localeCompare(String(b.cat||''),'fr')||String(a.name).localeCompare(String(b.name),'fr'));
+  const cols=adm?[['Article',M,0],['Catégorie',M+190,0],['Stock',M+330,1],['Prix de vente',M+410,1],['Valeur (achat)',W-M,1]]:[['Article',M,0],['Catégorie',M+230,0],['Stock',M+390,1],['Prix de vente',W-M,1]];
+  const P0=v=>v.toFixed(1),money=v=>fmt(v).replace(/[  ]/g,' ');let pages=[],o='',y=0,pg=0;
+  const T=(x,yy,t,sz=9,b=0,col='0.12 0.13 0.25',r=0)=>{t=L(String(t));const xx=r?x-mw(t,sz,b):x;o+=`BT /F${b?2:1} ${sz} Tf ${col} rg ${P0(xx)} ${P0(yy)} Td (${pdfEnc(t)}) Tj ET\n`};
+  const head=()=>{pg++;o='';y=H-M;T(M,y-4,shop.name,15,1);T(W-M,y-4,L('Liste des articles et du stock'),11,1,'0.31 0.36 0.84',1);y-=20;
+    T(M,y,L('Arrêtée le')+' '+now.toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'})+' '+L('à')+' '+now.toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}),9,0,'0.4 0.42 0.5');T(W-M,y,L('Page')+' '+pg,9,0,'0.4 0.42 0.5',1);y-=18;
+    o+=`0.93 0.94 0.98 rg ${M} ${P0(y-5)} ${W-2*M} 17 re f\n`;cols.forEach(([t,x,r])=>T(x+(r?-4:4),y,t,8.5,1,'0.12 0.13 0.25',r));y-=18};
+  head();let nOut=0,nLow=0,vBuy=0,vSell=0;
+  for(const p of items){if(y<M+40){pages.push(o);head()}const s0=st(p),q=+p.qty||0;if(s0==='out')nOut++;else if(s0==='low')nLow++;vBuy+=Math.max(0,q)*(+p.cost||0);vSell+=Math.max(0,q)*(+p.price||0);
+    const col=s0==='out'?'0.77 0.21 0.11':s0==='low'?'0.75 0.45 0.02':'0.12 0.13 0.25';
+    T(cols[0][1]+4,y,fitTxt(p.name,8.8,false,adm?180:220),8.8);T(cols[1][1]+4,y,fitTxt(p.cat||'Divers',8.5,false,adm?130:150),8.5,0,'0.4 0.42 0.5');
+    T(cols[2][1]-4,y,qtxt(q,p.unit)+' '+(p.unit||'')+(s0==='out'?' · '+L('épuisé'):s0==='low'?' · '+L('bas'):''),8.8,s0!=='ok',col,1);T(cols[3][1]-4,y,money(+p.price||0),8.8,0,'0.12 0.13 0.25',1);
+    if(adm)T(cols[4][1]-4,y,money(Math.max(0,q)*(+p.cost||0)),8.8,0,'0.4 0.42 0.5',1);o+=`0.9 0.91 0.95 RG 0.5 w ${M} ${P0(y-5)} m ${W-M} ${P0(y-5)} l S\n`;y-=16}
+  if(y<M+80){pages.push(o);head()}y-=8;
+  T(M,y,items.length+' '+L('articles')+' · '+nOut+' '+L('épuisé(s)')+' · '+nLow+' '+L('en stock bas'),9.5,1);y-=15;
+  T(M,y,L('Valeur du stock au prix de vente')+' : '+money(vSell),9.5);y-=14;if(adm){T(M,y,L('Valeur du stock au prix d’achat')+' : '+money(vBuy),9.5);y-=14}
+  T(M,M-14,L('Boutique Facile · liste tirée de la base à jour au moment de l’impression.'),7.5,0,'0.5 0.52 0.6');pages.push(o);return makePdf(pages)}
+async function stockGo(){let b;try{b=stockPdf()}catch(e){console.warn(e);toast(L('Le PDF n’a pas pu être créé.'));return}const d=new Date(),n='stock-'+d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')+'.pdf';
+  audit('action','Liste du stock tirée en PDF ('+P.list.length+' articles)');await dlBytes(b,n)}
+const _vc4=vCatalogue;vCatalogue=function(){const h=_vc4.apply(this,arguments);return`<div class="actions" style="justify-content:flex-end;margin:0 0 8px"><button type="button" class="btn sm" data-act="x4_stock">📄 ${esc(L('Liste du stock (PDF)'))}</button></div>`+h};
+const _qa4=qaHtml;qaHtml=function(){const h=_qa4.apply(this,arguments);return h.replace('</div></div>',`<button type="button" data-act="x4_stock"><span class="ii">${ic('doc')}</span>${esc(L('Liste du stock'))}</button></div></div>`)};
+/* --- super admin : codes secrets oubliés à envoyer par WhatsApp --- */
+let RQT=0,RQ=[],RQK='';
+const _st4=saTabs;saTabs=function(){const h=_st4.apply(this,arguments);if(Date.now()-RQT>30000&&SA.tok){RQT=Date.now();saCall('rstq').then(j=>{const k=JSON.stringify(j.list||[]);RQ=j.list||[];if(k!==RQK){RQK=k;render()}}).catch(()=>{})}
+  if(!RQ.length)return h;return`<div class="lic warn" role="status" style="display:block"><b>🔑 ${RQ.length} client(s) du Marché attendent un code pour changer leur code secret</b><small style="display:block">Valable 15 minutes. Envoyez-le par WhatsApp au numéro du client, puis touchez « Envoyé ».</small>
+   ${RQ.map(x=>`<div class="row" style="align-items:center"><div class="grow"><b data-notr>${esc(x.tel)}</b><small>${esc(dstr(x.t))}${x.err?' · l’envoi automatique a échoué':''}</small></div><a class="btn sm main" href="${esc(waUrl(x.tel,'Boutique Facile : votre code pour changer votre code secret est '+x.code+'. Il est valable 15 minutes. Ne le donnez à personne.'))}" target="_blank" rel="noopener">WhatsApp</a><button type="button" class="btn sm" data-act="x4_rst" data-v="${esc(x.dg)}">Envoyé</button></div>`).join('')}</div>`+h};
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act^="x4_"]');if(!el)return;e.preventDefault();e.stopPropagation();const a=el.dataset.act;
+  if(a==='x4_stock')return stockGo();
+  if(a==='x4_rst'){try{await saCall('rstdone',{dg:el.dataset.v});RQ=RQ.filter(x=>x.dg!==el.dataset.v);RQK=JSON.stringify(RQ);render()}catch(x){toast('Action impossible.')}}},true);
+try{Object.assign(D,{'Liste des articles et du stock':'Item and stock list','Arrêtée le':'As of','à':'at','Page':'Page','Article':'Item','Catégorie':'Category','Stock':'Stock','Prix de vente':'Selling price','Valeur (achat)':'Value (cost)','épuisé':'out','bas':'low','articles':'items','épuisé(s)':'out of stock','en stock bas':'low in stock',
+ 'Valeur du stock au prix de vente':'Stock value at selling price','Valeur du stock au prix d’achat':'Stock value at cost price','Boutique Facile · liste tirée de la base à jour au moment de l’impression.':'Boutique Facile · list taken from the up-to-date database at printing time.','Le PDF n’a pas pu être créé.':'The PDF could not be created.','Liste du stock (PDF)':'Stock list (PDF)','Liste du stock':'Stock list'})}catch(e){}
+})();
+
 }
 </script>
 <style>

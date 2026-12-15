@@ -1,5 +1,5 @@
 /* Boutique Facile · Marché en ligne : boutiques et articles publiés, commandes des clients · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js'),PX=require('./_plus.js'),V3=require('./_v3.js');
+const L=require('./_lib.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js'),PX=require('./_plus.js'),V3=require('./_v3.js'),WA=require('./_wa.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
@@ -88,6 +88,18 @@ async function account(a,q,req,res){
     else{if((+await L.kv1('GET',FK)||0)>=8)return L.err(res,429,'locked');if(!L.same(r.h,L.pwHash(pin,r.s))){await L.limited('mktf:'+L.sha(e),8,3600);return L.err(res,401,'pin')}}
     const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);
     const u=addOrd(await getUser(e),q.orders);if(!u.tel)u.tel=s(raw,30);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
+  /* code secret oublié : un code à 6 chiffres envoyé par WhatsApp (API WhatsApp si elle est configurée, sinon par l'assistance depuis l'espace super admin) */
+  if(a==='treset1'){if(req.method!=='POST')return L.err(res,405,'method');const raw=String(q.tel||'').trim(),dg=raw.replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
+    const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkr1:'+ip,10,3600)||await L.limited('mkr1t:'+dg,3,3600))return L.err(res,429,'too_many');
+    const e='tel:'+dg,ex=await L.kv1('GET','bf:mkpin:'+L.sha(e));const via=WA.on()?'auto':'admin';if(!ex)return L.ok(res,{ok:1,via});
+    const code=String(L.crypto.randomInt(100000,1000000));await L.kv1('SET','bf:mkrst:'+L.sha(e),JSON.stringify({h:L.sha('rst:'+code),n:0,t:Date.now()}),'EX','900');
+    if(via==='auto'){try{await WA.code(dg,code)}catch(x){await L.kv1('HSET','bf:rstq',dg,JSON.stringify({tel:raw,dg,code,t:Date.now(),err:1}));return L.ok(res,{ok:1,via:'admin'})}}
+    else await L.kv1('HSET','bf:rstq',dg,JSON.stringify({tel:raw,dg,code,t:Date.now()}));return L.ok(res,{ok:1,via})}
+  if(a==='treset2'){if(req.method!=='POST')return L.err(res,405,'method');const dg=String(q.tel||'').replace(/\D/g,'').replace(/^00/,''),e='tel:'+dg,pin=String(q.pin||''),c=String(q.code||'').trim();
+    if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const K='bf:mkrst:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}if(!r)return L.err(res,410,'expired');
+    if(r.n>=5){await L.kv1('DEL',K);return L.err(res,410,'expired')}if(!L.same(r.h,L.sha('rst:'+c))){r.n++;await L.kv1('SET',K,JSON.stringify(r),'EX','900');return L.err(res,401,'code')}
+    const salt=L.rnd(8);await L.pipe([['SET','bf:mkpin:'+L.sha(e),JSON.stringify({s:salt,h:L.pwHash(pin,salt),t:Date.now()})],['DEL',K],['DEL','bf:rl:mktf:'+L.sha(e)],['HDEL','bf:rstq',dg]]);
+    const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);const u=addOrd(await getUser(e),q.orders);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
   if(a==='login'){if(req.method!=='POST')return L.err(res,405,'method');if(!mailOk())return L.err(res,503,'mail');const e=emailOf(q.email);if(!e)return L.err(res,400,'email');
     const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkl:'+ip,20,3600)||await L.limited('mkle:'+L.sha(e),5,3600))return L.err(res,429,'too_many');
     const code=String(L.crypto.randomInt(100000,1000000));await L.pipe([['SET','bf:mkc:'+L.sha(e),JSON.stringify({h:L.sha('code:'+code),n:0})],['EXPIRE','bf:mkc:'+L.sha(e),900]]);
@@ -103,7 +115,7 @@ async function account(a,q,req,res){
   if(a==='mesave'){if(req.method!=='POST')return L.err(res,405,'method');const u=addOrd(await getUser(e),q.orders);if(isO(q.prof)){u.name=s(q.prof.name,60);u.tel=s(q.prof.tel,30).replace(/[^\d+ ]/g,'');u.adr=s(q.prof.adr,160)}if(Array.isArray(q.fav))u.fav=cleanFav(q.fav);if(Array.isArray(q.fol))u.fol=cleanFol(q.fol);await putUser(e,u);return L.ok(res,{user:pubUser(u)})}
   if(a==='logout'){await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
   return L.err(res,400,'action')}
-const ACC=['cfg','login','verify','me','mesave','logout','tlogin'];
+const ACC=['cfg','login','verify','me','mesave','logout','tlogin','treset1','treset2'];
 /* ---------- accueil du marché : toutes les boutiques et tous leurs articles, gardés 2 minutes en mémoire ---------- */
 const FEED_K='bf:mk:feed4';
 const pad2=n=>String(n).padStart(2,'0'),mkey=d=>d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1);
