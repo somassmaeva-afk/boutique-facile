@@ -260,7 +260,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       list.sort((x,y)=>(y.t||0)-(x.t||0));const out=list.slice(0,300);
       /* photo de couverture de chaque boutique (les 60 premières) */
       await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:await liveList(out)})}
-    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=(await liveList([pubShop(d.T,IX)]))[0];sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=(await liveList([pubShop(d.T,IX)]))[0];sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));{const ex=require('./_ship.js').exOf(d.T.shop.mk);if(ex)sh.ex=ex}return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
     /* positions du moment des vendeurs mobiles (le point qui bouge sur la carte), demandées toutes les 30 secondes */
     if(a==='live'){const ids=[...new Set(String(q.ids||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,40);return L.ok(res,{live:await livePos(ids),now:Date.now()})}
     /* le vendeur mobile partage sa position (« Je suis en vente ») ou l'arrête (« J'arrête ») : code de la boutique, administrateur ou vendeur */
@@ -275,6 +275,10 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     /* annuaire des marchés : pays, villes, marchés (gardé 5 minutes en mémoire) */
     if(a==='places')return L.ok(res,await places());
     if(a==='mkt')return await market(q,res);
+    /* commande avec expédition par transporteur (autre ville ou autre pays) : voir _ship.js */
+    if(a==='xorder')return await require('./_ship.js').order(q,req,res,{shopData,pubShop,pubItems,holds,bfOf,pubOrder,after:async(id,order,tk,sh,q,cl)=>{
+      try{const e=q.ses&&await sesUser(q.ses);if(e){const u=addOrd(await getUser(e),[{sid:id,id:order.id,tk,no:order.no,t:order.t,shop:sh.name,tel:sh.tel,cur:sh.cur}]);if(!u.name)u.name=cl.name;if(!u.tel)u.tel=cl.tel;await putUser(e,u)}}catch(x){}
+      try{await AL.newOrder(id,order,sh)}catch(x){}try{await require('./video.js').attrib(id,order,q.vat)}catch(x){}}});
     /* un commerçant propose un marché qui manque : le super administrateur le valide */
     if(a==='psug'){if(req.method!=='POST')return L.err(res,405,'method');const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return L.err(res,403,'key');const ko=await L.keyOf(k);if(!ko||ko.r!=='a')return L.err(res,403,'role');
       const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec||L.isRO(rec))return L.err(res,403,'shop');
@@ -297,7 +301,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='imgput'||a==='imgdel'){if(req.method!=='POST')return L.err(res,405,'method');return await imgSet(q,res,a==='imgdel')}
     if(a==='imgs'){const id=String(q.id||'');if(!/^[\w-]{4,40}$/.test(id))return L.err(res,400,'id');const IX=await imgIdx(id),out={};for(const[k,v]of Object.entries(IX))out[k]=(v||[]).map((x,j)=>x?imgUrl(id,k,j+1,x):'');return L.ok(res,{list:out})}
     if(a==='track'){try{await AL.tick()}catch(x){}const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const tk=String(q.tk||''),ids=String(q.o||'').split(',').slice(0,20),out=[];
-      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{id:s(o.cour.id,20),name:s(o.cour.name,60),tel:s(o.cour.tel,30),ok:+o.cour.ok||0}:null,arr:o.st==='livraison'?+o.arr||0:0,pay:o.rem&&o.rem.pay||'',disp:o.disp||null})}
+      for(const oid of ids){const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);if(o&&/^[0-9a-f]{16,40}$/.test(tk)&&L.same(o.tkh||'',L.sha(tk)))out.push({...pubOrder(o),...require('./_ship.js').pub(o,d.T.shop.mk),h:(Array.isArray(o.h)?o.h:[]).slice(-20).map(x=>({st:x.st,t:x.t,n:x.st==='litige'||x.st==='echec'?x.n:undefined})),cour:o.cour&&o.cour.name?{id:s(o.cour.id,20),name:s(o.cour.name,60),tel:s(o.cour.tel,30),ok:+o.cour.ok||0}:null,arr:o.st==='livraison'?+o.arr||0:0,pay:o.rem&&o.rem.pay||'',disp:o.disp||null})}
       /* position du livreur, seulement pendant la livraison et si elle a moins de 15 minutes */
       const en=out.filter(o=>o.st==='livraison'&&o.cour&&o.cour.id);if(en.length){const pv=await L.kv1('HMGET','bf:cpos',...en.map(o=>o.cour.id))||[];en.forEach((o,j)=>{try{const p=JSON.parse(pv[j]||'null');if(p&&Date.now()-p.t<15*6e4)o.pos={lat:p.lat,lng:p.lng,t:p.t}}catch(e){}})}
       {const cids=[...new Set(out.filter(o=>o.cour&&o.cour.id).map(o=>o.cour.id))];if(cids.length){const[rv,cv]=await Promise.all([L.kv1('HMGET','bf:crt',...cids),L.kv1('HMGET',d.r.ns+':cour',...cids)]);const R={},C={};cids.forEach((c,i)=>{try{const x=JSON.parse((rv||[])[i]||'null');if(x&&x.n>0)R[c]={n:x.n,a:Math.round(x.s/x.n*10)/10}}catch(e){}try{C[c]=JSON.parse((cv||[])[i]||'null')}catch(e){}});

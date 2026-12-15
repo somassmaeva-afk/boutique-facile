@@ -17,7 +17,7 @@ async function shopInfo(ns){try{const T=JSON.parse(await L.kv1('HGET',ns+':d','t
 const toShop=(sid,m)=>PU.pushTo(sid,{kind:'shop',url:'/pro#commandes',ttl:6*3600,...m},'bf:spush').catch(()=>0);
 const qx=n=>String(Math.round((+n||0)*1000)/1000).replace('.',',');
 function newOrder(sid,o,sh){const it=(o.items||[]),txt=it.slice(0,2).map(i=>qx(i.qty)+' × '+s(i.name,40)).join(', ')+(it.length>2?' +'+(it.length-2):'');
-  return toShop(sid,{title:'🛎️ Nouvelle commande '+o.no,body:[s(o.client&&o.client.name,60),txt,money(o.total,sh.cur),o.mode==='livraison'?'Livraison':'Retrait en boutique'].join(' · ')+'\nTouchez pour accepter.',tag:'o-'+o.id})}
+  return toShop(sid,{title:'🛎️ Nouvelle commande '+o.no,body:[s(o.client&&o.client.name,60),txt,money(o.total,sh.cur),o.mode==='livraison'?'Livraison':o.mode==='expe'?'📦 Expédition vers '+s(o.client&&o.client.adr,80):'Retrait en boutique'].join(' · ')+'\nTouchez pour accepter.',tag:'o-'+o.id})}
 /* ---------- client ---------- */
 function cliMsg(o,ev,shop){const no=o.no||'',sn=shop||'la boutique',c=isO(o.cour)?s(o.cour.name,60):'';
   switch(ev){
@@ -31,6 +31,8 @@ function cliMsg(o,ev,shop){const no=o.no||'',sn=shop||'la boutique',c=isO(o.cour
     case'prop':return{title:'✏️ Commande '+no+' : la boutique propose un changement',body:sn+' ne peut pas tout fournir. Touchez pour accepter ou refuser sa proposition.'};
     case'echec':return{title:'⚠️ Livraison '+no+' pas encore faite',body:'Le livreur n’a pas pu livrer. '+sn+' va vous recontacter.'}}
   return null}
+/* expédition par transporteur : ses propres messages (colis parti, arrivé à l'agence) */
+{const base=cliMsg;cliMsg=(o,ev,shop)=>require('./_ship.js').cliMsg(o,ev,shop)||base(o,ev,shop)}
 const FINAL=['remise','livree','refusee'];
 async function toClient(sid,o,ev,shop){const m=cliMsg(o,ev,shop);if(!m)return 0;const f=sid+'|'+o.id;
   const n=await PU.pushTo(f,{kind:'cli',url:'/marche?v=mine',tag:'m-'+o.id,ttl:24*3600,...m},'bf:opush').catch(()=>0);
@@ -56,7 +58,7 @@ async function tick(force){await L.money().catch(()=>{});
   /* version d'essai (lien de test) : seules les boutiques d'essai reçoivent les rappels, jamais les vraies boutiques */
   ids.forEach((id,i)=>{try{const r=JSON.parse(recs[i]||'null');if(r&&r.ns&&!L.isRO(r)&&(!trial||/essai|test|d[ée]mo/i.test(r.name||'')))shops.push({id,ns:r.ns})}catch(e){}});if(!shops.length)return{shops:0};
   const S=await L.settings(),now=Date.now(),od=await L.pipe(shops.map(x=>['HGET',x.ns+':d',x.id+'_orders'])),cand=[];
-  shops.forEach((x,i)=>{let O;try{O=JSON.parse(od[i]||'null')}catch(e){O=null}
+  shops.forEach((x,i)=>{let O;try{O=JSON.parse(od[i]||'null')}catch(e){O=null}/* un colis expédié met des jours : pas de rappel « en retard » après l'acceptation */if(O&&Array.isArray(O.list))O={...O,list:O.list.filter(o=>!(isO(o)&&o.mode==='expe'&&o.st!=='nouvelle'))}
     for(const o of(O&&O.list)||[]){if(!isO(o)||!OPEN.includes(o.st)||now-(o.t||0)>2*L.DAY)continue;const age=Math.floor((now-since(o))/6e4),K='bf:rem:'+x.id+':'+o.id+':';
       if(o.st==='nouvelle'){if(age>=2&&!isO(o.prop))cand.push({x,o,k:'new',key:K+'new',age})}
       else if(age>(S.al[o.st]||1e9))cand.push({x,o,k:'late',key:K+'late:'+o.st,age});
