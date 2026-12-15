@@ -38,4 +38,4 @@ async function delSub(cid,endpoint,H){const a=await subsOf(cid,H),b=a.filter(x=>
 async function pushTo(cid,msg,H='bf:cpush'){const a=await subsOf(cid,H);if(!a.length)return 0;let n=0;const keep=[];
   await Promise.all(a.map(async s=>{let st=0;try{st=await send1(s,msg)}catch(e){st=0}if(st>=200&&st<300)n++;if(st!==404&&st!==410)keep.push(s)}));
   if(keep.length!==a.length)await L.kv1('HSET',H,cid,JSON.stringify(keep));return n}
-module.exports={vapid,encrypt,jwt,cleanSub,addSub,delSub,pushTo,subsOf,b64u,ub64};
+module.exports={vapid,encrypt,jwt,cleanSub,addSub,delSub,pushTo,subsOf,send1,b64u,ub64};
