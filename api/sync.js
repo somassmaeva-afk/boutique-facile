@@ -88,6 +88,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(role==='a'&&sid&&names.includes('team')&&!fail.includes('team')){try{const[tv]=await pipe([['HGET',D,'team']]);const T=JSON.parse(tv||'null'),h=T&&T.shop;
       if(isO(h)&&h.id===sid&&isO(h.mk)&&h.mk.on&&!ro){const ps=require('./market.js').pubShop(T);await pipe([['HSET','bf:mk:idx',sid,JSON.stringify({id:sid,kind:ps.kind,name:ps.name,city:ps.city,country:ps.country,cur:ps.cur,desc:ps.desc.slice(0,140),logo:ps.logo.length<15000?ps.logo:'',retrait:ps.retrait,livraison:ps.livraison,mkt:ps.mkt,stall:ps.stall,geo:ps.geo,t:Date.now()})]])}
       else await pipe([['HDEL','bf:mk:idx',sid]])}catch(e){}}
+    /* rapport du soir du patron : la liste des boutiques qui l'ont allumé suit le réglage de l'administrateur */
+    if(role==='a'&&sid&&names.includes('team')&&!fail.includes('team')){try{const[tv]=await pipe([['HGET',D,'team']]);const T=JSON.parse(tv||'null');if(T&&isO(T.shop)&&T.shop.id===sid)await require('./_plus.js').repIdx(sid,ns,ro?null:T)}catch(e){}}
     const[all]=await pipe([['HGETALL',R]]),RV={};for(let i=0;i<(all||[]).length;i+=2)RV[all[i]]=+all[i+1];
     const want=Object.keys(RV).filter(n=>(!ro&&names.includes(n))||fail.includes(n)||!(+revs[n]>=RV[n])),docs={};
     for(const n of want){const[v]=await pipe([['HGET',D,n]]);if(v!=null){const val=JSON.parse(v);docs[n]={v:role==='v'?vView(n,val):val,rev:RV[n]}}}
