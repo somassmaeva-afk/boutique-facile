@@ -28,6 +28,14 @@ async function start(r,plan,months,origin){const M=await L.money(true),amt=price
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));
   r.fpq=[...(r.fpq||[]).filter(x=>x!==rec.tx),rec.tx].slice(-6);await L.putShop(r);
   return{url:tk.url,amt}}
+/* mise en avant payante d'une vidéo du Marché : même chemin que l'abonnement, le montant (jours × prix du jour) est calculé par api/video.js */
+async function startBoost(r,vid,days,amt,origin){if(!(amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
+  const tx=unwrap(await api('POST','/transactions',{description:`Boutique Facile · mise en avant d'une vidéo · ${days} jour${days>1?'s':''} · ${String(r.name||r.id).slice(0,60)}`,amount:amt,currency:{iso:'XOF'},
+    callback_url:origin+'/api/pay',custom_metadata:{sid:r.id,kind:'vb',vid,days}}));
+  if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
+  const rec={tx:String(tx.id),kind:'vb',sid:r.id,vid,days,amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
+  await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));await L.kv1('SET','bf:fpvb:'+r.id,rec.tx,'EX',String(3*86400));
+  return{url:tk.url,amt}}
 /* vérifie une transaction auprès de FedaPay et active l'offre une seule fois ; renvoie 'ok', 'wait' ou 'no' */
 async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);if(!txid||!ready())return'no';
   const raw=await L.kv1('HGET','bf:fpay',txid);if(!raw)return'no';const rec=JSON.parse(raw);if(rec.st==='ok')return'ok';if(rec.st==='no')return'no';
@@ -38,6 +46,14 @@ async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);
   /* une seule activation, même si le webhook et le retour de la boutique arrivent en même temps */
   if(!+(await L.kv1('HSETNX','bf:fpdone',txid,String(Date.now()))))return'ok';
   const r=await L.getShop(rec.sid),now=Date.now();
+  if(rec.kind==='vb'){/* vidéo mise en avant : la durée payée s'ajoute à une mise en avant déjà en cours */
+    let cur=null;try{cur=JSON.parse(await L.kv1('HGET','bf:vsp',rec.vid)||'null')}catch(e){}const on=cur&&+cur.until>now,from=on?+cur.until:now;
+    await L.kv1('HSET','bf:vsp',rec.vid,JSON.stringify({until:from+rec.days*L.DAY,days:rec.days+(on?+cur.days||0:0),t:now,by:'fedapay',paid:rec.amt}));
+    await L.kv1('HDEL','bf:vreq',rec.vid);await L.kv1('DEL','bf:vfeed1');
+    if(r){r.log=[...(r.log||[]),{t:now,m:`Paiement FedaPay reçu (${rec.amt}${tx.reference?' · réf. '+tx.reference:''}) : vidéo mise en avant ${rec.days} jour${rec.days>1?'s':''}`}].slice(-30);await L.putShop(r)}
+    rec.st='ok';rec.rt=now;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
+    const q={id:'f'+txid,sid:rec.sid,shop:String((r&&r.name)||'').slice(0,80),tel:String((r&&r.tel)||'').slice(0,80),kind:'pub',plan:'',months:0,mons:[],days:rec.days,vid:rec.vid,amt:rec.amt,ref:rec.ref,how:'FedaPay'+(rec.env==='live'?'':' (test)')+' · mise en avant',t:rec.t,st:'ok',rt:now};
+    await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));return'ok'}
   if(r){r.plan=rec.plan;r.status='active';r.exp=Math.max(now,r.exp||0)+rec.months*30*L.DAY;
     r.log=[...(r.log||[]),{t:now,m:`Paiement FedaPay reçu (${rec.amt}${tx.reference?' · réf. '+tx.reference:''}) : abonnement ${PN[rec.plan]||rec.plan} activé pour ${rec.months} mois`}].slice(-30);await L.putShop(r)}
   rec.st='ok';rec.rt=now;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
@@ -49,5 +65,6 @@ function sigOk(rawBody,header,tol=600){const sec=WH();if(!sec)return true;let t=
   for(const it of String(header||'').split(',')){const i=it.indexOf('='),k=it.slice(0,i).trim(),v=it.slice(i+1).trim();if(k==='t')t=parseInt(v,10);else if(k==='s')S.push(v)}
   if(t<0||!S.length||Math.abs(Date.now()/1000-t)>tol)return false;
   const exp=L.crypto.createHmac('sha256',sec).update(`${t}.${rawBody}`,'utf8').digest('hex');return S.some(s=>L.same(s,exp))}
+const kindOf=async txid=>{try{const o=JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null');return o&&o.kind||'abo'}catch(e){return'abo'}};
 const status=()=>({key:ready(),env:ENV(),wh:!!WH(),try:L.fpTry()});
-module.exports={ready,start,settle,sigOk,status,price,ENV};
+module.exports={kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};
