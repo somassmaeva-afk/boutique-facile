@@ -52,6 +52,26 @@
   {
    "source": "/f/:id",
    "destination": "/api/doc?id=:id"
+  },
+  {
+   "source": "/s/a/:s/:p",
+   "destination": "/api/og?k=a&s=:s&p=:p"
+  },
+  {
+   "source": "/s/b/:s",
+   "destination": "/api/og?k=b&s=:s"
+  },
+  {
+   "source": "/s/v/:s",
+   "destination": "/api/og?k=v&s=:s"
+  },
+  {
+   "source": "/s/i",
+   "destination": "/api/og?k=i"
+  },
+  {
+   "source": "/s/pro",
+   "destination": "/api/og?k=pro"
   }
  ]
 }

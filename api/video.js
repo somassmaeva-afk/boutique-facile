@@ -100,6 +100,9 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     if(spOn(SP[v.id]))return L.err(res,409,'already');const days=Math.max(1,Math.min(30,Math.round(+q.days||1)));
     if(C.free){const I=await shIdx(m.sid);if(I.ids.some(x=>spOn(SP[x])))return L.err(res,409,'one');const d=Math.min(days,C.freeMax||3);
       await L.kv1('HSET','bf:vsp',v.id,JSON.stringify({until:Date.now()+d*L.DAY,days:d,t:Date.now(),free:1,by:'lancement'}));await L.kv1('HDEL','bf:vreq',v.id);await L.kv1('DEL',FEED_C);return L.ok(res,{...(await mine(m)),done:d})}
+    /* mise en avant offerte par le parrainage (une boutique invitée ouverte sur le Marché) : prise avant toute demande de paiement */
+    try{const RF=require('./_ref.js');if(await RF.useBoost(m.sid)){const d=Math.min(days,RF.BOOST_DAYS);
+      await L.kv1('HSET','bf:vsp',v.id,JSON.stringify({until:Date.now()+d*L.DAY,days:d,t:Date.now(),free:1,by:'parrainage'}));await L.kv1('HDEL','bf:vreq',v.id);await L.kv1('DEL',FEED_C);return L.ok(res,{...(await mine(m)),done:d,gift:1})}}catch(e){}
     await L.kv1('HSET','bf:vreq',v.id,JSON.stringify({sid:m.sid,shop:s(m.rec.name,80),tel:s(m.rec.tel,30),days,price:days*C.price,t:Date.now(),st:'att'}));return L.ok(res,{...(await mine(m)),asked:1})}
   if(a==='unboost'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');await L.kv1('HDEL','bf:vreq',v.id);return L.ok(res,await mine(m))}
   return L.err(res,400,'action')}
@@ -169,4 +172,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='like')return await like(q,req,res);
     if(MER.includes(a))return await merch(a,q,req,res);
     return L.err(res,400,'action')}catch(e){console.error('video',e&&e.message);return L.err(res,500,'server')}};
-module.exports.attrib=attrib;module.exports.admin=admin;module.exports.vcfg=cfg;
+module.exports.attrib=attrib;
+/* aperçu d'un lien de vidéo partagé (api/og.js) : seulement une vidéo en ligne */
+module.exports.meta=async id=>{const v=await getVid(id);if(!v||v.st!=='on'||v.mod)return null;return{sid:v.sid,cap:s(v.cap,160),ttl:s(v.ttl,100),poster:posterUrl(v),pids:pidsOf(v)}};
+module.exports.admin=admin;module.exports.vcfg=cfg;

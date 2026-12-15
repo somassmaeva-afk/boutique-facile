@@ -1,5 +1,5 @@
 /* Boutique Facile · inscription des boutiques, abonnement, double authentification · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),FP=require('./_fedapay.js');
+const L=require('./_lib.js'),FP=require('./_fedapay.js'),RF=require('./_ref.js');
 const s80=x=>String(x||'').slice(0,80);
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   if(req.method!=='POST')return L.err(res,405,'method');
@@ -10,7 +10,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(r&&!L.same(r.tokh,L.sha(tok)))return L.err(res,403,'bad_tok');
     if(a==='hello'){const now=Date.now();
       if(!r){if(await L.limited('reg:'+(String(req.headers['x-forwarded-for']||'').split(',')[0]||'ip'),20,3600))return L.err(res,429,'too_many');
-        r={id,tokh:L.sha(tok),created:now,status:'trial',plan:'essai',exp:now+S.trialDays*L.DAY,log:[{t:now,m:`Inscription · essai gratuit de ${S.trialDays} jours`}]}}
+        r={id,tokh:L.sha(tok),created:now,status:'trial',plan:'essai',exp:now+S.trialDays*L.DAY,log:[{t:now,m:`Inscription · essai gratuit de ${S.trialDays} jours`}]};
+        /* inscrite par le lien d'une autre boutique (parrainage commerçant) */
+        try{if(await RF.onShop(String(b.ref||''),id)){r.refby=String(b.ref);r.log.push({t:now,m:'Invitée par une autre boutique (code '+b.ref+')'})}}catch(e){}}
       Object.assign(r,{name:s80(b.name),owner:s80(b.owner),login:s80(b.login),tel:s80(b.tel),country:s80(b.country),city:s80(b.city),users:Math.min(999,+b.users||0),sales:Math.min(1e7,+b.sales||0),seen:now,ver:s80(b.ver)});
       if(b.sk&&/^[A-Z2-9]{20}$/.test(b.sk)){const ko=await L.keyOf(b.sk);if(ko&&ko.r==='a'){const ns=ko.ns;r.sk=b.sk;if(r.ns!==ns){r.ns=ns;await L.kv1('HSET','bf:nsmap',ns,id)}}}
       await L.putShop(r);return L.ok(res,L.pub(r,S))}
@@ -33,6 +35,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       try{const j=await FP.start(r,plan,months,proto+'://'+host);return L.ok(res,{url:j.url,amt:j.amt})}catch(e){return L.err(res,e.code==='amount'?400:502,e.code==='amount'?'amount':'fedapay')}}
     if(a==='fpcheck'){const last=(r.fpq||[]).slice(-1)[0],st=last?await FP.settle(last).catch(()=>'wait'):'none';
       return L.ok(res,{st,...L.pub(await L.getShop(id)||r,S)})}
+    /* parrainage commerçant : code d'invitation de la boutique, boutiques invitées et mises en avant offertes */
+    if(a==='refcode'){if(!RF.RE.test(r.refc||'')){const c=await RF.create({k:'s',sid:id});if(!c)return L.err(res,503,'busy');r.refc=c;await L.putShop(r)}return L.ok(res,await RF.shopState(r))}
+    if(a==='refst')return L.ok(res,await RF.shopState(r));
     if(a==='tfa-init'){r.tfaP=L.newSecret();await L.putShop(r);return L.ok(res,{uri:L.otpUri(s80(b.label||r.name),r.tfaP),secret:r.tfaP})}
     if(a==='tfa-on'){if(!r.tfaP)return L.err(res,400,'state');const st=L.totpStep(r.tfaP,b.code,0);if(!st)return L.err(res,403,'bad_totp');r.tfa=r.tfaP;delete r.tfaP;r.tfaOn=true;r.tfaLast=st;await L.putShop(r);return L.ok(res,L.pub(r,S))}
     if(a==='doc-put'){if(L.isRO(r))return L.err(res,403,'ro');const b64=String(b.pdf||'');if(!b64||b64.length>1400000||!/^[A-Za-z0-9+/=]+$/.test(b64))return L.err(res,400,'bad_pdf');

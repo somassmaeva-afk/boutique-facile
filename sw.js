@@ -3,7 +3,7 @@ const V='bf-v50',CORE=['/','/manifest.webmanifest','/icon-192.png','/icon-512.pn
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
-  if(u.origin===location.origin&&/^\/(api|f)\//.test(u.pathname))return;
+  if(u.origin===location.origin&&/^\/(api|f|s)\//.test(u.pathname))return;
   /* pages : la version en ligne si elle arrive vite ; sinon (réseau lent) la copie enregistrée s'ouvre tout de suite,
      et la nouvelle version, téléchargée en arrière-plan, servira à la prochaine ouverture */
   if(r.mode==='navigate'){const app=u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/pro',key=app?'/':u.pathname;

@@ -1,5 +1,5 @@
 /* Boutique Facile · Marché en ligne : boutiques et articles publiés, commandes des clients · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js');
+const L=require('./_lib.js'),RF=require('./_ref.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
@@ -72,7 +72,7 @@ async function getUser(e){try{return JSON.parse(await L.kv1('GET',uKey(e))||'nul
 const putUser=(e,u)=>L.kv1('SET',uKey(e),JSON.stringify(u));
 const cleanOrd=a=>(Array.isArray(a)?a:[]).filter(isO).map(x=>({sid:s(x.sid,40),id:s(x.id,40),tk:s(x.tk,40),no:s(x.no,12),t:+x.t||0,shop:s(x.shop,80),tel:s(x.tel,30),cur:s(x.cur,4)})).filter(x=>/^[\w-]{4,40}$/.test(x.sid)&&x.id&&/^[0-9a-f]{16,40}$/.test(x.tk));
 function addOrd(u,list){const m=new Map((u.orders||[]).map(x=>[x.sid+'|'+x.id,x]));for(const x of cleanOrd(list))m.set(x.sid+'|'+x.id,x);u.orders=[...m.values()].sort((a,b)=>a.t-b.t).slice(-100);return u}
-const pubUser=u=>({email:u.email,name:u.name||'',tel:u.tel||'',adr:u.adr||'',orders:u.orders||[],fav:u.fav||[],fol:u.fol||[]});
+const pubUser=u=>({ref:RF.RE.test(u.ref||'')?u.ref:'',email:u.email,name:u.name||'',tel:u.tel||'',adr:u.adr||'',orders:u.orders||[],fav:u.fav||[],fol:u.fol||[]});
 /* favoris (« boutique|article ») et boutiques suivies, gardés avec le compte */
 const cleanFav=a=>(Array.isArray(a)?a:[]).map(x=>String(x||'')).filter(x=>/^[\w-]{4,40}\|[\w-]{1,40}$/.test(x)).slice(-200);
 const cleanFol=a=>[...new Set((Array.isArray(a)?a:[]).map(x=>String(x||'')).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(-100);
@@ -94,6 +94,18 @@ async function account(a,q,req,res){
   if(a==='logout'){await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
   return L.err(res,400,'action')}
 const ACC=['cfg','login','verify','me','mesave','logout'];
+/* ---------- parrainage client (api/_ref.js) : code d'invitation et amis invités ---------- */
+async function refAct(a,q,req,res){const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
+  if(a==='refnew'){if(req.method!=='POST')return L.err(res,405,'method');const d=String(q.d||'');if(!RF.DID.test(d))return L.err(res,400,'d');
+    const e=q.ses?await sesUser(q.ses):null,u=e?await getUser(e):null;if(u&&RF.RE.test(u.ref||''))return L.ok(res,{code:u.ref});
+    /* le téléphone propose son code (créé sur place pour partager tout de suite) : gardé s'il est libre ou déjà à lui, sinon un autre est donné */
+    let code='';const c0=String(q.c||''),dh=RF.devH(d);if(RF.RE.test(c0)){const R=await RF.get(c0);if(R&&R.k==='c'&&R.d===dh)code=c0}
+    if(!code){if(await L.limited('refn:'+ip,10,3600))return L.err(res,429,'too_many');
+      if(RF.RE.test(c0)&&await L.kv1('SET','bf:refc:'+c0,JSON.stringify({k:'c',d:dh,t:Date.now()}),'NX'))code=c0;else code=await RF.create({k:'c',d:dh});if(!code)return L.err(res,503,'busy')}
+    if(u){u.ref=code;await putUser(e,u)}return L.ok(res,{code})}
+  if(a==='refst'){const c=String(q.c||''),R=await RF.get(c);if(!R||R.k!=='c')return L.err(res,404,'ref');if(await L.limited('refs:'+ip,120,3600))return L.err(res,429,'too_many');
+    return L.ok(res,await RF.clientState(c,shopData))}
+  return L.err(res,400,'action')}
 /* ---------- accueil du marché : toutes les boutiques et tous leurs articles, gardés 2 minutes en mémoire ---------- */
 const FEED_K='bf:mk:feed4';
 const pad2=n=>String(n).padStart(2,'0'),mkey=d=>d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1);
@@ -179,6 +191,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(ACC.includes(a))return await account(a,q,req,res);
+    if(a==='refnew'||a==='refst')return await refAct(a,q,req,res);
     if(a==='shops'){const all=await L.kv1('HGETALL','bf:mk:idx')||[],list=[];for(let i=0;i<all.length;i+=2){try{list.push(JSON.parse(all[i+1]))}catch(e){}}
       list.sort((x,y)=>(y.t||0)-(x.t||0));const out=list.slice(0,300);
       /* photo de couverture de chaque boutique (les 60 premières) */
@@ -242,7 +255,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       try{await AL.newOrder(id,order,sh)}catch(x){}
       /* articles commandés après une vidéo du fil « Découvrir » : comptés dans les statistiques de la vidéo */
       try{await require('./video.js').attrib(id,order,q.vat)}catch(x){}
-      return L.ok(res,{order:pubOrder(order),id:oid,tk,shop:{id,name:sh.name,tel:sh.tel}})}
+      let rf=0;try{rf=await RF.onOrder(q,id,order)}catch(x){}
+      return L.ok(res,{order:pubOrder(order),id:oid,tk,shop:{id,name:sh.name,tel:sh.tel},...(rf?{ref:1}:{})})}
     /* le client demande à être prévenu sur son téléphone quand ses commandes avancent */
     if(a==='osub'){if(req.method!=='POST')return L.err(res,405,'method');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('osub:'+ip,60,3600))return L.err(res,429,'too_many');
       const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const tk=String(q.tk||''),ids=String(q.o||'').split(',').slice(0,20);let n=0;
