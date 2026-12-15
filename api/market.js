@@ -1,5 +1,5 @@
 /* Boutique Facile · Marché en ligne : boutiques et articles publiés, commandes des clients · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js');
+const L=require('./_lib.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js'),PX=require('./_plus.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
@@ -56,7 +56,9 @@ async function imgSet(q,res,del){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.te
   else{if(await L.limited('mkimg:'+sid,400,86400))return L.err(res,429,'too_many');const d=String(q.data||'');if(!IMG_RE.test(d)||d.length>450000)return L.err(res,400,'data');await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i,d);cur[i-1]=vOf(d)}
   if(cur.some(Boolean))await L.kv1('HSET',IK,pid,JSON.stringify(cur));else await L.kv1('HDEL',IK,pid);
   return L.ok(res,{sid,list:cur.map((v,j)=>v?imgUrl(sid,pid,j+1,v):'')})}
-const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,km:o.km,total:o.total,code:o.code,sale:o.sale||''});
+const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,km:o.km,total:o.total,code:o.code,sale:o.sale||'',
+  ...(o.ready?{ready:+o.ready}:{}),...(isO(o.rep)?{rep:{a:o.rep.a?1:0,p:o.rep.p?1:0}}:{}),
+  ...(o.st==='nouvelle'&&isO(o.prop)&&Array.isArray(o.prop.items)?{prop:{t:+o.prop.t||0,n:s(o.prop.n,160),items:o.prop.items.filter(isO).map(i=>({name:s(i.name,80),qty:+i.qty||0,price:+i.price||0,unit:s(i.unit,20),was:s(i.was,80)})),sub:+o.prop.sub||0,total:(+o.prop.sub||0)+(+o.fee||0),ready:+o.prop.ready||0}}:{})});
 /* ---------- compte client (facultatif) : connexion par un code envoyé à l'adresse e-mail ---------- */
 const MAIL_KEY=process.env.BREVO_API_KEY||'',MAIL_FROM=process.env.MAIL_FROM||'',MAIL_NAME=process.env.MAIL_FROM_NAME||'Marché Boutique Facile';
 const mailOk=()=>!!(MAIL_KEY&&MAIL_FROM);
@@ -154,6 +156,8 @@ async function feed(q,res){const F=await buildAll(),live=F.items.filter(i=>i.ava
     best:top(live.filter(i=>i.sold>0),(a,b)=>b.sold-a.sold,16),
     cheap:top(live,(a,b)=>a.price-b.price,16),
     cats:Object.entries(cats).sort((a,b)=>b[1]-a[1]).slice(0,24).map(([c,n])=>({c,n})),
+    /* Prix du jour : produits de base au prix le plus bas, par pays */
+    pj:await PX.prices(F).then(x=>x.c).catch(()=>({})),
     /* promotions et nouveautés des boutiques suivies, pour prévenir le client */
     fp:fol.length?F.items.filter(i=>fs.has(i.s)&&(i.old>0||i.t0>wk)).slice(0,40):[]})}
 /* recherche d'articles ; k=sup : seulement les supermarchés et grands magasins ; c : un pays */
@@ -171,6 +175,28 @@ async function rate(q,req,res){if(req.method!=='POST')return L.err(res,405,'meth
   if(!o||!/^[0-9a-f]{16,40}$/.test(tk)||!L.same(o.tkh||'',L.sha(tk)))return L.err(res,403,'order');if(!(o.st==='remise'||o.st==='livree'))return L.err(res,409,'state');if(n<1||n>5)return L.err(res,400,'n');
   await L.kv1('HSET','bf:mkrate:'+id,o.id,String(n));const a=await L.kv1('HVALS','bf:mkrate:'+id)||[];const S0=a.reduce((t,v)=>t+(+v||0),0);
   await L.kv1('HSET','bf:mkrt',id,JSON.stringify({n:a.length,s:S0}));return L.ok(res,{rt:rtOf(JSON.stringify({n:a.length,s:S0}))})}
+/* le client répond à la proposition de la boutique (quantités ajustées, article remplacé) : il l'accepte ou la refuse */
+async function oprop(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkp:'+ip,40,3600))return L.err(res,429,'too_many');
+  const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const sid=d.T.shop.id,oid=String(q.o||''),tk=String(q.tk||''),yes=!!q.ok;if(!/^[0-9a-f]{16,40}$/.test(tk))return L.err(res,403,'order');
+  let why='',out=null;const ok=await L.update(d.D,d.R,sid+'_orders',raw=>{let O;try{O=JSON.parse(raw||'null')}catch(e){O=null}const o=O&&Array.isArray(O.list)&&O.list.find(x=>isO(x)&&x.id===oid);
+    if(!o||!L.same(o.tkh||'',L.sha(tk))){why='order';return}if(o.st!=='nouvelle'||!isO(o.prop)||!Array.isArray(o.prop.items)){why='state';return}
+    if(String(q.t||'')&&String(q.t)!==String(o.prop.t)){why='changed';return}
+    const step=(st,n)=>{o.h=Array.isArray(o.h)?o.h:[];o.h.push({st,t:Date.now(),by:'client',...(n?{n:s(n,160)}:{})});if(o.h.length>40)o.h=o.h.slice(-40)};
+    if(!yes){o.st='refusee';o.why='Proposition de la boutique refusée par le client';o.done=Date.now();step('refusee',o.why);delete o.prop;out=o;return JSON.stringify(O)}
+    /* stock : les autres commandes en cours gardent leur réserve, celle-ci libère la sienne */
+    const res0=reservedBy({list:O.list.filter(x=>x!==o)}),by=new Map((d.P.list||[]).filter(isO).map(p=>[p.id,p])),lines=[];
+    for(const i of o.prop.items){if(!isO(i))continue;const n=Math.round((+i.qty||0)*1000)/1000;if(!(n>0))continue;const p=by.get(String(i.pid));if(!p){why='item';return}
+      if(n>availOf(p,res0)+1e-9){why='stock';return}lines.push({pid:p.id,name:s(p.name,80),unit:s(p.unit,20),qty:n,price:Math.max(0,+i.price||0)})}
+    if(!lines.length){why='items';return}
+    const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0));o.items=lines;o.sub=sub;o.total=sub+(+o.fee||0);if(o.bf){const b=bfOf(sub,+o.fee||0);if(b.bf)o.bf=b.bf}
+    if(o.prop.ready>Date.now())o.ready=+o.prop.ready;delete o.prop;o.st='acceptee';step('acceptee','Proposition de la boutique acceptée');out=o;return JSON.stringify(O)});
+  if(why)return L.err(res,why==='order'?404:409,why);if(!ok||!out)return L.err(res,503,'busy');
+  try{await AL.toShop(sid,{title:(yes?'👍 Proposition acceptée · ':'👎 Proposition refusée · ')+out.no,body:s(out.client&&out.client.name,60)+(yes?' accepte vos changements : préparez la commande.':' refuse vos changements : la commande est annulée.'),tag:'o-'+out.id})}catch(e){}
+  return L.ok(res,{order:pubOrder(out)})}
+/* repère de livraison d'une commande, pour la boutique (code administrateur ou vendeur) */
+async function orep(q,req,res){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return L.err(res,403,'key');const ko=await L.keyOf(k);if(!ko)return L.err(res,403,'key');
+  const sid=await L.kv1('HGET','bf:nsmap',ko.ns);if(!sid||sid!==String(q.id||''))return L.err(res,403,'shop');const oid=String(q.o||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');
+  const r=await PX.repGet(sid,oid);if(!r)return L.err(res,404,'rep');return L.ok(res,{rep:r})}
 /* frais de service Boutique Facile, figés sur la commande au moment où elle est passée (seulement si la commission ou la part livraison est allumée) :
    c : % de commission sur les articles, ca : montant · d : % sur les frais de livraison, da : montant. Jamais sur les ventes en caisse. */
 function bfOf(sub,fee){const M=L.moneyNow(),b={};if(M.com.on&&M.com.pct>0){b.c=M.com.pct;b.ca=Math.round(sub*M.com.pct/100)}if(M.dlv.on&&M.dlv.pct>0&&fee>0){b.d=M.dlv.pct;b.da=Math.round(fee*M.dlv.pct/100)}return b.c||b.d?{bf:b}:{}}
@@ -209,6 +235,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='find')return await find(q,res);
     if(a==='logo')return await logoGet(q,res);
     if(a==='rate')return await rate(q,req,res);
+    if(a==='oprop')return await oprop(q,req,res);
+    if(a==='orep')return await orep(q,req,res);
     if(a==='imgput'||a==='imgdel'){if(req.method!=='POST')return L.err(res,405,'method');return await imgSet(q,res,a==='imgdel')}
     if(a==='imgs'){const id=String(q.id||'');if(!/^[\w-]{4,40}$/.test(id))return L.err(res,400,'id');const IX=await imgIdx(id),out={};for(const[k,v]of Object.entries(IX))out[k]=(v||[]).map((x,j)=>x?imgUrl(id,k,j+1,x):'');return L.ok(res,{list:out})}
     if(a==='track'){try{await AL.tick()}catch(x){}const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const tk=String(q.tk||''),ids=String(q.o||'').split(',').slice(0,20),out=[];
@@ -228,13 +256,15 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const pos=mode==='livraison'?geoOf(q.pos):null;if(mode==='livraison'&&!pos&&((sh.dk.m==='km'&&sh.geo)||sh.kind==='mobile'))return L.err(res,400,'pos');
       const want=(Array.isArray(q.items)?q.items:[]).slice(0,60);if(!want.length)return L.err(res,400,'items');
       const tk=L.rnd(16),code=String(L.crypto.randomInt(100000,1000000)),oid='w'+L.rnd(8);let bad=null,order=null;
+      /* repère de livraison (note vocale, photo du portail) : gardé à part, la commande n'en porte que la trace */
+      let rp=null;if(mode==='livraison'&&isO(q.rep)){try{rp=await PX.repPut(id,oid,q.rep)}catch(e){rp=null}}
       if(await L.limited('mks:'+id,200,86400))return L.err(res,429,'too_many');
       /* écriture sans perte : le stock et les commandes sont relus juste avant d'enregistrer */
       const ok=await L.update(d.D,d.R,id+'_orders',raw=>{let O;try{O=JSON.parse(raw||'null')||{list:[],seq:0}}catch(e){O={list:[],seq:0}}O.list=Array.isArray(O.list)?O.list:[];
         const items=pubItems(d.P,O),by=new Map(items.map(i=>[i.id,i])),lines=[];bad=null;
         for(const w of want){const it=isO(w)&&by.get(String(w.pid));const n=Math.round((+w.qty||0)*1000)/1000;if(!it||!(n>0)){bad={error:'item'};return}if(n>it.avail+1e-9){bad={error:'stock',name:it.name,avail:it.avail};return}lines.push({pid:it.id,name:it.name,unit:it.unit,qty:n,price:it.price})}
         const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0)),df=mode==='livraison'?dFee(sh,sub,pos):{fee:0,km:null};if(df.far){bad={error:'far',km:df.km,max:sh.dk.x};return}const fee=df.fee;O.seq=(+O.seq||0)+1;
-        order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{}),...bfOf(sub,fee)};
+        order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{}),...(rp?{rep:rp}:{}),...bfOf(sub,fee)};
         O.list.push(order);if(O.list.length>800)O.list=O.list.filter(x=>holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
       if(bad&&bad.error==='far')return L.err(res,400,'far');if(bad)return L.err(res,409,bad.error==='stock'?'stock':'item');if(!ok||!order)return L.err(res,503,'busy');
       try{const e=q.ses&&await sesUser(q.ses);if(e){const u=addOrd(await getUser(e),[{sid:id,id:oid,tk,no:order.no,t:order.t,shop:sh.name,tel:sh.tel,cur:sh.cur}]);if(!u.name)u.name=name;if(!u.tel)u.tel=tel;if(adr)u.adr=adr;await putUser(e,u)}}catch(x){}

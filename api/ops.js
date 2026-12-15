@@ -23,7 +23,7 @@ async function shopName(ns,sid){try{const T=JSON.parse(await L.kv1('HGET',ns+':d
 /* ce que voit le livreur d'une commande : jamais le code du client */
 const courOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
   items:(o.items||[]).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price})),sub:o.sub,fee:o.fee,km:o.km,pos:isO(o.cpos)?{lat:+o.cpos.lat,lng:+o.cpos.lng}:null,total:o.total,h:(o.h||[]).slice(-12),rem:o.rem||null,
-  ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,arr:o.arr||0,cash:o.cash||null,done:o.done||0});
+  ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,arr:o.arr||0,cash:o.cash||null,done:o.done||0,ready:+o.ready||0,rep:isO(o.rep)?{a:o.rep.a?1:0,p:o.rep.p?1:0}:null});
 const MINE_ST=['acceptee','prete','livraison','remise'];
 /* état du livreur : disponible ou en pause (bf:cst), dernière connexion (bf:cseen), dernière position pendant une livraison (bf:cpos) */
 const POS_FRESH=15*6e4;
@@ -65,7 +65,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const code=newCode(),kh=cKey(code),old=x.kh;x.kh=kh;await L.pipe([['HDEL','bf:cour',old],['HSET','bf:cour',kh,JSON.stringify(x)],['HSET',S.ns+':cour',x.cid,JSON.stringify(x)]]);return L.ok(res,{cour:pubCour(x),code})}
     /* ---------- livreur ---------- */
     if(a==='vapid'){const V=await PU.vapid();return L.ok(res,{key:V.pub})}
-    if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub'].includes(a)){
+    if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep'].includes(a)){
       if(await L.limited('cl:'+ip,120,900))return L.err(res,429,'too_many');
       const C=await courOf(b.c);if(!C){await L.limited('clbad:'+ip,30,900);return L.err(res,403,'code')}
       const r=await L.getShop(C.sid);if(!r||r.ns!==C.ns)return L.err(res,403,'code');const sh=await shopName(C.ns,C.sid);
@@ -81,6 +81,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(a==='pos'){const la=+b.lat,ln=+b.lng;if(!isFinite(la)||!isFinite(ln)||Math.abs(la)>90||Math.abs(ln)>180)return L.err(res,400,'pos');
         if(await L.limited('cpo:'+C.cid,200,3600))return L.err(res,429,'too_many');
         await L.kv1('HSET','bf:cpos',C.cid,JSON.stringify({lat:Math.round(la*1e5)/1e5,lng:Math.round(ln*1e5)/1e5,acc:Math.min(5000,Math.round(+b.acc||0)),t:Date.now()}));return L.ok(res,{ok:true})}
+      /* repère de livraison (note vocale, photo du portail) d'une course confiée à ce livreur */
+      if(a==='orep'){const oid=String(b.oid||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');const O=await orders(C.ns,C.sid),o=(O.list||[]).find(x=>isO(x)&&x.id===oid);
+        if(!o||!isO(o.cour)||o.cour.id!==C.cid)return L.err(res,403,'not_mine');const rp=await require('./_plus.js').repGet(C.sid,oid);if(!rp)return L.err(res,404,'rep');return L.ok(res,{rep:rp})}
       if(L.isRO(r))return L.err(res,403,'ro');
       const oid=String(b.oid||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');
       if(a==='deliver'&&await L.limited('cdv:'+C.sid+':'+oid,6,600))return L.err(res,429,'too_many');

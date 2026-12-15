@@ -61,7 +61,7 @@ details summary{cursor:pointer}
 (function(){
 let lang='fr';try{const v=localStorage.getItem('bf:lang');lang=v==='en'||v==='fr'?v:(/^en\b/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?'en':'fr')}catch(e){}
 const NUMRE=/\d+(?:[\s  .,]\d+)*/g;
-const D={
+const D={"🔊 Écouter le repère":"🔊 Play directions","📷 Photo du portail":"📷 Gate photo","Repère indisponible : vérifiez votre connexion.":"Directions unavailable: check your connection.","Fermer":"Close",
 'Livreur':'Courier','Boutique Facile':'Boutique Facile','Chargement…':'Loading…','Aujourd’hui':'Today','Hier':'Yesterday','à l’instant':'just now',
 'Commande reçue':'Order received','Acceptée par la boutique':'Accepted by the shop','Prête':'Ready','Partie en livraison':'Out for delivery','Remise au client':'Handed to the customer','Encaissée par la boutique':'Cashed by the shop','Course confiée':'Delivery assigned','Course acceptée':'Delivery accepted','Course refusée':'Delivery declined','Arrivé chez le client':'Arrived at the customer','Livraison impossible':'Delivery failed','Problème signalé':'Problem reported','Problème réglé':'Problem solved',
 '💵 Espèces':'💵 Cash','📱 Mobile Money':'📱 Mobile Money','Nouvelle course':'New delivery','Ouvrez l’application pour accepter ou refuser.':'Open the app to accept or decline.','Sur iPhone':'On iPhone',', installez d’abord l’application (bouton':', first install the app (','en haut), puis ouvrez-la depuis l’écran d’accueil pour recevoir les alertes des nouvelles courses.':'button at the top), then open it from the home screen to get alerts for new deliveries.',
@@ -354,6 +354,20 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 /* lien envoyé par la boutique : /livreur#c=CODE (le code reste dans le téléphone, il n'est pas envoyé dans l'adresse au serveur) */
 const fromHash=()=>{const m=location.hash.match(/c=([A-Za-z0-9-]{10,14})/);if(m){history.replaceState(null,'',location.pathname);enter(m[1]);return true}return false};
 addEventListener('hashchange',fromHash);
+/* ---------- Livreur · repère du client (note vocale, photo du portail) ---------- */
+(()=>{
+const _card=card;card=function(o){const h=_card(o);if(!o.rep||!(o.rep.a||o.rep.p)||isDone(o))return h;
+  const b=`<div class="acts">${o.rep.a?`<button class="btn" data-act="x1rep" data-v="a" data-id="${esc(o.id)}">🔊 Écouter le repère</button>`:''}${o.rep.p?`<button class="btn" data-act="x1rep" data-v="p" data-id="${esc(o.id)}">📷 Photo du portail</button>`:''}</div>`;
+  return h.replace('<details>',b+'<details>')};
+const RC={};
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act="x1rep"]');if(!el)return;e.preventDefault();e.stopPropagation();const id=el.dataset.id,o=LIST.find(x=>x.id===id);if(!o)return;
+  try{const r=RC[id]||(RC[id]=(await api('orep',{oid:id})).rep);
+    if(el.dataset.v==='a'&&r.a){const u=URL.createObjectURL((d=>{const m=String(d).match(/^data:([^;,]+)[^,]*,(.*)$/);const s=atob(m[2]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:m[1]})})(r.a));sheet(`<h2>🔊 Repère de ${esc(o.client.name||'')}</h2><audio controls autoplay src="${esc(u)}" style="width:100%"></audio><p>${esc(o.client.adr||'')}</p><button class="btn" data-act="ovbg">Fermer</button>`)}
+    else if(r.p)sheet(`<h2>📷 Portail de ${esc(o.client.name||'')}</h2><img src="${esc(r.p)}" alt="" style="width:100%;border-radius:12px"><p>${esc(o.client.adr||'')}</p><button class="btn" data-act="ovbg">Fermer</button>`)}
+  catch(x){alert0('Repère indisponible : vérifiez votre connexion.')}},true);
+function alert0(m){try{toast(m)}catch(e){}}
+})();
+
 if(!fromHash()){if(cur)enter(cur,true);else loginV()}
 }
 </script></body></html>

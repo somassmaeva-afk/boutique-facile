@@ -4667,7 +4667,7 @@ const mkCours=()=>(mkCfg().cours||[]).filter(x=>x&&x.id);
 const mkHolds=o=>!!o&&MK_OPEN.includes(o.st)&&!(o.st==='nouvelle'&&Date.now()-(o.t||0)>2*864e5);
 function mkRes(pid){let n=0;for(const o of(MK&&MK.list)||[])if(o.id!==mkFrom&&mkHolds(o))for(const i of o.items||[])if(i.pid===pid)n+=+i.qty||0;return n}
 const mkOpen=()=>((MK&&MK.list)||[]).filter(mkHolds).sort((a,b)=>a.t-b.t);
-const mkNew=()=>mkOpen().filter(o=>o.st==='nouvelle');
+const mkNew=()=>mkOpen().filter(o=>o.st==='nouvelle'&&!o.prop);/* une proposition envoyée attend le client, pas la boutique */
 const mkUrl=()=>location.origin+'/marche?b='+encodeURIComponent(shop.id);
 function mkRub(){if(!isAdm())return'';const C=mkCfg(),pub=P.list.filter(p=>p.pub),ok=SYNC_OK()&&!!shop.sk;
   return rub('mk','globe','Boutique en ligne',C.on?L('Ouverte')+' · '+pub.length+' '+L(pub.length>1?'articles affichés':'article affiché'):L('Fermée'),`<p class="mute">${esc(L('Vos clients voient les articles que vous choisissez, commandent depuis leur téléphone et paient au retrait ou à la livraison. Les commandes arrivent dans la Caisse et le stock commandé est réservé. Aucune commission.'))}</p>
@@ -5554,6 +5554,139 @@ document.addEventListener('keydown',e=>{const fh=e.target.closest&&e.target.clos
 if(location.hostname==='localhost')window.__bf=x=>eval(x);/* tests locaux uniquement */
 startTr();
 init();
+/* ---------- Pro · rapport du soir, bon de commande fournisseur, réponse aux commandes du Marché, repère de livraison ---------- */
+(()=>{
+const X1EN={'Rapport du soir':'Evening report','Rapport du jour':'Daily report','Ventes':'Sales','Chiffre d’affaires':'Revenue','Bénéfice (marge)':'Profit (margin)','Dépenses':'Expenses','Argent encaissé':'Money received','Crédits accordés':'Credit given','Versements reçus sur crédits':'Credit repayments received','Écart de caisse':'Cash difference','Caisse juste':'Cash balanced','Articles épuisés':'Out of stock items','Commandes du Marché':'Marketplace orders','remises':'handed over','sans réponse':'unanswered','refusées':'refused','Envoyer par WhatsApp':'Send by WhatsApp','Copier le texte':'Copy text','Texte copié.':'Text copied.','Recevoir le rapport chaque soir':'Get the report every evening','Heure du rapport':'Report time','WhatsApp du patron (facultatif)':'Owner’s WhatsApp (optional)','Le rapport arrive en notification sur les téléphones administrateur où la sonnerie des commandes est activée, même application fermée.':'The report arrives as a notification on the admin phones where order alerts are turned on, even with the app closed.','Réglage du rapport enregistré.':'Report setting saved.','Plus vendus aujourd’hui':'Best sellers today','Votre rapport du jour est prêt : Tableau de bord › Rapport du soir.':'Your daily report is ready: Dashboard › Evening report.',
+'Bon de commande':'Purchase order','Commander au fournisseur':'Order from supplier','Fournisseur':'Supplier','Choisissez un fournisseur.':'Choose a supplier.','Cochez au moins un article.':'Tick at least one item.','Quantité':'Quantity','Prix d’achat':'Cost price','Ajouter un autre article':'Add another item','Livraison prévue le':'Expected delivery','Bon de commande enregistré.':'Purchase order saved.','Envoyer au fournisseur':'Send to supplier','Réception de la commande':'Receiving the order','Quantité reçue':'Quantity received','Tout est reçu : le stock et la dette fournisseur sont mis à jour.':'All received: stock and supplier debt are updated.','Renvoyer':'Send again','Articles à commander':'Items to order','Rien n’est en alerte : cherchez les articles à commander.':'Nothing is low: search the items to order.',
+'Il en manque…':'Something’s missing…','Répondre au client':'Answer the customer','Gardez, baissez la quantité ou remplacez chaque article. Le client accepte ou refuse sur son téléphone.':'Keep, lower the quantity or replace each item. The customer accepts or refuses on their phone.','Remplacer par':'Replace with','Garder cet article':'Keep this item','Prête dans':'Ready in','Pas de délai':'No time given','Message au client (facultatif)':'Message to the customer (optional)','Envoyer la réponse':'Send the answer','Proposition envoyée au client : il accepte ou refuse sur son téléphone.':'Proposal sent to the customer: they accept or refuse on their phone.','En attente de la réponse du client':'Waiting for the customer’s answer','Annuler la proposition':'Cancel the proposal','Prête vers':'Ready around','Il ne reste rien à proposer : refusez plutôt la commande.':'Nothing left to offer: refuse the order instead.',
+'Écouter le repère du client':'Play the customer’s directions','Photo du portail':'Gate photo','Repère du client':'Customer’s directions','Repère indisponible.':'Directions unavailable.'};
+try{Object.assign(D,X1EN)}catch(e){}
+try{Object.assign(MK_H,{prop:'Proposition envoyée au client',propx:'Proposition annulée'})}catch(e){}
+const T1=x=>L(x),$1=s=>document.querySelector(s);
+/* ===== rapport du soir ===== */
+const repCfg=()=>({on:false,h:'20:00',tel:'',...(shop&&shop.rep||{})});
+const tzNow=()=>{try{return Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){return''}};
+function repData(){const a=day0(Date.now()),b=a+DAY,s=statsR(a,b),R=regs().map(x=>x[1]).filter(r=>r.close&&r.close>=a&&r.close<b);
+  let back=0;sales().forEach(x=>(x.pays||[]).forEach(p=>{if(p.t>=a&&p.t<b)back+=+p.amount||0}));
+  const cred=s.S.filter(x=>x.pay==='Crédit client').reduce((t,x)=>t+Math.max(0,x.total-(x.recu||0)),0);
+  const top={};s.S.forEach(v=>v.items.forEach(i=>{if(i.x)return;const o=top[i.name]||(top[i.name]={q:0,u:i.unit});o.q+=i.qty}));
+  const O=((typeof MK!=='undefined'&&MK&&MK.list)||[]),inDay=t=>t>=a&&t<b;
+  return{s,R,ecart:R.reduce((t,r)=>t+(+r.ecart||0),0),back,cred,top:Object.entries(top).sort((x,y)=>y[1].q-x[1].q).slice(0,3),
+    out:P.list.filter(p=>p.qty<=0),web:O.filter(o=>(o.st==='remise'||o.st==='livree')&&inDay(o.done||o.t)).length,wait:O.filter(o=>o.st==='nouvelle'&&!o.prop).length,lost:O.filter(o=>o.st==='refusee'&&inDay(o.done||o.t)).length}}
+function repText(d){const s=d.s,l=[T1('Rapport du jour')+' · '+shop.name+' · '+new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}),''];
+  l.push(T1('Ventes')+' : '+s.n+' · '+T1('Chiffre d’affaires')+' : '+fmt(s.ca));l.push(T1('Bénéfice (marge)')+' : '+fmt(s.marge));
+  if(s.ex)l.push(T1('Dépenses')+' : '+fmt(s.ex));l.push(T1('Argent encaissé')+' : '+fmt(s.enc.t)+(Object.keys(s.enc.by).length>1?' ('+Object.entries(s.enc.by).map(([k,v])=>payLab(k)+' '+fmt(v)).join(', ')+')':''));
+  if(d.cred||d.back)l.push(T1('Crédits accordés')+' : '+fmt(d.cred)+' · '+T1('Versements reçus sur crédits')+' : '+fmt(d.back));
+  if(d.R.length)l.push(d.ecart?T1('Écart de caisse')+' : '+fmt(d.ecart):T1('Caisse juste'));
+  if(d.top.length)l.push(T1('Plus vendus aujourd’hui')+' : '+d.top.map(([n,o])=>qtxt(o.q,o.u)+' × '+n).join(', '));
+  if(d.web||d.wait||d.lost)l.push(T1('Commandes du Marché')+' : '+d.web+' '+T1('remises')+(d.wait?' · '+d.wait+' '+T1('sans réponse'):'')+(d.lost?' · '+d.lost+' '+T1('refusées'):''));
+  if(d.out.length)l.push(T1('Articles épuisés')+' ('+d.out.length+') : '+d.out.slice(0,6).map(p=>p.name).join(', ')+(d.out.length>6?'…':''));
+  return l.join('\n')}
+async function repOpen(){if(!isAdm()){toast(L('Réservé à l’administrateur de la boutique.'));return}
+  try{await ensureMonths(day0(Date.now()),Date.now()+1)}catch(e){}
+  const d=repData(),s=d.s,c=repCfg(),txt=repText(d),R=(l,v,cl)=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(T1(l))}</span><b class="num ${cl||''}">${v}</b></div>`;
+  modal(T1('Rapport du jour'),`<p class="mute" style="margin-top:0">${esc(new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}))}</p>
+   <div class="card" style="box-shadow:none">${R('Ventes',s.n)}${R('Chiffre d’affaires',fmt(s.ca))}${R('Bénéfice (marge)',fmt(s.marge),s.marge<0?'neg':'pos')}${s.ex?R('Dépenses',fmt(s.ex),'neg'):''}${R('Argent encaissé',fmt(s.enc.t))}
+   ${d.cred||d.back?R('Crédits accordés',fmt(d.cred),d.cred?'neg':'')+R('Versements reçus sur crédits',fmt(d.back),'pos'):''}${d.R.length?R(d.ecart?'Écart de caisse':'Caisse juste',d.ecart?fmt(d.ecart):'✓',d.ecart?'neg':'pos'):''}
+   ${d.web||d.wait||d.lost?R('Commandes du Marché',d.web+' '+esc(T1('remises'))+(d.wait?' · <span class="neg">'+d.wait+' '+esc(T1('sans réponse'))+'</span>':'')+(d.lost?' · '+d.lost+' '+esc(T1('refusées')):'')):''}
+   ${d.out.length?R('Articles épuisés',d.out.length,'neg'):''}</div>
+   ${d.top.length?`<p class="mute">${esc(T1('Plus vendus aujourd’hui'))} : ${esc(d.top.map(([n,o])=>qtxt(o.q,o.u)+' × '+n).join(', '))}</p>`:''}
+   <div class="actions" style="justify-content:flex-start"><a class="btn main" target="_blank" rel="noopener" href="${esc(waNum(c.tel)?waUrl(c.tel,txt):'https://wa.me/?text='+encodeURIComponent(txt))}">${ic('share')}${esc(T1('Envoyer par WhatsApp'))}</a><button type="button" class="btn" data-act="x1_repcopy">${esc(T1('Copier le texte'))}</button></div>
+   <details class="card" style="box-shadow:none;margin-top:12px"${c.on?'':' open'}><summary><b>${esc(T1('Recevoir le rapport chaque soir'))}</b></summary>
+    <label class="check"><input type="checkbox" name="on" value="1"${c.on?' checked':''}>${esc(T1('Recevoir le rapport chaque soir'))}</label>
+    <div class="two"><div><label for="f_rh">${esc(T1('Heure du rapport'))}</label><input id="f_rh" name="h" type="time" value="${esc(c.h)}"></div><div>${field('tel',esc(T1('WhatsApp du patron (facultatif)')),c.tel,'tel','maxlength="30"')}</div></div>
+    <p class="mute">${esc(T1('Le rapport arrive en notification sur les téléphones administrateur où la sonnerie des commandes est activée, même application fermée.'))}</p></details>`,
+  v=>{const h=/^([01]\d|2[0-3]):[0-5]\d$/.test(v.h||'')?v.h:'20:00',n={on:!!v.on,h,tel:String(v.tel||'').trim().slice(0,30),tz:tzNow()};
+    if(JSON.stringify(n)!==JSON.stringify({...repCfg(),tz:(shop.rep||{}).tz||tzNow()})){shop.rep=n;save('cfg');audit('action','Rapport du soir '+(n.on?'activé à '+h:'désactivé'));toast(T1('Réglage du rapport enregistré.'))}},'Enregistrer');
+  REPTXT=txt}
+let REPTXT='';
+/* l'application ouverte avec #rapport (notification du soir) ouvre le rapport ; sinon un rappel à l'heure choisie */
+setInterval(()=>{try{if(typeof stage==='undefined'||stage!=='app'||!shop||!isAdm())return;
+  if(location.hash==='#rapport'){history.replaceState(null,'',location.pathname+location.search);repOpen();return}
+  const c=repCfg();if(!c.on)return;const n=new Date(),hm=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'),k='bf:repseen:'+shop.id+':'+n.toDateString();
+  if(hm>=c.h&&!lsJ(k,0)){lsS(k,1);toast(T1('Votre rapport du jour est prêt : Tableau de bord › Rapport du soir.'))}}catch(e){}},2000);
+/* ===== bon de commande fournisseur ===== */
+function poLine(p,q,c){return`<div class="row po-l" data-pid="${esc(p.id)}" style="gap:8px;align-items:center"><label class="check grow" style="margin:0"><input type="checkbox" data-po="on"${q>0?' checked':''}><span><b>${esc(p.name)}</b><small class="mute" style="display:block">${esc(L('En stock'))} : ${esc(qtxt(p.qty,p.unit))}${p.min?' · '+esc(L('alerte à'))+' '+esc(qtxt(p.min,p.unit)):''}</small></span></label>
+  <input data-po="q" inputmode="decimal" aria-label="${esc(T1('Quantité'))}" value="${q>0?esc(String(q)):''}" placeholder="${esc(T1('Quantité'))}" style="width:76px"><input data-po="c" inputmode="decimal" aria-label="${esc(T1('Prix d’achat'))}" value="${c?esc(String(c)):''}" placeholder="${esc(T1('Prix d’achat'))}" style="width:96px"></div>`}
+const poCost=p=>{const l=typeof lotsOf==='function'?lotsOf(p):[];return l.length?l[l.length-1].cost:p.cost||0};
+const poSug=p=>Math.max(1,Math.ceil((p.min||1)*2-Math.max(0,p.qty)));
+function poOpen(sid){if(!isAdm())return;const low=P.list.filter(p=>st(p)!=='ok'&&!p.x).sort((a,b)=>a.qty-b.qty).slice(0,60);
+  modal(T1('Bon de commande'),`<label for="f_posup">${esc(T1('Fournisseur'))}</label><select id="f_posup" name="sid"><option value="">—</option>${SUP.list.map(s=>`<option value="${esc(s.id)}"${s.id===sid?' selected':''}>${esc(s.name)}${s.tel?' · '+esc(s.tel):''}</option>`).join('')}</select>
+   ${SUP.list.length?'':`<p class="mute">${esc(L('Ajoutez d’abord un fournisseur dans Finance › Fournisseurs.'))}</p>`}
+   <h3 style="margin:14px 0 4px">${esc(T1('Articles à commander'))}</h3>${low.length?'':`<p class="mute">${esc(T1('Rien n’est en alerte : cherchez les articles à commander.'))}</p>`}
+   <div id="poRows">${low.map(p=>poLine(p,poSug(p),poCost(p))).join('')}</div>
+   <div class="fld" style="margin-top:8px"><input id="poQ" type="search" placeholder="${esc(T1('Ajouter un autre article'))}…" autocomplete="off"></div><div id="poHits"></div>
+   ${field('eta',esc(T1('Livraison prévue le')),'','date')}<p class="mute" id="poTot"></p>`,
+  v=>{const sp=supp(v.sid);if(!sp){toast(T1('Choisissez un fournisseur.'));return false}
+    const lines=[...document.querySelectorAll('#poRows .po-l')].map(r=>{const p=prod(r.dataset.pid),on=r.querySelector('[data-po="on"]').checked,q=qround(num(r.querySelector('[data-po="q"]').value),p&&p.unit),c=num(r.querySelector('[data-po="c"]').value);return on&&p&&q>0?{pid:p.id,name:p.name,unit:p.unit||'',qty:q,cost:c}:null}).filter(Boolean);
+    if(!lines.length){toast(T1('Cochez au moins un article.'));return false}
+    const amount=Math.round(lines.reduce((a,l)=>a+l.qty*l.cost,0)),o={id:newId(),sid:sp.id,what:lines.map(l=>qtxt(l.qty,l.unit)+' × '+l.name).join(', ').slice(0,140),amount,eta:v.eta||'',t:Date.now(),status:'attente',lines};
+    SUP.orders=SUP.orders||[];SUP.orders.push(o);save(K('sup'));audit('action','Bon de commande envoyé à '+sp.name+' · '+lines.length+' article(s) · '+fmt(amount));toast(T1('Bon de commande enregistré.'));render();setTimeout(()=>poSend(o),60)},'Envoyer au fournisseur');
+  const tot=()=>{const t=[...document.querySelectorAll('#poRows .po-l')].reduce((a,r)=>a+(r.querySelector('[data-po="on"]').checked?num(r.querySelector('[data-po="q"]').value)*num(r.querySelector('[data-po="c"]').value):0),0);const e=$1('#poTot');if(e)e.textContent=t?L('Total prévu')+' : '+fmt(t):''};
+  const box=$1('#poRows');box&&box.addEventListener('input',e=>{const r=e.target.closest('.po-l');if(r&&e.target.dataset.po==='q'&&num(e.target.value)>0)r.querySelector('[data-po="on"]').checked=true;tot()});box&&box.addEventListener('change',tot);tot();
+  const q=$1('#poQ');q&&q.addEventListener('input',()=>{const w=norm(q.value).trim(),have=new Set([...document.querySelectorAll('#poRows .po-l')].map(r=>r.dataset.pid));const H=w?P.list.filter(p=>!p.x&&!have.has(p.id)&&norm(p.name).includes(w)).slice(0,8):[];
+    $1('#poHits').innerHTML=H.map(p=>`<button type="button" class="chip" data-act="x1_poadd" data-id="${esc(p.id)}">＋ ${esc(p.name)}</button>`).join('')})}
+function poText(o){const sp=supp(o.sid);return L('Bonjour')+(sp?' '+sp.name:'')+',\n'+L('Voici notre commande pour')+' '+shop.name+' :\n'+(o.lines||[]).map(l=>'- '+qtxt(l.qty,l.unit)+' '+(l.unit&&l.unit!=='pièce'?l.unit+' ':'')+'× '+l.name).join('\n')+(o.eta?'\n'+L('Livraison souhaitée le')+' '+new Date(o.eta+'T00:00').toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}):'')+'\n'+L('Merci de confirmer les prix et la date.')}
+function poSend(o){const sp=supp(o.sid),t=poText(o);openUrl(sp&&waNum(sp.tel)?waUrl(sp.tel,t):'https://wa.me/?text='+encodeURIComponent(t))}
+/* réception : quantités et prix réellement reçus, le stock entre article par article */
+function poReceive(o){const sp=supp(o.sid);
+  modal(T1('Réception de la commande')+(sp?' · '+sp.name:''),`<p class="mute">${esc(T1('Tout est reçu : le stock et la dette fournisseur sont mis à jour.'))}</p><div id="prRows">${o.lines.map((l,i)=>`<div class="row" style="gap:8px;align-items:center"><span class="grow"><b>${esc(l.name)}</b><small class="mute" style="display:block">${esc(L('Commandé'))} : ${esc(qtxt(l.qty,l.unit))}</small></span><input name="q${i}" inputmode="decimal" value="${esc(String(l.qty))}" aria-label="${esc(T1('Quantité reçue'))}" style="width:76px"><input name="c${i}" inputmode="decimal" value="${esc(String(l.cost||''))}" aria-label="${esc(T1('Prix d’achat'))}" style="width:96px"></div>`).join('')}</div>
+   <div class="two"><div>${field('inv','N° de facture du fournisseur','','text','maxlength="40"')}</div><div></div></div><label class="check"><input type="checkbox" name="paid" value="1">${esc(L('Facture déjà payée à la livraison'))}</label>`,
+  v=>{let tot=0,n=0;o.lines.forEach((l,i)=>{const p=prod(l.pid),q=qround(num(v['q'+i]),l.unit),c=num(v['c'+i])||l.cost||0;l.got=q;l.cost=c;if(p&&!p.x&&q>0){doRestock(p,q,c,null);n++}tot+=q*c});
+    tot=Math.round(tot);o.status='livree';o.dt=Date.now();o.inv=String(v.inv||'').trim();o.billed=tot;const note=(o.inv?'Facture n° '+o.inv+' · ':'')+o.what;
+    SUP.moves.push({id:newId(),sid:o.sid,type:'achat',amount:tot,note,t:Date.now(),oid:o.id});if(v.paid)SUP.moves.push({id:newId(),sid:o.sid,type:'paiement',amount:tot,note:'Payé à la livraison',t:Date.now()+1});
+    save(K('products'),K('sup'));audit('action','Commande fournisseur reçue'+(sp?' · '+sp.name:'')+' · '+n+' article(s) en stock · '+fmt(tot));render();toast(L('Livraison et facture enregistrées.'));setTimeout(()=>sp&&supView(sp))},'Valider la livraison')}
+const _df=deliverForm;deliverForm=function(o){if(o&&Array.isArray(o.lines)&&o.lines.length)return poReceive(o);return _df(o)};
+/* ===== commande du Marché : il en manque, délai de préparation ===== */
+function propOpen(o){const pubL=P.list.filter(p=>p.pub&&!p.x&&avail(p)>0);
+  modal(T1('Répondre au client')+' · '+o.no,`<p class="mute">${esc(T1('Gardez, baissez la quantité ou remplacez chaque article. Le client accepte ou refuse sur son téléphone.'))}</p>
+   ${(o.items||[]).map((i,n)=>{const p=prod(i.pid);return`<div class="card" style="box-shadow:none;margin:8px 0"><b>${esc(qtxt(i.qty,i.unit))} × ${esc(i.name)}</b><small class="mute" style="display:block">${esc(L('En stock'))} : ${p?esc(qtxt(avail(p),p.unit)):'—'}</small>
+     <div class="two"><div><label for="f_pq${n}">${esc(T1('Quantité'))}</label><input id="f_pq${n}" name="q${n}" inputmode="decimal" value="${esc(String(p?Math.min(i.qty,Math.max(0,avail(p))):0))}"></div>
+     <div><label for="f_pr${n}">${esc(T1('Remplacer par'))}</label><select id="f_pr${n}" name="r${n}"><option value="">${esc(T1('Garder cet article'))}</option>${pubL.filter(x=>x.id!==i.pid).map(x=>`<option value="${esc(x.id)}">${esc(x.name)} · ${fmt(x.price)}</option>`).join('')}</select></div></div></div>`}).join('')}
+   <label>${esc(T1('Prête dans'))}</label><div class="chips">${[['',T1('Pas de délai')],['15','15 min'],['30','30 min'],['60','1 h'],['120','2 h'],['240','4 h']].map(([m,l],k)=>`<label class="chip" style="margin:0;display:flex;align-items:center;gap:6px;color:var(--ink)"><input type="radio" name="eta" value="${m}"${k===0?' checked':''} style="width:auto;min-height:0">${esc(l)}</label>`).join('')}</div>
+   ${field('n',esc(T1('Message au client (facultatif)')),'','text','maxlength="160"')}`,
+  v=>{if(o.st!=='nouvelle'){toast(L('Commande')+' '+o.no+' : '+L(MK_ST[o.st]||o.st));return}
+    const ready=+v.eta>0?Date.now()+(+v.eta)*6e4:0;let changed=false;const lines=[];
+    (o.items||[]).forEach((i,n)=>{const rid=v['r'+n],q=num(v['q'+n]);if(rid){const p=prod(rid);if(!p)return;changed=true;const k=q>0?qround(q,p.unit):1;if(k>0)lines.push({pid:p.id,name:p.name,unit:p.unit||'',qty:k,price:p.price,was:i.name})}
+      else{const k=qround(Math.min(q,i.qty),i.unit);if(k!==i.qty)changed=true;if(k>0)lines.push({pid:i.pid,name:i.name,unit:i.unit,qty:k,price:i.price})}});
+    if(!changed){mkSet(o,'acceptee',ready?{ready}:{});render();toast(L('Commande')+' '+o.no+' '+L('acceptée : le client le voit dans son suivi.'));return}
+    if(!lines.length){toast(T1('Il ne reste rien à proposer : refusez plutôt la commande.'));return false}
+    const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0));o.prop={t:Date.now(),items:lines,sub,n:String(v.n||'').trim().slice(0,160),...(ready?{ready}:{})};mkStep(o,'prop',o.prop.n||lines.map(l=>qtxt(l.qty,l.unit)+' × '+l.name).join(', '));
+    save(K('orders'));audit('action','Commande en ligne '+o.no+' : proposition envoyée au client · '+fmt(sub+(o.fee||0)));render();toast(T1('Proposition envoyée au client : il accepte ou refuse sur son téléphone.'))},'Envoyer la réponse')}
+/* encart ajouté à la carte de commande : proposition en attente, heure prévue, repère du client, bouton « Il en manque… » */
+function cardPlus(o){let h='';
+  if(o.st==='nouvelle'&&o.prop&&Array.isArray(o.prop.items))h+=`<div class="lot-note" style="margin:6px 0">⏳ <b>${esc(T1('En attente de la réponse du client'))}</b> : ${esc(o.prop.items.map(l=>qtxt(l.qty,l.unit)+' × '+l.name+(l.was?' ('+L('à la place de')+' '+l.was+')':'')).join(', '))} · ${fmt((o.prop.sub||0)+(o.fee||0))}<div class="actions" style="justify-content:flex-start;margin-top:6px"><button type="button" class="btn sm" data-act="x1_propdel" data-id="${esc(o.id)}">${esc(T1('Annuler la proposition'))}</button></div></div>`;
+  if(o.ready&&['acceptee','prete'].includes(o.st))h+=`<p class="mute" style="margin:4px 0">🕒 ${esc(T1('Prête vers'))} ${esc(new Date(o.ready).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'}))}</p>`;
+  if(o.rep&&(o.rep.a||o.rep.p)&&o.mode==='livraison')h+=`<div class="actions" style="justify-content:flex-start;margin:4px 0">${o.rep.a?`<button type="button" class="btn sm" data-act="x1_rep" data-v="a" data-id="${esc(o.id)}">🔊 ${esc(T1('Écouter le repère du client'))}</button>`:''}${o.rep.p?`<button type="button" class="btn sm" data-act="x1_rep" data-v="p" data-id="${esc(o.id)}">📷 ${esc(T1('Photo du portail'))}</button>`:''}</div>`;
+  return h}
+const _mc=mkCard;mkCard=function(o){let h=_mc(o);const plus=cardPlus(o);
+  if(o.st==='nouvelle'&&!o.prop&&Date.now()-o.t<=2*864e5)h=h.replace(`data-act="mkacc" data-id="${esc(o.id)}">${esc(L('Accepter'))}</button>`,`data-act="mkacc" data-id="${esc(o.id)}">${esc(L('Accepter'))}</button><button type="button" class="btn sm" data-act="x1_prop" data-id="${esc(o.id)}">${esc(T1('Il en manque…'))}</button>`);
+  if(o.st==='nouvelle'&&o.prop)h=h.replace(`<button type="button" class="btn sm main" data-act="mkacc" data-id="${esc(o.id)}">${esc(L('Accepter'))}</button>`,'');
+  return plus?h.replace(/<div class="mk-it">/,plus+'<div class="mk-it">'):h};
+const REPC={};
+async function repShow(o,k){try{let r=REPC[o.id];if(!r){const q=await fetch('/api/market?a=orep&id='+encodeURIComponent(shop.id)+'&o='+encodeURIComponent(o.id)+'&k='+encodeURIComponent(shop.sk||''));const j=await q.json();if(!q.ok)throw 0;r=REPC[o.id]=j.rep}
+  if(k==='a'&&r.a){const b=(d=>{const m=String(d).match(/^data:([^;,]+)[^,]*,(.*)$/);const s=atob(m[2]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:m[1]})})(r.a),u=URL.createObjectURL(b);const au=new Audio(u);au.play().catch(()=>{});modal(T1('Repère du client')+' · '+o.no,`<audio controls autoplay src="${esc(u)}" style="width:100%"></audio>${o.client&&o.client.adr?`<p>${esc(o.client.adr)}</p>`:''}`);au.pause()}
+  else if(r.p)modal(T1('Photo du portail')+' · '+o.no,`<img src="${esc(r.p)}" alt="" style="width:100%;border-radius:12px">${o.client&&o.client.adr?`<p>${esc(o.client.adr)}</p>`:''}`)}catch(e){toast(T1('Repère indisponible.'))}}
+/* ===== actions ===== */
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act^="x1_"]');if(!el||typeof stage==='undefined'||stage!=='app'||!shop)return;e.preventDefault();e.stopPropagation();const a=el.dataset.act,id=el.dataset.id,v=el.dataset.v;
+  if(typeof ro==='function'&&ro()&&['x1_prop','x1_propdel','x1_po'].includes(a)){toast(roMsg());return}
+  if(['x1_po','x1_rep0'].includes(a)&&!isAdm()){toast(L('Réservé à l’administrateur de la boutique.'));return}
+  if(a==='x1_rep0'){closeDrawer&&closeDrawer();repOpen();return}
+  if(a==='x1_repcopy'){try{navigator.clipboard.writeText(REPTXT).then(()=>toast(T1('Texte copié.')))}catch(x){}return}
+  if(a==='x1_po'){poOpen(id||'');return}
+  if(a==='x1_posend'){const o=(SUP.orders||[]).find(x=>x.id===id);if(o)poSend(o);return}
+  if(a==='x1_poadd'){const p=prod(id),box=$1('#poRows');if(p&&box){box.insertAdjacentHTML('beforeend',poLine(p,poSug(p),poCost(p)));el.remove();box.dispatchEvent(new Event('input',{bubbles:true}))}return}
+  const o=typeof mkOrder==='function'?mkOrder(id):null;if(!o)return;
+  if(a==='x1_prop'){if(o.st==='nouvelle')propOpen(o);return}
+  if(a==='x1_propdel'){if(o.st==='nouvelle'&&o.prop){delete o.prop;mkStep(o,'propx');save(K('orders'));render()}return}
+  if(a==='x1_rep'){repShow(o,v);return}},true);
+/* tuile du tableau de bord et bouton du catalogue */
+const _qa=qaHtml;qaHtml=function(){const h=_qa();return isAdm()?h.replace('</div></div>',`<button type="button" data-act="x1_rep0"><span class="ii">${ic('doc')}</span>${esc(T1('Rapport du soir'))}</button></div></div>`):h};
+const _vc=vCatalogue;vCatalogue=function(){const h=_vc();return isAdm()&&P.list.some(p=>st(p)!=='ok')?h.replace('<button class="btn" data-act="sfilter" data-v="alerte">Voir</button>','<button class="btn" data-act="sfilter" data-v="alerte">Voir</button><button type="button" class="btn main" data-act="x1_po">'+esc(T1('Commander au fournisseur'))+'</button>'):h};
+const _sv=supView;supView=function(s){_sv(s);const m=$1('#modal .sheet');if(!m||!isAdm())return;const b=m.querySelector('[data-act="neworder"]');if(b)b.insertAdjacentHTML('beforebegin',`<button type="button" class="btn main" data-act="x1_po" data-id="${esc(s.id)}">＋ ${esc(T1('Bon de commande'))}</button>`);
+  (SUP.orders||[]).filter(o=>o.sid===s.id&&o.status!=='livree'&&o.lines&&o.lines.length).forEach(o=>{const r=m.querySelector(`[data-act="deliver"][data-id="${CSS.escape(o.id)}"]`);if(r)r.insertAdjacentHTML('beforebegin',`<button type="button" class="btn sm" data-act="x1_posend" data-id="${esc(o.id)}">WhatsApp</button>`)})};
+})();
+
 }
 </script>
 <style>

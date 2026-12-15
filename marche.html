@@ -6,7 +6,7 @@
 (function(){
 let lang='fr';try{const v=localStorage.getItem('bf:lang');lang=v==='en'||v==='fr'?v:(/^en\b/i.test((navigator.languages&&navigator.languages[0])||navigator.language||'')?'en':'fr')}catch(e){}
 const NUMRE=/\d+(?:[\s  .,]\d+)*/g;
-const D={
+const D={"Riz":"Rice","Huile":"Oil","Sucre":"Sugar","Maïs":"Maize","Gari":"Gari","Farine":"Flour","Tomate":"Tomato","Oignon":"Onion","Haricot, niébé":"Beans","Lait":"Milk","Pâtes":"Pasta","Poisson":"Fish","Savon":"Soap","Ciment":"Cement","Prix du jour":"Today’s prices","Le prix le plus bas vu aujourd’hui dans les boutiques du Marché.":"The lowest price seen today in Marketplace shops.","dès":"from","le kg":"per kg","le litre":"per litre","offres":"offers","offre":"offer","Voir":"View","sur 7 jours":"over 7 days","Fermer":"Close","La boutique propose un changement":"The shop suggests a change","à la place de":"instead of","Nouveau total":"New total","Accepter la proposition":"Accept the proposal","Refuser":"Refuse","Prête vers":"Ready around","Proposition acceptée : la boutique prépare votre commande.":"Proposal accepted: the shop is preparing your order.","Proposition refusée : la commande est annulée.":"Proposal refused: the order is cancelled.","La boutique a changé sa proposition : regardez la nouvelle.":"The shop changed its proposal: look at the new one.","Un article n’est plus disponible : la boutique va vous recontacter.":"An item is no longer available: the shop will contact you.","Repère pour le livreur (facultatif)":"Directions for the courier (optional)","Une note vocale et une photo de votre portail : le livreur trouve plus vite, même sans adresse précise.":"A voice note and a photo of your gate: the courier finds you faster, even without a precise address.","🎙️ Enregistrer une note vocale":"🎙️ Record a voice note","⏹️ Arrêter":"⏹️ Stop","🗑️ Effacer la note":"🗑️ Delete the note","🗑️ Effacer la photo":"🗑️ Delete the photo","📷 Photo du portail":"📷 Gate photo","Le micro n’est pas disponible sur ce téléphone.":"The microphone is not available on this phone.","Gardé sur ce téléphone pour vos prochaines commandes.":"Kept on this phone for your next orders.","Envoyer mon repère avec la commande":"Send my directions with the order",
 'Marché Boutique Facile':'Boutique Facile Market','Marché':'Market','Code QR':'QR code',
 'Reçue par la boutique':'Received by the shop','Acceptée, en préparation':'Accepted, being prepared','Prête':'Ready','En route vers vous':'On its way to you','Remise ✓':'Handed over ✓','Refusée':'Declined',
 'Le livreur est arrivé':'The courier has arrived','Prête, le livreur arrive bientôt':'Ready, the courier is coming soon','Prête : venez la retirer':'Ready: come and collect it',
@@ -636,7 +636,7 @@ function checkoutV(err=''){view='checkout';bar();const sub=cartSum(),c=lsJ('mk:m
   <p class="err" id="err">${esc(err)}</p><button class="btn main wide" id="go" ${need||far?'disabled':''}>${need?'Partagez votre position pour continuer':far?'Trop loin pour la livraison':'Envoyer ma commande · '+fmt(sub+fee)}</button></form>`}
 async function send(f){const v=Object.fromEntries(new FormData(f)),mode=v.mode||(S.retrait?'retrait':'livraison');lsS('mk:me',{name:v.name,tel:v.tel,adr:v.adr||lsJ('mk:me',{}).adr||''});
   const b=$('#go');b.disabled=true;b.textContent='Envoi…';
-  try{const j=await api('order',{id:S.id,ses:SES()||undefined,mode,...(mode==='livraison'&&(byKm(S)||isMob(S))&&dPos()?{pos:{lat:dPos().lat,lng:dPos().lng}}:{}),client:{name:v.name,tel:v.tel,adr:v.adr||''},note:v.note||'',items:Object.entries(cart).map(([pid,qty])=>({pid,qty})),vat:(()=>{const A=lsJ('mk:vat:'+S.id,{}),o={};Object.keys(cart).forEach(p=>{if(A[p])o[p]=A[p]});return o})()},true);
+  try{const j=await api('order',{id:S.id,ses:SES()||undefined,mode,...(mode==='livraison'&&(byKm(S)||isMob(S))&&dPos()?{pos:{lat:dPos().lat,lng:dPos().lng}}:{}),client:{name:v.name,tel:v.tel,adr:v.adr||''},note:v.note||'',...(mode==='livraison'&&!isMob(S)&&window.x1Rep&&x1Rep()?{rep:x1Rep()}:{}),items:Object.entries(cart).map(([pid,qty])=>({pid,qty})),vat:(()=>{const A=lsJ('mk:vat:'+S.id,{}),o={};Object.keys(cart).forEach(p=>{if(A[p])o[p]=A[p]});return o})()},true);
     const M=lsJ('mk:orders',[]);M.push({sid:S.id,shop:S.name,tel:S.tel,cur:S.cur,id:j.id,tk:j.tk,no:j.order.no,t:j.order.t,tot:j.order.total});{const L0=lsJ('mk:last',{});L0[S.id+'|'+j.id]=j.order.st;lsS('mk:last',L0)}lsS('mk:orders',M.slice(-50));lsS('mk:vat:'+S.id,{});cart={};saveCart();doneV(j.order)}
   catch(e){const m={stock:'Un article n’est plus disponible en quantité suffisante : la liste a été mise à jour.',client:'Indiquez votre nom et un numéro de téléphone valide.',adr:'Indiquez l’adresse de livraison.',too_many:'Trop de commandes envoyées : réessayez plus tard.',shop:'Cette boutique ne prend plus de commandes en ligne.',pos:isMob(S)?'Partagez votre position pour que le vendeur vienne jusqu’à vous.':'Partagez votre position pour calculer les frais de livraison.',far:'Vous êtes trop loin : la boutique ne livre pas jusqu’à votre position.'}[e.code]||'Envoi impossible : vérifiez votre connexion et réessayez.';
     if(e.code==='stock'){try{const j=await api('shop',{id:S.id});IT=j.items;for(const k of Object.keys(cart)){const i=IT.find(x=>x.id===k);if(!i||!(i.avail>0))delete cart[k];else cart[k]=Math.min(cart[k],i.avail)}saveCart()}catch(x){}}checkoutV(m)}}
@@ -1254,5 +1254,75 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
 document.addEventListener('keydown',e=>{if(view!=='vid'||!$('#vfs'))return;const sc=$('#vfs');if(e.key==='ArrowDown'||e.key==='PageDown'){e.preventDefault();sc.scrollBy({top:sc.clientHeight,behavior:'smooth'})}else if(e.key==='ArrowUp'||e.key==='PageUp'){e.preventDefault();sc.scrollBy({top:-sc.clientHeight,behavior:'smooth'})}
   else if(e.key===' '){e.preventDefault();const vd=document.querySelector(`.vs[data-k="${VI}"] video`);if(vd){if(vd.paused)vd.play().catch(()=>{});else vd.pause()}}else if(e.key==='m'){VMUTE=!VMUTE;vSnd()}else if(e.key==='Escape'){vfClose();go('home')}});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible')document.querySelectorAll('#vf video').forEach(x=>x.pause());else if(view==='vid'){const vd=document.querySelector(`.vs[data-k="${VI}"] video`);if(vd)vd.play().catch(()=>{})}});
+/* ---------- Marché · Prix du jour, réponse à la proposition de la boutique, repère de livraison (note vocale et photo du portail) ---------- */
+(()=>{
+const T=x=>{try{return MKI.L(x)}catch(e){return x}},$1=s=>document.querySelector(s);
+/* ===== Prix du jour ===== */
+function pjRows(){const P=(FEED&&FEED.pj)||{},c=typeof myCountry==='function'?myCountry():'';return(P[c]&&P[c].length?P[c]:Object.values(P).find(x=>x&&x.length))||[]}
+const puL=pu=>pu==='kg'?T('le kg'):pu==='L'?T('le litre'):'';
+function pjHtml(){const R=pjRows();if(R.length<2)return'';
+  return`<section id="x1pjs"><div class="sech"><h2><em>📈</em>${esc(T('Prix du jour'))}</h2></div><div class="x1pj">${R.map(r=>`<button type="button" data-act="x1pj" data-v="${esc(r.k)}"><span class="e">${r.e}</span><b>${esc(T(r.l))}</b><span class="p">${esc(T('dès'))} ${esc(fmtC(r.min,r.cur))}</span><small>${esc(puL(r.pu))}${r.tr?` · <span class="${r.tr>0?'up':'dn'}">${r.tr>0?'▲':'▼'} ${Math.abs(r.tr)}%</span>`:''}</small></button>`).join('')}</div></section>`}
+function pjOpen(k){const r=pjRows().find(x=>x.k===k);if(!r)return;
+  ovOpen(`<h2 style="margin:0 0 4px">${r.e} ${esc(T(r.l))} · ${esc(T('Prix du jour'))}</h2><p class="mute" style="margin:0 0 8px">${esc(T('Le prix le plus bas vu aujourd’hui dans les boutiques du Marché.'))} ${r.n} ${esc(T(r.n>1?'offres':'offre'))}${r.tr?` · ${r.tr>0?'▲ +':'▼ '}${r.tr}% ${esc(T('sur 7 jours'))}`:''}</p>
+   ${r.best.map(b=>`<div class="r"><div class="g"><b>${esc(b.name)}</b><br><small class="mute">${esc(b.shop)}${b.per&&b.pu?' · ≈ '+esc(fmtC(b.per,b.cur))+' '+esc(puL(b.pu)):''}</small></div><b>${esc(fmtC(b.price,b.cur))}</b><button type="button" class="btn" data-act="item" data-s="${esc(b.s)}" data-id="${esc(b.id)}">${esc(T('Voir'))}</button></div>`).join('')}
+   <p style="text-align:right;margin:10px 0 0"><button type="button" class="btn" data-act="x1ovx">${esc(T('Fermer'))}</button></p>`)}
+function ovOpen(h){ovClose();const o=document.createElement('div');o.className='x1ov';o.id='x1ov';o.innerHTML=`<div role="dialog" aria-modal="true">${h}</div>`;o.addEventListener('click',e=>{if(e.target===o||e.target.closest('[data-act="item"],[data-act="x1ovx"]'))ovClose()});document.body.appendChild(o)}
+function ovClose(){const o=$1('#x1ov');if(o)o.remove()}
+const _dh=drawHome;drawHome=function(){_dh.apply(this,arguments);try{const h=pjHtml();if(!h)return;const b=$1('#v .ban');if(b)b.insertAdjacentHTML('afterend',h)}catch(e){}};
+/* ===== proposition de la boutique ===== */
+const tkOf=o=>{const m=lsJ('mk:orders',[]).find(x=>x.sid===o.sid&&x.id===o.id);return m&&m.tk};
+function propH(o){if(o.st!=='nouvelle'||!o.prop||!o.prop.items)return'';const p=o.prop,c={cur:o.cur};
+  return`<div class="x1prop"><b>✏️ ${esc(T('La boutique propose un changement'))}</b>${p.n?`<p style="margin:6px 0"><i>« ${esc(p.n)} »</i></p>`:''}
+   ${p.items.map(i=>`<div class="row"><span>${qtx(i.qty)} × ${esc(i.name)}${i.was?`<br><small class="mute">${esc(T('à la place de'))} ${esc(i.was)}</small>`:''}</span><span>${esc(fmtC(i.qty*i.price,o.cur))}</span></div>`).join('')}
+   <div class="row"><b>${esc(T('Nouveau total'))}</b><b>${esc(fmtC(p.total,o.cur))}</b></div>${p.ready?`<small class="mute">🕒 ${esc(T('Prête vers'))} ${esc(new Date(p.ready).toLocaleTimeString(MKI.loc,{hour:'2-digit',minute:'2-digit'}))}</small>`:''}
+   <div class="acts"><button type="button" class="btn main" data-act="x1pok" data-id="${esc(o.id)}" data-s="${esc(o.sid)}" data-t="${esc(String(p.t))}">${esc(T('Accepter la proposition'))}</button><button type="button" class="btn" data-act="x1pno" data-id="${esc(o.id)}" data-s="${esc(o.sid)}" data-t="${esc(String(p.t))}">${esc(T('Refuser'))}</button></div></div>`}
+const _sh=stepsH;stepsH=function(o){let h=_sh(o);try{h+=propH(o);if(o.ready&&['acceptee','prete'].includes(o.st))h+=`<p class="mute"><small>🕒 ${esc(T('Prête vers'))} ${esc(new Date(o.ready).toLocaleTimeString(MKI.loc,{hour:'2-digit',minute:'2-digit'}))}</small></p>`}catch(e){}return h};
+/* la proposition arrive : le client est prévenu (bandeau, vibration), une seule fois par proposition */
+setInterval(()=>{try{if(!Array.isArray(MINE))return;const seen=lsJ('mk:propseen',{});let n=0;MINE.forEach(o=>{if(o.prop&&o.st==='nouvelle'&&seen[o.id]!==o.prop.t){seen[o.id]=o.prop.t;n++;try{alAdd([{k:'p|'+o.id+'|'+o.prop.t,o:1,ic:'✏️',shop:o.shop,txt:'Commande '+o.no+' chez '+o.shop+' : '+T('La boutique propose un changement')}])}catch(e){}}});if(n){lsS('mk:propseen',seen);try{chime();navigator.vibrate&&navigator.vibrate([300,120,300])}catch(e){}}}catch(e){}},3000);
+async function propAns(el,ok){const o=(MINE||[]).find(x=>x.id===el.dataset.id&&x.sid===el.dataset.s);if(!o)return;const tk=tkOf(o);if(!tk)return;el.disabled=true;
+  try{await api('oprop',{id:o.sid,o:o.id,tk,ok:ok?1:0,t:el.dataset.t},true);toastX(T(ok?'Proposition acceptée : la boutique prépare votre commande.':'Proposition refusée : la commande est annulée.'))}
+  catch(e){toastX(T(e.code==='changed'?'La boutique a changé sa proposition : regardez la nouvelle.':e.code==='stock'||e.code==='item'?'Un article n’est plus disponible : la boutique va vous recontacter.':'Envoi impossible : vérifiez votre connexion.'))}
+  mine()}
+function toastX(m){try{if(typeof toast==='function')return toast(m)}catch(e){}const t=document.createElement('div');t.textContent=m;t.style.cssText='position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#1b1d33;color:#fff;padding:10px 14px;border-radius:12px;z-index:99;max-width:90vw;font-size:14px';document.body.appendChild(t);setTimeout(()=>t.remove(),4200)}
+/* ===== repère de livraison : enregistré une fois, gardé sur le téléphone ===== */
+const REPK='mk:rep';let REC=null;
+const repGet=()=>lsJ(REPK,{});
+window.x1Rep=()=>{const r=repGet();return r.on!==false&&(r.a||r.p)?{a:r.a||'',p:r.p||'',d:r.d||0}:null};
+const b2d=b=>new Promise((ok,ko)=>{const f=new FileReader();f.onload=()=>ok(f.result);f.onerror=ko;f.readAsDataURL(b)});
+async function d2b(d){return (d=>{const m=String(d).match(/^data:([^;,]+)[^,]*,(.*)$/);const s=atob(m[2]),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return new Blob([u],{type:m[1]})})(d)}
+function repBox(){const r=repGet(),can=!!(navigator.mediaDevices&&window.MediaRecorder);
+  return`<div class="x1rep" id="x1rep"><b>📍 ${esc(T('Repère pour le livreur (facultatif)'))}</b><p class="mute" style="margin:4px 0"><small>${esc(T('Une note vocale et une photo de votre portail : le livreur trouve plus vite, même sans adresse précise.'))}</small></p>
+   <div class="acts">${r.a?`<audio controls id="x1aud" style="max-width:100%"></audio><button type="button" class="btn" data-act="x1adel">${esc(T('🗑️ Effacer la note'))}</button>`:can?`<button type="button" class="btn" data-act="x1arec">${esc(T(REC?'⏹️ Arrêter':'🎙️ Enregistrer une note vocale'))}</button>`:''}
+   <label class="btn" style="cursor:pointer">${esc(T('📷 Photo du portail'))}<input type="file" accept="image/*" capture="environment" hidden id="x1pin"></label>${r.p?`<button type="button" class="btn" data-act="x1pdel">${esc(T('🗑️ Effacer la photo'))}</button>`:''}</div>
+   ${r.p?`<img src="${esc(r.p)}" alt="">`:''}${r.a||r.p?`<label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="x1on" ${r.on!==false?'checked':''} style="width:auto">${esc(T('Envoyer mon repère avec la commande'))}</label><small class="mute">${esc(T('Gardé sur ce téléphone pour vos prochaines commandes.'))}</small>`:''}</div>`}
+async function repPaint(){const b=$1('#x1rep');if(!b)return;b.outerHTML=repBox();const r=repGet();if(r.a){try{const a=$1('#x1aud');if(a)a.src=URL.createObjectURL(await d2b(r.a))}catch(e){}}
+  const pi=$1('#x1pin');pi&&pi.addEventListener('change',async()=>{const f=pi.files&&pi.files[0];if(!f)return;try{const d=await shrink(f);const r0=repGet();r0.p=d;r0.on=true;lsS(REPK,r0);repPaint()}catch(e){}});
+  const on=$1('#x1on');on&&on.addEventListener('change',()=>{const r0=repGet();r0.on=on.checked;lsS(REPK,r0)})}
+function shrink(f){return new Promise((ok,ko)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>{const m=900,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);let q=.72,d=c.toDataURL('image/jpeg',q);while(d.length>400000&&q>.3){q-=.12;d=c.toDataURL('image/jpeg',q)}ok(d)};im.onerror=ko;im.src=u})}
+async function recToggle(){if(REC){try{REC.stop()}catch(e){}return}
+  try{const st=await navigator.mediaDevices.getUserMedia({audio:true}),types=['audio/webm;codecs=opus','audio/mp4','audio/ogg;codecs=opus','audio/webm'],mt=types.find(t=>window.MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t))||'';
+    const mr=new MediaRecorder(st,mt?{mimeType:mt,audioBitsPerSecond:24000}:{}),ch=[],t0=Date.now();REC=mr;mr.ondataavailable=e=>{if(e.data&&e.data.size)ch.push(e.data)};
+    mr.onstop=async()=>{st.getTracks().forEach(t=>t.stop());REC=null;clearTimeout(mr._t);try{const b=new Blob(ch,{type:(mr.mimeType||mt||'audio/webm').split(';')[0]}),d=await b2d(b);if(d.length<=550000){const r0=repGet();r0.a=d.replace(/^data:([^;,]+)[^,]*,/,'data:$1;base64,');r0.d=Math.round((Date.now()-t0)/1000);r0.on=true;lsS(REPK,r0)}}catch(e){}repPaint()};
+    mr.start();mr._t=setTimeout(()=>{try{mr.stop()}catch(e){}},30000);repPaint()}catch(e){REC=null;toastX(T('Le micro n’est pas disponible sur ce téléphone.'))}}
+const _ck=checkoutV;checkoutV=function(){_ck.apply(this,arguments);try{const f=$1('#cf');if(!f)return;const liv=f.querySelector('input[name="mode"][value="livraison"]:checked')||(!f.querySelector('input[name="mode"]:checked')&&checkoutV.mode==='livraison');
+  if(!liv||(typeof isMob==='function'&&S&&isMob(S)))return;const at=f.querySelector('#cno');const lab=at&&at.previousElementSibling;(lab||at).insertAdjacentHTML('beforebegin','<div id="x1rep"></div>');repPaint()}catch(e){}};
+/* ===== actions ===== */
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act^="x1"]');if(!el)return;const a=el.dataset.act;e.preventDefault();e.stopPropagation();
+  if(a==='x1pj')pjOpen(el.dataset.v);else if(a==='x1ovx')ovClose();else if(a==='x1pok')propAns(el,true);else if(a==='x1pno')propAns(el,false);
+  else if(a==='x1arec')recToggle();else if(a==='x1adel'){const r=repGet();delete r.a;delete r.d;lsS(REPK,r);repPaint()}else if(a==='x1pdel'){const r=repGet();delete r.p;lsS(REPK,r);repPaint()}},true);
+})();
+
 addEventListener('popstate',route);route()}
-</script></body></html>
+</script><style>
+.x1pj{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px;scroll-snap-type:x mandatory}
+.x1pj button{flex:0 0 auto;scroll-snap-align:start;min-width:118px;text-align:left;border:1px solid var(--line,#e3e5f0);background:var(--card,#fff);color:inherit;border-radius:16px;padding:10px 12px;font:inherit;cursor:pointer;box-shadow:0 2px 10px rgba(30,40,90,.06)}
+.x1pj .e{font-size:22px;display:block}.x1pj b{display:block;font-size:14px}.x1pj .p{display:block;font-weight:800;font-size:15px;margin-top:2px}.x1pj small{display:block;opacity:.7;font-size:11.5px}
+.x1pj .up{color:#c0392b}.x1pj .dn{color:#1e8a4c}
+.x1ov{position:fixed;inset:0;z-index:90;background:rgba(10,12,30,.5);display:flex;align-items:flex-end;justify-content:center}
+.x1ov>div{background:var(--card,#fff);color:var(--ink,#1b1d33);width:min(560px,100%);max-height:86vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 16px 22px}
+@media(min-width:700px){.x1ov{align-items:center}.x1ov>div{border-radius:22px}}
+.x1ov .r{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line,#eceef5)}.x1ov .r:last-child{border:0}.x1ov .r .g{flex:1;min-width:0}
+.x1prop{border:2px solid #f0b429;background:#fff8e6;color:#3d2e00;border-radius:14px;padding:10px 12px;margin:10px 0}.x1prop .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.x1rep{border:1px dashed var(--line,#cfd3e6);border-radius:14px;padding:10px 12px;margin:10px 0}.x1rep .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.x1rep img{max-width:120px;border-radius:10px;display:block;margin-top:6px}
+</style></body></html>
