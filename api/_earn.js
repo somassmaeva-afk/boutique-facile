@@ -16,7 +16,7 @@ async function credit(sid,amt,k,note,ref){amt=r2(amt);if(!(amt>0))return 0;await
 async function ask(sid,name,o,min){const amt=Math.floor(+o.amt||0),num=String(o.num||'').replace(/\D/g,'').replace(/^00/,'');if(!(amt>=min))return{err:'min'};if(num.length<8||num.length>15)return{err:'num'};
   const open=(await all()).find(p=>p.sid===sid&&p.st==='att');if(open)return{err:'open'};
   const left=+(await L.kv1('HINCRBYFLOAT','bf:bal:'+sid,'b',String(-amt)));if(left<-0.001){await L.kv1('HINCRBYFLOAT','bf:bal:'+sid,'b',String(amt));return{err:'bal'}}
-  await L.kv1('HINCRBYFLOAT','bf:bal:'+sid,'pend',String(amt));const p={id:'p'+L.rnd(5),sid,name:s(name,80),num,op:s(o.op,20),holder:s(o.holder,60),amt,t:Date.now(),st:'att'};
+  await L.kv1('HINCRBYFLOAT','bf:bal:'+sid,'pend',String(amt));const own=String(o.own||'').replace(/\D/g,''),p={id:'p'+L.rnd(5),sid,name:s(name,80),num,op:s(o.op,20),holder:s(o.holder,60),amt,t:Date.now(),st:'att',...(own&&own!==num?{nd:1}:{})};
   await L.kv1('HSET','bf:payout',p.id,JSON.stringify(p));await log(sid,{k:'payout',amt:-amt,note:'Versement demandé sur +'+num});return{p}}
 async function all(){const a=await L.kv1('HGETALL','bf:payout')||[],out=[];for(let i=0;i<a.length;i+=2){try{const p=JSON.parse(a[i+1]);if(isO(p))out.push(p)}catch(e){}}return out.sort((x,y)=>y.t-x.t)}
 /* le super administrateur a envoyé l'argent (référence Mobile Money gardée) ou refuse (le montant revient au solde) */

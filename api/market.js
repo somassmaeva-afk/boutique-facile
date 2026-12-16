@@ -98,7 +98,7 @@ async function account(a,q,req,res){
   if(a==='treset2'){if(req.method!=='POST')return L.err(res,405,'method');const dg=String(q.tel||'').replace(/\D/g,'').replace(/^00/,''),e='tel:'+dg,pin=String(q.pin||''),c=String(q.code||'').trim();
     if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const K='bf:mkrst:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}if(!r)return L.err(res,410,'expired');
     if(r.n>=5){await L.kv1('DEL',K);return L.err(res,410,'expired')}if(!L.same(r.h,L.sha('rst:'+c))){r.n++;await L.kv1('SET',K,JSON.stringify(r),'EX','900');return L.err(res,401,'code')}
-    const salt=L.rnd(8);await L.pipe([['SET','bf:mkpin:'+L.sha(e),JSON.stringify({s:salt,h:L.pwHash(pin,salt),t:Date.now()})],['DEL',K],['DEL','bf:rl:mktf:'+L.sha(e)],['HDEL','bf:rstq',dg]]);
+    const salt=L.rnd(8);await L.pipe([['SET','bf:mkpin:'+L.sha(e),JSON.stringify({s:salt,h:L.pwHash(pin,salt),t:Date.now()})],['SET','bf:mkrsto:'+L.sha(e),String(Date.now()),'EX',String(30*86400)],['DEL',K],['DEL','bf:rl:mktf:'+L.sha(e)],['HDEL','bf:rstq',dg]]);
     const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);const u=addOrd(await getUser(e),q.orders);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
   if(a==='login'){if(req.method!=='POST')return L.err(res,405,'method');if(!mailOk())return L.err(res,503,'mail');const e=emailOf(q.email);if(!e)return L.err(res,400,'email');
     const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkl:'+ip,20,3600)||await L.limited('mkle:'+L.sha(e),5,3600))return L.err(res,429,'too_many');
@@ -260,7 +260,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       list.sort((x,y)=>(y.t||0)-(x.t||0));const out=list.slice(0,300);
       /* photo de couverture de chaque boutique (les 60 premières) */
       await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:await liveList(out)})}
-    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=(await liveList([pubShop(d.T,IX)]))[0];sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));{const ex=require('./_ship.js').exOf(d.T.shop.mk);if(ex)sh.ex=ex}return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=(await liveList([pubShop(d.T,IX)]))[0];sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));{const ex=require('./_ship.js').exOf(d.T.shop.mk);if(ex)sh.ex=ex}try{const ES=require('./_esc.js');if((await ES.vfMap([d.T.shop.id]))[d.T.shop.id])sh.vf=1;if(sh.ex&&ES.on())sh.epay=1}catch(x){}return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
     /* positions du moment des vendeurs mobiles (le point qui bouge sur la carte), demandées toutes les 30 secondes */
     if(a==='live'){const ids=[...new Set(String(q.ids||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,40);return L.ok(res,{live:await livePos(ids),now:Date.now()})}
     /* le vendeur mobile partage sa position (« Je suis en vente ») ou l'arrête (« J'arrête ») : code de la boutique, administrateur ou vendeur */
@@ -289,6 +289,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='feed')return await feed(q,res);
     if(a==='find')return await find(q,res);
     if(a==='logo')return await logoGet(q,res);
+    /* paiement protégé (argent gardé jusqu'à la réception) : payer en ligne, confirmer la réception (api/_esc.js) */
+    if(a==='epay')return await require('./_esc.js').start(q,req,res,{shopData});
+    if(a==='erecv')return await require('./_esc.js').recv(q,req,res);
     if(a==='rate')return await rate(q,req,res);
     if(a==='oprop')return await oprop(q,req,res);
     if(a==='offer')return await offer(q,req,res);
@@ -309,7 +312,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       out.forEach(o=>{if(o.cour)delete o.cour.id});
       /* vendeur mobile : sa position du moment, pour aller vers lui ou le voir arriver (commande en cours seulement) */
       if(kindOf(d.T.shop)==='mobile'){const sid0=d.T.shop.id,p=(await livePos([sid0]))[sid0];out.forEach(o=>{o.mob=1;if(p&&OPEN.includes(o.st))o.spos=p})}
-      if(out.length){const rv=await L.kv1('HMGET','bf:mkrate:'+d.T.shop.id,...out.map(o=>o.id))||[];out.forEach((o,j)=>{if(rv[j])o.rate=+rv[j]})}return L.ok(res,{orders:out})}
+      if(out.length){const rv=await L.kv1('HMGET','bf:mkrate:'+d.T.shop.id,...out.map(o=>o.id))||[];out.forEach((o,j)=>{if(rv[j])o.rate=+rv[j]})}/* paiement protégé des expéditions : état de l'argent, et passage régulier (libération après 15 jours) */
+      try{const ES=require('./_esc.js');await ES.decorate(d.T.shop.id,out);await ES.sweep()}catch(x){}return L.ok(res,{orders:out})}
     if(a==='order'){if(req.method!=='POST')return L.err(res,405,'method');
       const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mko:'+ip,15,3600))return L.err(res,429,'too_many');
       const id=String(q.id||''),d=await shopData(id);if(!d)return L.err(res,404,'shop');const sh=(await liveList([pubShop(d.T)]))[0];
