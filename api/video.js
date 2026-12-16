@@ -1,5 +1,6 @@
 /* Boutique Facile · Vidéos du Marché : fil « Découvrir », publication par les commerçants, mises en avant, statistiques · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js');
+const L=require('./_lib.js'),SX=require('./_social.js');
+let _so=null;const SO=()=>_so||(_so=SX({getVid,putVid,getCr,putCr,isCr,crIdOf,sesUser,cfg,stats,FEED_C,merchant,IP,shIdx}));
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const RW=process.env.BLOB_READ_WRITE_TOKEN||'',STORE=RW.split('_')[3]||'',BAPI=(process.env.VERCEL_BLOB_API_URL||'https://vercel.com/api/blob').replace(/\/$/,''),BVER='13';
@@ -53,7 +54,7 @@ async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'
   /* lives en direct : éteints tant que le super administrateur ne les allume pas (Cloudflare Stream est payant) ; offres permises, créateurs, durée maximale (minutes), lives en même temps */
   C.live={on:false,plans:['essai','pro','business'],cr:true,max:60,maxOn:20,...(isO(c.live)?c.live:{})};if(!Array.isArray(C.live.plans))C.live.plans=[];
   /* gains des créateurs : éteints par défaut ; prix payé pour 1 000 vues, part des cadeaux reçus en live, minimum d'un versement, cadeaux proposés */
-  C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
+  C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return SX.fix(C,c)}
 const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(rec.cr?+C.cr.dur||180:+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
 /* durée permise en longue vidéo pour cette boutique (0 = pas de longue vidéo) */
 const longOf=(rec,C)=>!rec.cr&&C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.includes(L.effPlan(rec))?Math.max(DMAX,Math.min(3600,Math.round(+C.long.max||60)*60)):0;
@@ -99,9 +100,11 @@ async function mine(m){const I=await shIdx(m.sid),V=(await Promise.all(I.ids.map
   return{blob:blobOk(),plan:m.rec.plan||'',ep:L.effPlan(m.rec),dmax:durOf(m.rec,C),lmax:longOf(m.rec,C),long:C.long.on&&cfOk()?C.long.plans:[],quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,...(fpOk()?{fpay:1}:{}),contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
     ...(liveOk(m.rec,m.cr,C)?{live:1,lmaxm:Math.round(+C.live.max||60)}:{}),
     ...(m.cr?{cr:pubCr(m.cr),crOn:!!C.cr.on,rev:Math.max(0,(+C.cr.rev||0)-(m.cr.ok||0))}:{}),
-    list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,cat:catOf(v.cat),wa:v.wa||'',hid:v.hid?1:0,pid:v.pid,pids:pidsOf(v),ttl:v.ttl||'',a:v.a||0,b:v.b||0,lg:v.cf?1:0,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
+    subs:+(await L.kv1('SCARD','bf:vsub:'+m.sid))||0,
+    list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,cat:catOf(v.cat),...(v.fx?{fx:v.fx}:{}),...(v.nocm?{nocm:1}:{}),wa:v.wa||'',hid:v.hid?1:0,pid:v.pid,pids:pidsOf(v),ttl:v.ttl||'',a:v.a||0,b:v.b||0,lg:v.cf?1:0,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
 async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(res,403,'key');
   if(a==='mine')return L.ok(res,await mine(m));
+  if(a==='cstats')return await SO().cstats(m,res);
   if(L.isRO(m.rec))return L.err(res,403,'ro');
   if(a==='tok'){if(!blobOk())return L.err(res,503,'blob');const I=await shIdx(m.sid),wk=I.ts.filter(t=>Date.now()-t<7*L.DAY);
     if(wk.length>=quotaOf(m.rec))return L.err(res,429,'quota');if((await Promise.all(I.ids.map(getVid))).filter(v=>v&&v.st==='on').length>=MAXON)return L.err(res,429,'max');
@@ -117,7 +120,9 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     const I=await shIdx(m.sid);if(I.ts.filter(t=>Date.now()-t<7*L.DAY).length>=quotaOf(m.rec)){await bDel([url]);return L.err(res,429,'quota')}
     const C=await cfg(),dur=Math.max(0,Math.min(DMAX,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,url,path:pathname,cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:m.cr&&(m.cr.ok||0)<(+C.cr.rev||0)?'rev':'on',dur,wa:waOf(q.wa),size:+h.size,type:String(h.contentType||'').slice(0,40),...trim(q,dur)};
     const it=m.cr?[]:itemsOf(q.items,dur||DMAX);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';if(((v.b||dur)-v.a)>durOf(m.rec,C)+3){await bDel([url]);return L.err(res,413,'long')}
-    await setPoster(v,q.poster);await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:'+L.sha(pathname));await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}
+    const fx=SX.fxOf(q.fx,dur||DMAX);if(fx)v.fx=fx;const why=SO().checkText(C,v.ttl,v.cap,SX.fxText(fx));if(why){await bDel([url]);return L.err(res,400,why)}
+    if(v.st==='on'){const ai=await SO().checkImage(C,q.poster);if(ai){v.st='rev';v.aim=ai}}
+    await setPoster(v,q.poster);await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:'+L.sha(pathname));await L.kv1('DEL',FEED_C);await SO().notifyNew(v,m.rec.name);return L.ok(res,await mine(m))}
   /* longue vidéo : adresse d'envoi unique chez Cloudflare Stream (envoi par morceaux, reprise possible), puis enregistrement */
   if(a==='ltok'){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),lm=longOf(m.rec,C);if(!lm)return L.err(res,403,'long_off');
     const I=await shIdx(m.sid);if(I.ts.filter(t=>Date.now()-t<7*L.DAY).length>=quotaOf(m.rec))return L.err(res,429,'quota');
@@ -129,11 +134,11 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
   if(a==='ladd'){if(req.method!=='POST')return L.err(res,405,'method');if(m.cr)return L.err(res,403,'long_off');const uid=String(q.uid||'');if(!UID_RE.test(uid))return L.err(res,400,'uid');
     if(await L.kv1('GET','bf:vpend:cf:'+uid)!==m.sid)return L.err(res,403,'pending');const C=await cfg(),lm=longOf(m.rec,C)||3600,cat=catOf(q.cat),pid=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
     const I=await shIdx(m.sid),dur=Math.max(0,Math.min(lm,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,cf:uid,url:'',wa:waOf(q.wa),cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'proc',dur,size:Math.round(+q.size||0),type:'cf',...trim(q,dur)};
-    const it=itemsOf(q.items,dur||lm);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';await setPoster(v,q.poster);
+    const it=itemsOf(q.items,dur||lm);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';const fx=SX.fxOf(q.fx,dur||lm);if(fx)v.fx=fx;const why=SO().checkText(C,v.ttl,v.cap,SX.fxText(fx));if(why)return L.err(res,400,why);if(await SO().checkImage(C,q.poster)){v.hid=1;v.aim=1}await setPoster(v,q.poster);
     await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:cf:'+uid);await cfSync(v);return L.ok(res,await mine(m))}
   if(a==='vset'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');const op=String(q.op||'');
     if(op==='hide'){if(v.st==='proc'||v.st==='rev')v.hid=1;else v.st='off'}else if(op==='show'){if(v.mod)return L.err(res,403,'mod');if(v.st==='proc'||v.st==='rev')delete v.hid;else if(v.st!=='err')v.st='on'}
-    else if(op==='meta'){if(q.cap!=null)v.cap=s(q.cap,150);if(q.ttl!=null)v.ttl=s(q.ttl,80);if(q.cat!=null)v.cat=catOf(q.cat);if(q.wa!=null)v.wa=waOf(q.wa);if(q.items!=null&&!m.cr){const it=itemsOf(q.items,v.dur||3600);if(!it.length&&needIt(catOf(v.cat)))return L.err(res,400,'pid');v.pids=it;v.pid=it.length?it[0].p:''}}else if(op==='cap'){v.cap=s(q.cap,150)}else if(op==='pid'){if(m.cr)return L.err(res,400,'pid');const p=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(p))return L.err(res,400,'pid');v.pid=p}
+    else if(op==='meta'){const C=await cfg(),why=SO().checkText(C,q.ttl,q.cap,SX.fxText(SX.fxOf(q.fx,v.dur||3600)));if(why)return L.err(res,400,why);if(q.fx!==undefined){const fx=SX.fxOf(q.fx,v.dur||3600);if(fx)v.fx=fx;else delete v.fx}if(q.cap!=null)v.cap=s(q.cap,150);if(q.ttl!=null)v.ttl=s(q.ttl,80);if(q.cat!=null)v.cat=catOf(q.cat);if(q.wa!=null)v.wa=waOf(q.wa);if(q.items!=null&&!m.cr){const it=itemsOf(q.items,v.dur||3600);if(!it.length&&needIt(catOf(v.cat)))return L.err(res,400,'pid');v.pids=it;v.pid=it.length?it[0].p:''}}else if(op==='cap'){v.cap=s(q.cap,150)}else if(op==='pid'){if(m.cr)return L.err(res,400,'pid');const p=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(p))return L.err(res,400,'pid');v.pid=p}
     else if(op==='del'){await delVid(v);await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}else return L.err(res,400,'op');
     await putVid(v);await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}
   /* mise en avant : gratuite pendant le lancement (une à la fois), sinon demande validée par le super administrateur après paiement */
@@ -156,7 +161,7 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
   if(a==='unboost'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');await L.kv1('HDEL','bf:vreq',v.id);return L.ok(res,await mine(m))}
   if(a==='lstart'||a==='lbeat'||a==='lend'||a==='lpin'||a==='lsay')return liveOwner(a,q,m,req,res);
   return L.err(res,400,'action')}
-async function delVid(v){await L.pipe([['HDEL','bf:vid',v.id],['HDEL','bf:vidp',v.id],['HDEL','bf:vsp',v.id],['HDEL','bf:vreq',v.id],['DEL','bf:vst:'+v.id],['DEL','bf:vlk:'+v.id]]);
+async function delVid(v){await L.pipe([['HDEL','bf:vid',v.id],['HDEL','bf:vidp',v.id],['HDEL','bf:vsp',v.id],['HDEL','bf:vreq',v.id],['DEL','bf:vst:'+v.id],['DEL','bf:vlk:'+v.id],['DEL','bf:vcm:'+v.id],['DEL','bf:vcmi:'+v.id],['DEL','bf:vsrc:'+v.id]]);
   const I=await shIdx(v.sid);I.ids=I.ids.filter(x=>x!==v.id);await putIdx(v.sid,I);if(v.url&&urlOk(v.url))await bDel([v.url]);if(v.cf&&cfOk())await cfF('/'+v.cf,{method:'DELETE'}).catch(()=>{})}
 async function setPoster(v,pd){pd=String(pd||'');if(IMG_RE.test(pd)&&pd.length<200000){v.pv=L.sha(pd).slice(0,10);await L.kv1('HSET','bf:vidp',v.id,pd)}}
 /* ---------- fil « Découvrir » : vidéos sponsorisées intercalées, puis les plus fraîches et les plus appréciées ---------- */
@@ -170,16 +175,38 @@ async function base(){const raw=await L.kv1('GET',FEED_C);if(raw){try{return JSO
   const V=A.filter(v=>v.st==='on'&&v.url&&!v.mod&&SH[v.sid]&&(its(v).length||!pidsOf(v).length)).sort((a,b)=>b.t-a.t).slice(0,300),St=await stats(V.map(v=>v.id)),SP=await spAll();
   const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,cat:catOf(v.cat),url:v.url,poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
     shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{})},...(v.wa?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
-    sc:(st.l*3+st.c*5+st.o*12+st.s*4+st.k*2)/(st.v+25)}});
+    ...(v.fx?{fx:v.fx}:{}),...(v.nocm?{nocm:1}:{}),m:Math.max(0,st.m||0),tags:SX.tagsOf(v.ttl,v.cap),
+    /* vidéos regardées jusqu'au bout et commentées : signe qu'elles plaisent */
+    sc:(st.l*3+st.c*5+st.o*12+st.s*4+st.k*2+Math.max(0,st.m||0)*3+(st.wf||0)*2)/(st.v+25)+(st.wn>=5?(st.wt/st.wn-50)/100:0)}});
+  /* abonnés de chaque chaîne */
+  const FN=await SO().subCount(list.map(x=>x.shop.id));list.forEach(x=>x.shop.fn=FN[x.shop.id]||0);
   const B={t:Date.now(),list,crs:CRS};try{await L.kv1('SET',FEED_C,JSON.stringify(B),'EX','60')}catch(e){}return B}
+/* fil « Pour vous » : selon ce que la vidéo fait (j'aime, partages, achats, regardée jusqu'au bout), sa fraîcheur, et les goûts de ce téléphone ;
+   onglets : abonnements (chaînes suivies), tendances (vues des 3 derniers jours), genres ; recherche par mot ou mot-dièse */
 async function feed(q,res){const B=await base(),fol=new Set(String(q.fol||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x))),seen=new Set(String(q.seen||'').split(',').filter(x=>VID_RE.test(x)));
-  const one=String(q.id||''),now=Date.now(),cat=CATS.includes(String(q.cat||''))?String(q.cat):'',rk=v=>v.sc*2+Math.exp(-(now-v.t)/(4*L.DAY))*1.5+(fol.has(v.shop.id)?.8:0)+(seen.has(v.id)?-2:0)+(!v.item||v.item.avail>0?0:-3)+Math.random()*.6;
-  const own=/^[\w-]{4,40}$/.test(String(q.own||''))?String(q.own):'',pool=B.list.filter(v=>(!cat||v.cat===cat)&&(!own||v.shop.id===own)),sp=pool.filter(v=>v.sp).map(v=>[rk(v)+Math.random()*2,v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),rest=pool.filter(v=>!v.sp).map(v=>[rk(v),v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),out=[];
+  const tab=['sub','tr'].includes(String(q.tab||''))?String(q.tab):'',qs=s(q.q,80),tag=SX.norm(String(q.tag||'').replace(/^#/,'')).replace(/\s/g,'').slice(0,30);
+  const T=await SO().tasteOf(q.d).catch(()=>null),TR=tab==='tr'||qs||tag?(await SO().trendOf(B.list.map(v=>v.id))):{};
+  const one=String(q.id||''),now=Date.now(),cat=CATS.includes(String(q.cat||''))?String(q.cat):'',
+    rk=v=>v.sc*2+Math.exp(-(now-v.t)/(4*L.DAY))*1.5+(fol.has(v.shop.id)?.8:0)+(seen.has(v.id)?-2:0)+(!v.item||v.item.avail>0?0:-3)+SO().tasteScore(T,v)+Math.random()*.6;
+  const own=/^[\w-]{4,40}$/.test(String(q.own||''))?String(q.own):'';
+  let pool=B.list.filter(v=>(!cat||v.cat===cat)&&(!own||v.shop.id===own)&&(tab!=='sub'||fol.has(v.shop.id)));
+  if(qs||tag){pool=pool.filter(v=>SO().match(v,qs,tag)).map(v=>[(TR[v.id]||0)+v.sc*20+Math.exp(-(now-v.t)/(7*L.DAY))*5,v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]).slice(0,60);
+    return L.ok(res,{t:B.t,list:pool.map(({sc,...v})=>v)})}
+  /* abonnements : les plus récentes d'abord ; tendances : les plus vues ces 3 derniers jours */
+  if(tab==='sub'||tab==='tr'){const key=tab==='sub'?v=>v.t:v=>(TR[v.id]||0)*3+v.sc*10+(seen.has(v.id)?-1:0);let L0=pool.slice().sort((a,b)=>key(b)-key(a));if(tab==='tr')L0=L0.filter(v=>(TR[v.id]||0)>0||v.sc>0).concat(L0.filter(v=>!((TR[v.id]||0)>0||v.sc>0)));
+    if(one&&VID_RE.test(one)){const i=L0.findIndex(v=>v.id===one);const v=i>=0?L0.splice(i,1)[0]:B.list.find(x=>x.id===one);if(v)L0.unshift(v)}
+    return L.ok(res,{t:B.t,list:L0.slice(0,80).map(({sc,...v})=>v)})}
+  const sp=pool.filter(v=>v.sp).map(v=>[rk(v)+Math.random()*2,v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),rest=pool.filter(v=>!v.sp).map(v=>[rk(v),v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),out=[];
   /* une vidéo sponsorisée en premier, puis une toutes les 4 vidéos ; une même boutique n'apparaît pas deux fois de suite */
   let a=0,b=0;while(out.length<60&&(a<sp.length||b<rest.length)){const wantSp=out.length%4===0&&a<sp.length;let pick=null;
     if(wantSp)pick=sp[a++];else if(b<rest.length){let j=b;const last=out[out.length-1];while(j<rest.length&&last&&rest[j].shop.id===last.shop.id&&j<b+4)j++;if(j>=rest.length)j=b;pick=rest.splice(j,1)[0]}else pick=sp[a++];if(pick)out.push(pick)}
   if(one&&VID_RE.test(one)){const i=out.findIndex(v=>v.id===one);let v=i>=0?out.splice(i,1)[0]:B.list.find(x=>x.id===one);if(v)out.unshift(v)}
-  return L.ok(res,{t:B.t,list:out.map(({sc,...v})=>v),...(own&&B.crs&&B.crs[own]?{cr:{id:own,...B.crs[own]}}:{})})}
+  return L.ok(res,{t:B.t,list:out.map(({sc,...v})=>v),...(own&&B.crs&&B.crs[own]?{cr:{id:own,...B.crs[own]}}:{}),...(own?{fn:+(await L.kv1('SCARD','bf:vsub:'+own))||0}:{})})}
+/* tendances : mots-dièse les plus regardés et vidéos qui montent */
+async function trend(q,res){const B=await base(),{tags,T}=await SO().trends(B);
+  const top=B.list.filter(v=>(T[v.id]||0)>0).sort((a,b)=>(T[b.id]||0)-(T[a.id]||0)).slice(0,12).map(({sc,...v})=>({...v,tr:Math.round(T[v.id]||0)}));
+  const ch={};for(const v of B.list){const k=v.shop.id;if(!ch[k])ch[k]={id:k,name:v.shop.name,logo:v.shop.logo||'',cr:v.shop.cr?1:0,fn:v.shop.fn||0,n:0};ch[k].n++}
+  return L.ok(res,{tags,top,chans:Object.values(ch).sort((a,b)=>b.fn-a.fn||b.n-a.n).slice(0,10)})}
 /* signalement par un spectateur : une fois par téléphone ; au-delà du seuil réglé par le super administrateur, la vidéo est retirée en attendant sa vérification */
 async function rep(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=IP(req);if(await L.limited('vrep:'+ip,20,3600))return L.err(res,429,'too_many');
   const v=await getVid(q.id),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20),why=String(q.why||'');if(!v)return L.err(res,404,'vid');if(!REP[why])return L.err(res,400,'why');
@@ -200,15 +227,15 @@ async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.er
   if(a==='crme')return L.ok(res,{on:!!C.cr.on,earn:C.earn.on?1:0,cr:c?pubCr(c):null,quota:Math.max(1,Math.round(+C.cr.quota||3)),dur:Math.round(+C.cr.dur||180),rev:Math.max(0,+C.cr.rev||0),reps:REP});
   if(req.method!=='POST')return L.err(res,405,'method');if(c&&c.ban)return L.err(res,403,'ban');
   const name=s(q.name,40);if(name.length<2)return L.err(res,400,'name');if(!c&&!C.cr.on)return L.err(res,403,'off');if(await L.limited('crj:'+id,20,86400))return L.err(res,429,'too_many');
-  c=c||{id,e,t:Date.now(),ok:0};c.name=name;c.bio=s(q.bio,150);c.wa=waOf(q.wa);if(/^tel:/.test(e))c.tel='+'+e.slice(4);await putCr(c);await L.kv1('DEL',FEED_C);return L.ok(res,{on:!!C.cr.on,cr:pubCr(c)})}
+  {const why=SO().checkText(C,name,q.bio);if(why)return L.err(res,400,why)}c=c||{id,e,t:Date.now(),ok:0};c.name=name;c.bio=s(q.bio,150);c.wa=waOf(q.wa);if(/^tel:/.test(e))c.tel='+'+e.slice(4);await putCr(c);await L.kv1('DEL',FEED_C);return L.ok(res,{on:!!C.cr.on,cr:pubCr(c)})}
 async function ev(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=IP(req);if(await L.limited('vev:'+ip,900,3600))return L.err(res,429,'too_many');
   const v=await getVid(q.id),e=String(q.e||''),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20);if(!v)return L.err(res,404,'vid');
-  if(!['v','k','c','s'].includes(e))return L.err(res,400,'e');
+  if(!['v','k','c','s','w','x'].includes(e))return L.err(res,400,'e');
   /* une vue, un clic, un ajout ou un partage comptés une fois par téléphone toutes les 6 heures */
-  const fresh=await L.kv1('SET','bf:vsee:'+L.sha(e+'|'+v.id+'|'+d),'1','NX','EX','21600');if(fresh)await L.kv1('HINCRBY','bf:vst:'+v.id,e,1);return L.ok(res,{ok:1})}
+  const fresh=await L.kv1('SET','bf:vsee:'+L.sha(e+'|'+v.id+'|'+d),'1','NX','EX','21600');if(fresh&&!['w','x'].includes(e))await L.kv1('HINCRBY','bf:vst:'+v.id,e,1);await SO().evMore(v,e,q,d,!!fresh);return L.ok(res,{ok:1})}
 async function like(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=IP(req);if(await L.limited('vlk:'+ip,300,3600))return L.err(res,429,'too_many');
   const v=await getVid(q.id),d=String(q.d||'');if(!v||!DID_RE.test(d))return L.err(res,400,'like');const K='bf:vlk:'+v.id;
-  const[,n]=await L.pipe([[q.on?'SADD':'SREM',K,d],['SCARD',K]]);return L.ok(res,{l:+n||0})}
+  const[ch,n]=await L.pipe([[q.on?'SADD':'SREM',K,d],['SCARD',K]]);if(+ch&&q.on)SO().taste(v,d,'l').catch(()=>{});return L.ok(res,{l:+n||0})}
 async function poster(q,res){const id=String(q.id||'');if(!VID_RE.test(id))return L.err(res,400,'id');const d=await L.kv1('HGET','bf:vidp',id)||'',m=String(d).match(IMG_RE);if(!m)return L.err(res,404,'img');
   const buf=Buffer.from(m[2],'base64');res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, s-maxage=31536000, immutable');res.setHeader('Content-Length',buf.length);res.end(buf)}
 /* commande passée après une vidéo : le commerçant voit ce que sa vidéo a fait vendre */
@@ -256,7 +283,7 @@ async function liveOwner(a,q,m,req,res){if(req.method!=='POST')return L.err(res,
       l.pin={id:i.id,name:i.name,price:i.price,old:i.old||0,img:i.img||'',avail:i.avail,unit:i.unit||'',cur:(F.shops.find(x=>x.id===m.sid)||{}).cur||'XOF'}}await putLive(l);return L.ok(res,{pin:l.pin})}
   if(a==='lsay')return say(l,q,s(m.rec.name,40)||'Boutique',1,res);
   return L.err(res,400,'action')}
-async function say(l,q,name,own,res){const x=s(q.txt,200);if(x.length<1)return L.err(res,400,'txt');if(BADW.test(x))return L.err(res,400,'mot');
+async function say(l,q,name,own,res){const x=s(q.txt,200);if(x.length<1)return L.err(res,400,'txt');if(BADW.test(x))return L.err(res,400,'mot');{const C=await cfg();if(C.am.on&&SX.bad(x,C,{link:!!own}))return L.err(res,400,'mot')}
   const i=await L.kv1('INCR','bf:lvcn:'+l.id),c={i,n:name,x,t:Date.now(),...(own?{o:1}:{})};await L.pipe([['RPUSH','bf:lvc:'+l.id,JSON.stringify(c)],['LTRIM','bf:lvc:'+l.id,'-200','-1'],['EXPIRE','bf:lvc:'+l.id,'172800']]);return L.ok(res,{c})}
 /* spectateurs : liste des lives, regarder, commentaires, cœurs, signalement, être prévenu */
 async function livePub(a,q,req,res){const ip=IP(req),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20);
@@ -301,6 +328,8 @@ async function admin(a,b,res){
     return L.ok(res,{list:out.sort((x,y)=>y.bal.b-x.bal.b),pays:P.slice(0,200),cfg:C.earn})}
   if(a==='v_pay'){const ok=b.op==='ok',ref=String(b.ref||'').trim(),why=String(b.why||'').trim();if(ok&&ref.length<3)return L.err(res,400,'ref');if(!ok&&why.length<5)return L.err(res,400,'why');
     const p=await E().settle(String(b.id||''),ok,ref,why);if(!p)return L.err(res,404,'pay');return L.ok(res,{p})}
+  if(a==='v_cmq')return L.ok(res,{list:await SO().cmQueue()});
+  if(a==='v_cm'){if(!(await SO().cmAdmin(b)))return L.err(res,404,'cm');return L.ok(res,{ok:1})}
   if(a==='v_lstop'){const l=await getLive(b.id);if(!l)return L.err(res,404,'live');await liveEnd(l,'assistance');return L.ok(res,{ok:1})}
   if(a==='v_cfg'){const C=await cfg();if(b.price!=null)C.price=Math.max(0,Math.min(1e7,Math.round(+b.price)||0));if(b.free!=null)C.free=!!b.free;if(b.freeMax!=null)C.freeMax=Math.max(1,Math.min(30,Math.round(+b.freeMax)||3));
     if(isO(b.dur))for(const k of PLANS)if(b.dur[k]!=null)C.dur[k]=Math.max(15,Math.min(DMAX,Math.round(+b.dur[k]*60)||DURDEF[k]));
@@ -310,6 +339,7 @@ async function admin(a,b,res){
       if(b.live.max!=null)C.live.max=Math.max(5,Math.min(240,Math.round(+b.live.max)||60));if(b.live.maxOn!=null)C.live.maxOn=Math.max(1,Math.min(500,Math.round(+b.live.maxOn)||20))}
     if(isO(b.earn)){const x=b.earn;if(x.on!=null)C.earn.on=!!x.on;if(x.rate!=null)C.earn.rate=Math.max(0,Math.min(100000,Math.round(+x.rate)||0));if(x.giftPct!=null)C.earn.giftPct=Math.max(0,Math.min(100,Math.round(+x.giftPct)||0));
       if(x.min!=null)C.earn.min=Math.max(100,Math.min(1e7,Math.round(+x.min)||5000));if(x.cap!=null)C.earn.cap=Math.max(100,Math.min(1e7,Math.round(+x.cap)||20000))}
+    SX.adminCfg(C,b);
     if(b.repMax!=null)C.repMax=Math.max(1,Math.min(100,Math.round(+b.repMax)||3));
     if(isO(b.long)){if(b.long.on!=null)C.long.on=!!b.long.on;if(Array.isArray(b.long.plans))C.long.plans=b.long.plans.filter(x=>PLANS.includes(x));if(b.long.max!=null)C.long.max=Math.max(11,Math.min(60,Math.round(+b.long.max)||60))}
     await L.kv1('SET','bf:vcfg',JSON.stringify(C));return L.ok(res,{cfg:C})}
@@ -319,19 +349,19 @@ async function admin(a,b,res){
       const r=await reqAll();if(r[v.id]){r[v.id].st='ok';r[v.id].done=Date.now();await L.kv1('HSET','bf:vreq',v.id,JSON.stringify(r[v.id]))}}
     else if(op==='unsponsor')await L.kv1('HDEL','bf:vsp',v.id);
     else if(op==='refuse'){const r=await reqAll();if(r[v.id]){r[v.id].st='non';r[v.id].why=why;await L.kv1('HSET','bf:vreq',v.id,JSON.stringify(r[v.id]))}}
-    else if(op==='hide'){if(why.length<5)return L.err(res,400,'why');v.mod=why;v.st='off';await putVid(v);await L.kv1('HDEL','bf:vsp',v.id)}
+    else if(op==='hide'){if(why.length<5)return L.err(res,400,'why');v.mod=why;v.st='off';await putVid(v);await L.kv1('HDEL','bf:vsp',v.id);await SO().strike(v)}
     else if(op==='unhide'){delete v.mod;if(v.rph){const r=(await repAll())[v.id];v.rok=r?+r.n||0:0;delete v.rph}v.st='on';await putVid(v)}
     /* première vidéo d'un créateur vérifiée : elle passe en ligne (sauf s'il l'a masquée) et compte dans ses vidéos vérifiées */
-    else if(op==='approve'){if(v.st!=='rev')return L.err(res,409,'state');v.st=v.hid?'off':'on';delete v.hid;await putVid(v);const c=await getCr(v.sid);if(c){c.ok=(+c.ok||0)+1;await putCr(c)}}
+    else if(op==='approve'){if(v.st!=='rev')return L.err(res,409,'state');v.st=v.hid?'off':'on';delete v.hid;delete v.aim;await putVid(v);const c=await getCr(v.sid);if(c){c.ok=(+c.ok||0)+1;await putCr(c)}await SO().notifyNew(v,c?c.name:((await L.getShop(v.sid))||{}).name)}
     /* signalements jugés sans fondement : effacés, la vidéo reste en ligne */
     else if(op==='rclear'){await L.pipe([['HDEL','bf:vrps',v.id],['DEL','bf:vrp:'+v.id]]);if(v.rph){delete v.mod;delete v.rph;v.st='on'}v.rok=0;await putVid(v)}
     /* créateur banni : plus aucune de ses vidéos dans le fil, il ne peut plus publier */
     else if(op==='crban'||op==='crunban'){const c=await getCr(v.sid);if(!c)return L.err(res,404,'cr');if(op==='crban'){if(why.length<5)return L.err(res,400,'why');c.ban=why}else delete c.ban;await putCr(c)}
-    else if(op==='del'){if(why.length<5)return L.err(res,400,'why');await delVid(v)}
+    else if(op==='del'){if(why.length<5)return L.err(res,400,'why');await delVid(v);await SO().strike(v)}
     else return L.err(res,400,'op');
     await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
-const CRA=['crme','crjoin','earn','payask'],LIV=['lives','lget','lping','lsay','lheart','lrep','lfol','lgift'],MER=['lstart','lbeat','lend','lpin','lsay','mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
+const CRA=['crme','crjoin','earn','payask'],LIV=['lives','lget','lping','lsay','lheart','lrep','lfol','lgift'],MER=['cstats','lstart','lbeat','lend','lpin','lsay','mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(a==='feed')return await feed(q,res);
@@ -339,6 +369,10 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='ev')return await ev(q,req,res);
     if(a==='like')return await like(q,req,res);
     if(a==='rep')return await rep(q,req,res);
+    if(a==='sub')return await SO().sub(q,req,res);
+    if(a==='trend')return await trend(q,res);
+    if(a==='cms')return await SO().cms(q,res);
+    if(['cmadd','cmdel','cmrep','cmlike','cmoff'].includes(a))return await SO().cmAct(a,q,req,res);
     if(CRA.includes(a))return await crAct(a,q,req,res);
     if(LIV.includes(a)&&!(a==='lsay'&&q.k))return await livePub(a,q,req,res);
     if(MER.includes(a))return await merch(a,q,req,res);
