@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Marché Boutique Facile</title><meta name="theme-color" content="#4f5bd5"><link rel="icon" href="/marche-192.png"><link rel="manifest" href="/marche.webmanifest"><script>/* capter tout de suite la proposition d’installation du navigateur, même si elle arrive avant le reste de la page */addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e});</script><link rel="apple-touch-icon" href="/marche-180.png"><script src="/carte.js?v=2" defer></script>
+<title>Marché Boutique Facile</title><meta name="theme-color" content="#4f5bd5"><link rel="icon" href="/marche-192.png"><link rel="manifest" href="/marche.webmanifest"><script>/* capter tout de suite la proposition d’installation du navigateur, même si elle arrive avant le reste de la page */addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e});</script><link rel="apple-touch-icon" href="/marche-180.png"><script src="/carte.js?v=2" defer></script><script src="/live.js?v=1" defer></script>
 <script>
 /* ---------- langues de Marché : français (source) et anglais ; même réglage que Pro (bf:lang) ; sinon la langue du téléphone ---------- */
 (function(){
@@ -1262,7 +1262,7 @@ supRun.n=0;
 document.addEventListener('input',e=>{const t=e.target;if(!t||t.id!=='supq')return;SUPQ=t.value;const q=nrm(SUPQ),c=supCountry(),L0=SUPS().filter(x=>(!c||!x.country||x.country===c)&&(!SUPK||x.kind===SUPK)).sort((a,b)=>(kmOf(a)??1e9)-(kmOf(b)??1e9)).filter(x=>!q||nrm(x.name+' '+x.city+' '+x.desc).includes(q));
   const l=$('#supl');if(l)l.innerHTML=L0.map(sCard).join('')||'<div class="card empty" style="grid-column:1/-1"><b>Aucune enseigne ne porte ce nom.</b><p class="mute">Les articles qui correspondent sont juste en dessous.</p></div>';clearTimeout(supRun.t);supRun.t=setTimeout(supRun,300)});
 liveAuto();
-function route(){const u=new URLSearchParams(location.search),b=sid(),v=u.get('v');if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(b){pendP=u.get('p')||'';shopV(b)}else if(v==='mkt'&&u.get('m'))mktV(u.get('m'));else if(['find','fav','mine','acct','notifs','vid','mkts','sups','crea'].includes(v))go(v,false);else homeV();setTimeout(instBar,50)}
+function route(){const u=new URLSearchParams(location.search),b=sid(),v=u.get('v');if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(b){pendP=u.get('p')||'';shopV(b)}else if(v==='mkt'&&u.get('m'))mktV(u.get('m'));else if(['find','fav','mine','acct','notifs','vid','mkts','sups','crea'].includes(v))go(v,false);else if(v==='live'&&/^l[0-9a-f]{12}$/.test(u.get('id')||'')){homeV();setTimeout(()=>{if(window.liveById)liveById(u.get('id'))},300)}else homeV();setTimeout(instBar,50)}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;if(SHI&&['home','mine','checkout','toshop','open','acct'].includes(a)){SHI=null;sheetV()}
   if(a==='tab'){go(el.dataset.v);return}
   if(a==='mkt'){if(id)openMkt(id);return}
@@ -1322,8 +1322,11 @@ const kfmt=n=>n>=1e6?(Math.round(n/1e5)/10+'M').replace('.',','):n>=1e3?(Math.ro
 async function vLoad(force,id){if(VF&&!force&&VFc===VCAT+'|'+VOWN&&Date.now()-VFt<60000&&!id)return VF;const j=await vapi('feed',{fol:FOL().join(','),seen:VSEEN().slice(-80).join(','),...(VCAT?{cat:VCAT}:{}),...(VOWN?{own:VOWN}:{}),...(id?{id}:{})});VF=j.list||[];VCR=j.cr||null;VFt=Date.now();VFc=VCAT+'|'+VOWN;return VF}
 function vEv(v,e){vapi('ev',{id:v.id,e,d:DID()},true).catch(()=>{})}
 /* petites vignettes des vidéos sur l'accueil */
-function vRail(){const box=$('#vrail');if(!box)return;if(VOWN){VOWN='';VF=null}vLoad().then(L0=>{const b=$('#vrail');if(!b||view!=='list')return;if(!L0.length){b.innerHTML='';return}
-  b.innerHTML=`<div class="sech"><h2><em>🎬</em>Vidéos des boutiques</h2><button class="lnk" data-act="vopen" data-k="0" data-c="info">📰 Actualités</button><button class="lnk" data-act="vopen" data-k="0">Regarder ›</button></div><div class="rail vrl">${L0.slice(0,12).map((v,n)=>`<button type="button" class="vc" style="--n:${n}" data-act="vopen" data-k="${n}">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy">`:''}<span class="vpi">${ico('play')}</span>${v.sp?'<span class="vsp2">Sponsorisé</span>':''}<span class="vt"><b>${esc(v.item?v.item.name:v.ttl||VCATN[v.cat]||v.shop.name)}</b><span>${esc(v.shop.name)}${v.item?' · '+vfmt(v.item.price,v.shop.cur):''}</span></span></button>`).join('')}</div>`}).catch(()=>{const b=$('#vrail');if(b)b.innerHTML=''})}
+let VLIVE=[],VLt=0;
+async function vLives(){if(Date.now()-VLt<20000)return VLIVE;try{VLIVE=(await vapi('lives')).list||[];VLt=Date.now()}catch(e){}return VLIVE}
+const liveCards=L0=>L0.map(l=>`<button type="button" class="vc vlive" data-act="lvopen" data-id="${esc(l.id)}"><span class="vlv-a">${esc(ini(l.own.name))}</span><span class="vlv-b"><i></i>EN DIRECT</span><span class="vt"><b>${esc(l.ttl||l.own.name)}</b><span>${l.own.cr?'🎥 ':''}${esc(l.own.name)}</span></span></button>`).join('');
+function vRail(){const box=$('#vrail');if(!box)return;if(VOWN){VOWN='';VF=null}vLives().then(LV=>{const b=$('#vrail');if(!b||view!=='list'||!LV.length)return;const r=b.querySelector('.vrl');if(r&&!r.querySelector('.vlive'))r.insertAdjacentHTML('afterbegin',liveCards(LV));else if(!r){b.innerHTML=`<div class="sech"><h2><em>🔴</em>En direct</h2></div><div class="rail vrl">${liveCards(LV)}</div>`}});vLoad().then(L0=>{const b=$('#vrail');if(!b||view!=='list')return;if(!L0.length){b.innerHTML=VLIVE.length?`<div class="sech"><h2><em>🔴</em>En direct</h2></div><div class="rail vrl">${liveCards(VLIVE)}</div>`:'';return}
+  b.innerHTML=`<div class="sech"><h2><em>🎬</em>Vidéos des boutiques</h2><button class="lnk" data-act="vopen" data-k="0" data-c="info">📰 Actualités</button><button class="lnk" data-act="vopen" data-k="0">Regarder ›</button></div><div class="rail vrl">${liveCards(VLIVE)}${L0.slice(0,12).map((v,n)=>`<button type="button" class="vc" style="--n:${n}" data-act="vopen" data-k="${n}">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy">`:''}<span class="vpi">${ico('play')}</span>${v.sp?'<span class="vsp2">Sponsorisé</span>':''}<span class="vt"><b>${esc(v.item?v.item.name:v.ttl||VCATN[v.cat]||v.shop.name)}</b><span>${esc(v.shop.name)}${v.item?' · '+vfmt(v.item.price,v.shop.cur):''}</span></span></button>`).join('')}</div>`}).catch(()=>{const b=$('#vrail');if(b)b.innerHTML=''})}
 const vIts=v=>v.items&&v.items.length?v.items:v.item?[v.item]:[];
 const vInCart=(v,i)=>(lsJ('mk:cart:'+v.shop.id,{})[i.id]||0)>0;
 function vBtnH(v,k,j){const i=vIts(v)[j]||v.item,inCart=vInCart(v,i);return`<button type="button" class="btn lt" data-act="vitem" data-k="${k}" data-j="${j}">Voir l’article</button>${i.avail>0?`<button type="button" class="btn main${inCart?' ok':''}" data-act="vcart" data-k="${k}" data-j="${j}">${inCart?ico('ck')+'Commander':ico('bag')+'Ajouter au panier'}</button>`:'<button type="button" class="btn" disabled>Épuisé</button>'}`}
@@ -1355,7 +1358,7 @@ async function vidV(start){view='vid';{const u=new URLSearchParams(location.sear
   const top=`<div class="vf-top"><button type="button" class="vx" data-act="vclose" aria-label="Fermer">${ico('left')}</button><b class="vf-ttl">${VOWN?'🎥 Créateur':VCAT==='info'?'Actualités':'Découvrir'}</b><span class="sp"></span><button type="button" class="vpub" data-act="vpub" aria-label="Publier une vidéo">＋ <span>Publier</span></button><button type="button" class="vsnd" data-act="vsnd">${ico(VMUTE?'mute':'vol')}${VMUTE?'Activer le son':'Son activé'}</button></div><div class="vf-nav"><button type="button" data-act="vgo" data-d="-1" aria-label="Vidéo précédente">${ico('up')}</button><button type="button" data-act="vgo" data-d="1" aria-label="Vidéo suivante">${ico('down')}</button></div><div class="vf-cats" role="tablist">${VCATS.map(([c,n])=>`<button type="button" role="tab" aria-selected="${c===VCAT}" class="${c===VCAT?'on':''}" data-act="vcat" data-c="${c}">${n}</button>`).join('')}</div>`;
   el.innerHTML=top+'<div class="vf-sc" id="vfs"><section class="vs vend"><p class="mute" style="color:#bbb">Chargement des vidéos…</p></section></div>';
   const want=new URLSearchParams(location.search).get('id')||'';let L0;try{L0=await vLoad(!!want,want)}catch(e){if(view==='vid')$('#vfs').innerHTML='<section class="vs vend"><b>Vidéos indisponibles pour l’instant.</b><p style="opacity:.8">Vérifiez votre connexion et réessayez.</p><button class="btn main" data-act="vretry">Réessayer</button></section>';return}
-  if(view!=='vid')return;if(VOWN){const t=$('#vf .vf-ttl');if(t)t.textContent='🎥 '+((VCR&&VCR.name)||(L0[0]&&L0[0].shop.name)||'Créateur')}
+  if(view!=='vid')return;vLives().then(LV=>{const t=$('#vf .vf-cats');if(!t||!LV.length||VOWN)return;t.insertAdjacentHTML('afterbegin',LV.slice(0,6).map(l=>`<button type="button" class="vlchip" data-act="lvopen" data-id="${esc(l.id)}"><i></i>${esc(l.own.name)}</button>`).join(''))});if(VOWN){const t=$('#vf .vf-ttl');if(t)t.textContent='🎥 '+((VCR&&VCR.name)||(L0[0]&&L0[0].shop.name)||'Créateur')}
   if(!L0.length){$('#vfs').innerHTML=`<section class="vs vend"><div style="font-size:54px">🎬</div><b style="font-size:20px">${VCAT?'Pas encore de vidéos dans ce genre':'Pas encore de vidéos'}</b><p style="opacity:.8;max-width:320px">${VCAT?'Regardez les autres vidéos en attendant.':'Les boutiques du marché publient bientôt leurs vidéos. Revenez vite !'}</p>${VCAT?'<button class="btn main" data-act="vcat" data-c="">Voir toutes les vidéos</button>':''}<button class="btn main" data-act="vclose">Retour à l’accueil</button></section>`;return}
   VI=Math.max(0,Math.min(L0.length-1,+start||0));
   $('#vfs').innerHTML=L0.map(vSlide).join('')+'<section class="vs vend" data-k="end"><div style="font-size:54px">🎉</div><b style="font-size:20px">Vous avez tout vu !</b><p style="opacity:.8">Revenez plus tard pour de nouvelles vidéos.</p><button class="btn main" data-act="vagain">Revoir depuis le début</button><button class="btn lt" style="background:rgba(255,255,255,.15);color:#fff" data-act="vclose">Retour à l’accueil</button></section>';
@@ -1559,7 +1562,7 @@ function ov(h){ovX();const o=document.createElement('div');o.className='x1ov';o.
 function ovX(){const o=$1('#crov');if(o){o.querySelectorAll('video').forEach(v=>{try{v.pause()}catch(e){}});o.remove()}}
 const fileBtns=(dis)=>dis?`<button type="button" class="pb-o" disabled><span>🎥</span><b>Filmer</b><small>Indisponible</small></button><button type="button" class="pb-o" disabled><span>📁</span><b>Importer</b><small>Indisponible</small></button>`
   :`<label class="pb-o"><span>🎥</span><b>Filmer</b><small>Avec l’appareil photo</small><input type="file" accept="video/*" capture="environment" hidden data-crfile="1"></label><label class="pb-o"><span>📁</span><b>Importer une vidéo</b><small>Depuis le téléphone</small><input type="file" accept="video/*" hidden data-crfile="1"></label>`;
-const liveBtn=()=>`<button type="button" class="pb-o pb-live" data-act="cr_live"><span>🔴</span><b>Passer en direct</b><small>${typeof liveOn==='function'&&liveOn()?'Live vidéo, en direct':'Bientôt disponible'}</small></button>`;
+const liveBtn=()=>`<button type="button" class="pb-o pb-live" data-act="cr_live"><span>🔴</span><b>Passer en direct</b><small>${MV&&MV.live?'Live vidéo avec vos spectateurs':MV?'Après votre première vidéo vérifiée':'Live vidéo avec vos spectateurs'}</small></button>`;
 /* le bouton « ＋ Publier » : direct, filmer, importer */
 function pubOpen(){const ready=crOk();
   ov(`<h2 style="margin:0 0 4px">Publier sur le Marché</h2><p class="mute" style="margin:0 0 12px">Actualité, information, comédie, animation ou publicité : vos vidéos sont vues par tous les clients du Marché.</p>
@@ -1642,15 +1645,38 @@ function boost(v){const M=MV,o=[1,3,7],f=n=>vfmt(n,'XOF');
 async function payBack(){const q=(location.search.match(/[?&]bfvpay=(ok|wait|no)\b/)||[])[1];if(!q)return;try{history.replaceState(null,'','/marche?v=crea')}catch(e){}
   let st=q;try{const j=await capi('fpbcheck');if(j.st&&j.st!=='none')st=j.st;MV=j;crPaint()}catch(e){}
   toast(st==='ok'?'🚀 Paiement reçu : votre vidéo est mise en avant.':st==='wait'?'Paiement en cours de confirmation : la mise en avant démarrera toute seule.':'Paiement annulé ou refusé : aucun montant n’a été pris.')}
+/* ---------- lives : passer en direct (créateur) ---------- */
+async function liveGo(){if(!crOk()){toast('Créez d’abord votre profil de créateur.');return go('crea')}
+  if(!MV){try{MV=await capi('mine')}catch(x){return toast(eT(x))}}
+  if(!window.BFLive)return toast('Chargement… réessayez dans un instant.');
+  if(!MV.live)return toast(MV.ro?'Vous ne pouvez pas passer en direct pour l’instant.':MV.rev?'Les lives s’ouvrent après votre première vidéo vérifiée par l’équipe.':'Les lives ne sont pas encore ouverts sur le Marché.');
+  BFLive.studio({L:MKI.L,call:(a,o)=>capi(a,o,true),max:MV.lmaxm,maxVid:MV.dmax||180,onReplay:(blob,d,poster)=>{PUB={file:blob,url:URL.createObjectURL(blob),d,poster};busy=false;pubForm()}})}
+/* ---------- lives : regarder ---------- */
+const mUnlk=()=>{try{if(typeof mUnlock==='function')mUnlock()}catch(e){}};
+async function liveFollow(lv){if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window))throw Object.assign(new Error('push'),{code:'push'});
+  mUnlk();if(Notification.permission==='default')await Notification.requestPermission();if(Notification.permission!=='granted')throw Object.assign(new Error('perm'),{code:'perm'});
+  const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();
+  if(!sub){const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'vapid'})});const{key}=await r.json();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8m(key)})}
+  await vapi('lfol',{own:lv.own.id,sub:sub.toJSON()},true);const F=lsJ('mk:lfol',[]);if(!F.includes(lv.own.id)){F.push(lv.own.id);lsS('mk:lfol',F.slice(-100))}}
+function liveOpen(lv){if(!lv)return;if(!window.BFLive){setTimeout(()=>liveOpen(lv),400);return}
+  BFLive.watch({L:MKI.L,live:lv,vapi,d:DID(),ses:()=>SES()&&ACC()?SES():'',price:p=>vfmt(p.price,p.cur),
+    login:()=>{try{history.replaceState(null,'','/marche')}catch(e){}go('acct')},
+    onOwner:l=>{if(l.own.cr){VCAT='';VOWN=l.own.id;VF=null;history.pushState(null,'','/marche?v=vid&o='+l.own.id);vidV(0)}else{history.pushState(null,'','/marche?b='+encodeURIComponent(l.own.id));q='';cat='';shopV(l.own.id);scrollTo(0,0)}},
+    onItem:(p,l)=>{vfClose();openItem(l.own.id,p.id)},
+    onCart:(p,l,b)=>{const sid=l.own.id,C=lsJ('mk:cart:'+sid,{});if((C[p.id]||0)>0){toast('Déjà dans le panier : touchez « Voir » puis « Commander ».');return}if(!(p.avail>0))return toast('Article épuisé.');C[p.id]=1;lsS('mk:cart:'+sid,C);if(b){b.textContent='✓ Ajouté'}toast('🛍️ Ajouté au panier de '+l.own.name+'.');if(navigator.vibrate)navigator.vibrate(15)},
+    share:l=>{const u=location.origin+'/marche?v=live&id='+l.id,t='🔴 '+l.own.name+' est en direct'+(l.ttl?' : '+l.ttl:'')+' · Marché Boutique Facile';if(navigator.share)navigator.share({title:'Marché Boutique Facile',text:t,url:u}).catch(()=>{});else{try{navigator.clipboard.writeText(t+' '+u);toast('Lien du live copié.')}catch(e){toast(u)}}},
+    follow:liveFollow})}
+async function liveById(id){try{const j=await vapi('lget',{id});if(j.live.end)return toast('Ce live est terminé.');liveOpen(j.live)}catch(e){toast('Live introuvable.')}}
+window.liveOpen=liveOpen;window.liveById=liveById;
 /* après la connexion demandée depuis « Publier », retour à l'espace créateur */
 const _su=setUser;setUser=function(u){_su(u);if(lsJ('mk:crnext',0)){lsS('mk:crnext',0);setTimeout(()=>go('crea'),60)}};
 document.addEventListener('submit',async e=>{if(e.target.id!=='crf')return;e.preventDefault();const f=e.target,b=f.querySelector('button.main'),er=f.querySelector('#crerr'),v=Object.fromEntries(new FormData(f));
   if(v.wa&&String(v.wa).replace(/\D/g,'').length<8){er.textContent='Numéro WhatsApp incomplet : mettez l’indicatif du pays.';return}b.disabled=true;
   try{CR=await capi('crjoin',{name:v.name,bio:v.bio,wa:v.wa},true);lsS('mk:crok',CR.cr&&!CR.cr.ban?1:0);MV=await capi('mine');ovX();crPaint();toast('Profil de créateur enregistré.')}
   catch(x){b.disabled=false;er.textContent=x.code==='name'?'Le nom doit faire au moins 2 caractères.':eT(x)}},true);
-document.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act;if(a!=='pubopen'&&!/^cr_/.test(a))return;e.preventDefault();e.stopPropagation();const id=el.dataset.id,v=MV&&MV.list.find(x=>x.id===id);
+document.addEventListener('click',async e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act;if(a==='lvopen'){e.preventDefault();e.stopPropagation();const lv=VLIVE.find(x=>x.id===el.dataset.id);if(lv){if(view==='vid')vfClose();liveOpen(lv)}else liveById(el.dataset.id);return}if(a!=='pubopen'&&!/^cr_/.test(a))return;e.preventDefault();e.stopPropagation();const id=el.dataset.id,v=MV&&MV.list.find(x=>x.id===id);
   try{if(a==='pubopen')return pubOpen();if(a==='cr_x')return ovX();if(a==='cr_go'){ovX();return go('crea')}
-    if(a==='cr_live'){ovX();if(typeof liveStart==='function')return liveStart();return toast('Les lives en direct arrivent très bientôt.')}
+    if(a==='cr_live'){ovX();return liveGo()}
     if(a==='cr_login'){lsS('mk:crnext',1);return go('acct')}
     if(a==='cr_edit')return ov(`<h2 style="margin:0 0 6px">Mon profil de créateur</h2>${profForm(CR&&CR.cr)}`);
     if(a==='cr_send')return pubSend();
@@ -1696,6 +1722,10 @@ addEventListener('popstate',route);route()}
 @media(max-width:440px){.vf-top .vpub span{display:none}.vf-top .vpub{width:42px;height:42px;padding:0;font-size:22px}}
 .vside .vrp svg{width:28px;height:28px}.vside .vrp span{font-size:11px;opacity:.85}
 .vrep-o{display:block;width:100%;text-align:left;border:0;border-radius:14px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-weight:700;padding:12px 14px;margin:6px 0;cursor:pointer}
+.vlive{background:linear-gradient(160deg,#3a0d1a,#e5384f)!important}.vlv-a{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:rgba(255,255,255,.18);box-shadow:0 0 0 3px #fff,0 0 0 6px rgba(229,56,79,.6);animation:vlvp 1.6s infinite}
+@keyframes vlvp{50%{box-shadow:0 0 0 3px #fff,0 0 0 10px rgba(229,56,79,.15)}}
+.vlv-b{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:5px;background:#e5384f;color:#fff;font-weight:800;font-size:11px;border-radius:6px;padding:3px 7px}.vlv-b i,.vlchip i{width:7px;height:7px;border-radius:50%;background:#fff;animation:vlvb 1s infinite}@keyframes vlvb{50%{opacity:.25}}
+.vlchip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;background:#e5384f;color:#fff;font:inherit;font-weight:800;font-size:13px;padding:8px 12px;cursor:pointer;white-space:nowrap;pointer-events:auto}
 .cr-pf{display:flex;align-items:center;gap:12px}.cr-pf small{display:block}.cr-av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#e5384f,#f06a2b);flex:none}
 .cr-ban{border:1px solid #f3b3bd;background:#fff4f5;color:#8a1c2b;border-radius:14px;padding:10px 12px}.cr-note{border:1px solid #f0d98a;background:#fffaea;border-radius:14px;padding:10px 12px}
 .cr-k{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.cr-k .card{padding:10px;text-align:center}.cr-k b{display:block}

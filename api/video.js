@@ -38,7 +38,9 @@ const fpOk=()=>{try{return FP().ready()&&(!!L.moneyNow().fpay.on||L.fpTry())}cat
 async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'null')}catch(e){}c=isO(c)?c:{};const C=Object.assign({price:1000,free:true,freeMax:3},c);
   C.dur={...DURDEF,...(isO(c.dur)?c.dur:{})};
   /* créateurs : ouverts, vidéos par semaine, durée maximale (secondes), nombre de premières vidéos vérifiées ; signalements avant retrait automatique */
-  C.cr={on:true,quota:3,dur:180,rev:3,...(isO(c.cr)?c.cr:{})};C.repMax=Math.max(1,Math.round(+c.repMax||3));C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
+  C.cr={on:true,quota:3,dur:180,rev:3,...(isO(c.cr)?c.cr:{})};C.repMax=Math.max(1,Math.round(+c.repMax||3));
+  /* lives en direct : éteints tant que le super administrateur ne les allume pas (Cloudflare Stream est payant) ; offres permises, créateurs, durée maximale (minutes), lives en même temps */
+  C.live={on:false,plans:['essai','pro','business'],cr:true,max:60,maxOn:20,...(isO(c.live)?c.live:{})};if(!Array.isArray(C.live.plans))C.live.plans=[];C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
 const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(rec.cr?+C.cr.dur||180:+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
 /* durée permise en longue vidéo pour cette boutique (0 = pas de longue vidéo) */
 const longOf=(rec,C)=>!rec.cr&&C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.includes(L.effPlan(rec))?Math.max(DMAX,Math.min(3600,Math.round(+C.long.max||60)*60)):0;
@@ -82,6 +84,7 @@ const quotaOf=rec=>rec._q||QUOTA[L.effPlan(rec)]||QUOTA.gratuit;
 async function mine(m){const I=await shIdx(m.sid),V=(await Promise.all(I.ids.map(getVid))).filter(Boolean);let np=0;for(const v of V)if(v.st==='proc'&&np++<4)await cfSync(v);const St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),S=await L.settings();
   const wk=I.ts.filter(t=>Date.now()-t<7*L.DAY),qt=quotaOf(m.rec);
   return{blob:blobOk(),plan:m.rec.plan||'',ep:L.effPlan(m.rec),dmax:durOf(m.rec,C),lmax:longOf(m.rec,C),long:C.long.on&&cfOk()?C.long.plans:[],quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,...(fpOk()?{fpay:1}:{}),contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
+    ...(liveOk(m.rec,m.cr,C)?{live:1,lmaxm:Math.round(+C.live.max||60)}:{}),
     ...(m.cr?{cr:pubCr(m.cr),crOn:!!C.cr.on,rev:Math.max(0,(+C.cr.rev||0)-(m.cr.ok||0))}:{}),
     list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,cat:catOf(v.cat),wa:v.wa||'',hid:v.hid?1:0,pid:v.pid,pids:pidsOf(v),ttl:v.ttl||'',a:v.a||0,b:v.b||0,lg:v.cf?1:0,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
 async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(res,403,'key');
@@ -138,6 +141,7 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     try{const j=await FP().startBoost(m.rec,v.id,days,Math.round(days*C.price),proto+'://'+host);return L.ok(res,{url:j.url,amt:j.amt})}catch(e){return L.err(res,e.code==='amount'?400:502,e.code==='amount'?'amount':'fedapay')}}
   if(a==='fpbcheck'){const tx=await L.kv1('GET','bf:fpvb:'+m.sid),st=tx?await FP().settle(tx).catch(()=>'wait'):'none';return L.ok(res,{...(await mine(m)),st})}
   if(a==='unboost'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');await L.kv1('HDEL','bf:vreq',v.id);return L.ok(res,await mine(m))}
+  if(a==='lstart'||a==='lbeat'||a==='lend'||a==='lpin'||a==='lsay')return liveOwner(a,q,m,req,res);
   return L.err(res,400,'action')}
 async function delVid(v){await L.pipe([['HDEL','bf:vid',v.id],['HDEL','bf:vidp',v.id],['HDEL','bf:vsp',v.id],['HDEL','bf:vreq',v.id],['DEL','bf:vst:'+v.id],['DEL','bf:vlk:'+v.id]]);
   const I=await shIdx(v.sid);I.ids=I.ids.filter(x=>x!==v.id);await putIdx(v.sid,I);if(v.url&&urlOk(v.url))await bDel([v.url]);if(v.cf&&cfOk())await cfF('/'+v.cf,{method:'DELETE'}).catch(()=>{})}
@@ -191,6 +195,71 @@ async function poster(q,res){const id=String(q.id||'');if(!VID_RE.test(id))retur
 /* commande passée après une vidéo : le commerçant voit ce que sa vidéo a fait vendre */
 async function attrib(sid,order,vat){if(!isO(vat)||!order)return;const per={};for(const l of order.items||[]){const vid=String(vat[l.pid]||'');if(VID_RE.test(vid))per[vid]=(per[vid]||0)+Math.round(l.qty*l.price)}
   for(const[vid,amt]of Object.entries(per).slice(0,10)){const v=await getVid(vid);if(!v||v.sid!==sid)continue;await L.pipe([['HINCRBY','bf:vst:'+vid,'o',1],['HINCRBY','bf:vst:'+vid,'ca',amt]])}}
+/* ---------- lives en direct : Cloudflare Stream en WebRTC (WHIP pour filmer depuis le navigateur, WHEP pour regarder, moins d'une seconde de décalage) ----------
+   la diffusion ne coûte rien chez Cloudflare ; seules les minutes regardées sont payées (1 $ pour 1 000 minutes) ; rien n'est enregistré chez Cloudflare :
+   le replay est gardé sur le téléphone de celui qui filme, s'il le souhaite */
+const LI_API=()=>'https://api.cloudflare.com/client/v4/accounts/'+CF_ACC+'/stream/live_inputs',LID_RE=/^l[0-9a-f]{12}$/,CFS_RE=/^https:\/\/[\w.-]+\.cloudflarestream\.com\//;
+async function getLive(id){if(!LID_RE.test(String(id||'')))return null;try{const l=JSON.parse(await L.kv1('HGET','bf:live',id)||'null');return isO(l)?l:null}catch(e){return null}}
+const putLive=l=>L.kv1('HSET','bf:live',l.id,JSON.stringify(l));
+/* un live est en cours tant que le téléphone qui filme donne des nouvelles (toutes les 20 secondes) */
+const liveUp=l=>!!l&&l.st==='on'&&Date.now()-(+l.beat||+l.t)<75000;
+function liveOk(rec,cr,C){if(!C.live.on||!cfOk()||L.isRO(rec))return false;if(cr)return!!C.live.cr&&!!C.cr.on&&((+cr.ok||0)>=1||!(+C.cr.rev));return C.live.plans.includes(L.effPlan(rec))}
+async function liveEnd(l,why){if(!l||l.st==='end')return l;l.st='end';l.end=Date.now();if(why)l.why=why;await putLive(l);await L.pipe([['HDEL','bf:liveon',l.id],['DEL','bf:livecur:'+l.sid]]);
+  if(l.cf&&cfOk())await fetch(LI_API()+'/'+l.cf,{method:'DELETE',headers:{authorization:'Bearer '+CF_TOK}}).catch(()=>{});return l}
+/* spectateurs : chaque téléphone se signale dans la minute en cours ; le nombre affiché est celui de la minute la plus remplie des deux dernières */
+async function viewers(id){const mn=Math.floor(Date.now()/60000),[a,b]=await L.pipe([['SCARD','bf:lvw:'+id+':'+mn],['SCARD','bf:lvw:'+id+':'+(mn-1)]]);return Math.max(+a||0,+b||0)}
+async function comments(id,since){const raw=await L.kv1('LRANGE','bf:lvc:'+id,'-40','-1')||[],out=[];for(const x of raw){try{const c=JSON.parse(x);if(+c.i>(+since||0))out.push(c)}catch(e){}}return out}
+const BADW=/(^|[^\p{L}])(connard|connasse|salope|pute|putain|enculé|encule|fdp|niquer|nique ta|batard|bâtard|negro|nègre)(?=$|[^\p{L}])/iu;
+const pubLive=l=>({id:l.id,ttl:l.ttl||'',cat:catOf(l.cat),t:l.t,own:{id:l.sid,name:l.name||'',cr:isCr(l.sid)?1:0,city:l.city||''},...(l.wa?{wa:l.wa}:{}),pin:l.pin||null,...(liveUp(l)?{whep:l.whep}:{end:1})});
+async function livesOn(){const a=await L.kv1('HGETALL','bf:liveon')||[],out=[];for(let i=0;i<a.length;i+=2){const l=await getLive(a[i]);if(!l){await L.kv1('HDEL','bf:liveon',a[i]);continue}if(!liveUp(l)){await liveEnd(l,'coupé');continue}out.push(l)}return out}
+/* abonnés prévenus au début d'un live (Web Push) : bf:lfol:<boutique ou créateur> garde un abonnement par téléphone */
+async function liveNotify(l){try{const PU=require('./_push.js'),a=await L.kv1('HGETALL','bf:lfol:'+l.sid)||[],subs=[];for(let i=1;i<a.length&&subs.length<300;i+=2){try{subs.push([a[i-1],JSON.parse(a[i])])}catch(e){}}
+  const msg={kind:'cli',title:'🔴 '+(l.name||'Une boutique')+' est en direct',body:l.ttl||'Rejoignez le live sur le Marché Boutique Facile',url:'/marche?v=live&id='+l.id,tag:'live-'+l.sid,ttl:3600};
+  await Promise.all(subs.map(async([k,sub])=>{let st=0;try{st=await PU.send1(sub,msg)}catch(e){}if(st===404||st===410)await L.kv1('HDEL','bf:lfol:'+l.sid,k)}))}catch(e){}}
+/* celui qui filme : commencer, donner des nouvelles, montrer un article, répondre, terminer */
+async function liveOwner(a,q,m,req,res){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),now=Date.now();
+  if(a==='lstart'){if(!liveOk(m.rec,m.cr,C))return L.err(res,403,'live_off');if(await L.limited('lst:'+m.sid,12,86400))return L.err(res,429,'too_many');
+    const cur=await getLive(await L.kv1('GET','bf:livecur:'+m.sid));if(cur)await liveEnd(cur,'relancé');
+    if((await livesOn()).length>=Math.max(1,+C.live.maxOn||20))return L.err(res,429,'busy');
+    const r=await fetch(LI_API(),{method:'POST',headers:{authorization:'Bearer '+CF_TOK,'content-type':'application/json'},body:JSON.stringify({meta:{name:'bf-'+m.sid},recording:{mode:'off'}})});
+    let j=null;try{j=(await r.json()).result}catch(e){}const uid=String(j&&j.uid||''),whip=String(j&&j.webRTC&&j.webRTC.url||''),whep=String(j&&j.webRTCPlayback&&j.webRTCPlayback.url||'');
+    if(!r.ok||!UID_RE.test(uid)||!CFS_RE.test(whip)||!CFS_RE.test(whep))return L.err(res,502,'cf');
+    const l={id:'l'+L.rnd(6),sid:m.sid,name:s(m.rec.name,80),city:s(m.rec.city,60),cf:uid,whep,ttl:s(q.ttl,80),cat:catOf(q.cat),wa:waOf(q.wa)||(m.cr&&m.cr.wa)||'',t:now,beat:now,st:'on',max:Math.max(5,Math.min(240,Math.round(+C.live.max||60)))*60,pin:null,peak:0};
+    await putLive(l);await L.pipe([['HSET','bf:liveon',l.id,m.sid],['SET','bf:livecur:'+m.sid,l.id,'EX','86400']]);await liveNotify(l);
+    return L.ok(res,{id:l.id,whip,max:l.max})}
+  const l=await getLive(q.id);if(!l||l.sid!==m.sid)return L.err(res,404,'live');
+  if(a==='lend'){await liveEnd(l,'fin');return L.ok(res,{end:1,peak:l.peak||0,h:+(await L.kv1('GET','bf:lvh:'+l.id))||0})}
+  if(l.st!=='on')return L.err(res,410,'ended');
+  if(a==='lbeat'){if(now-l.t>l.max*1000){await liveEnd(l,'temps');return L.ok(res,{end:1,why:'temps'})}const n=await viewers(l.id);l.beat=now;if(n>(l.peak||0))l.peak=n;await putLive(l);
+    return L.ok(res,{n,peak:l.peak,h:+(await L.kv1('GET','bf:lvh:'+l.id))||0,c:await comments(l.id,q.since),left:Math.max(0,Math.round(l.max-(now-l.t)/1000))})}
+  /* article montré pendant le live (boutique seulement) : copié depuis la vitrine, pour l'afficher sans relire tout le Marché */
+  if(a==='lpin'){if(m.cr)return L.err(res,400,'pin');const p=s(q.p,40);if(!p){l.pin=null}else{const F=await require('./market.js').buildAll(),i=F.items.find(x=>x.s===m.sid&&x.id===p);if(!i)return L.err(res,404,'item');
+      l.pin={id:i.id,name:i.name,price:i.price,old:i.old||0,img:i.img||'',avail:i.avail,unit:i.unit||'',cur:(F.shops.find(x=>x.id===m.sid)||{}).cur||'XOF'}}await putLive(l);return L.ok(res,{pin:l.pin})}
+  if(a==='lsay')return say(l,q,s(m.rec.name,40)||'Boutique',1,res);
+  return L.err(res,400,'action')}
+async function say(l,q,name,own,res){const x=s(q.txt,200);if(x.length<1)return L.err(res,400,'txt');if(BADW.test(x))return L.err(res,400,'mot');
+  const i=await L.kv1('INCR','bf:lvcn:'+l.id),c={i,n:name,x,t:Date.now(),...(own?{o:1}:{})};await L.pipe([['RPUSH','bf:lvc:'+l.id,JSON.stringify(c)],['LTRIM','bf:lvc:'+l.id,'-200','-1'],['EXPIRE','bf:lvc:'+l.id,'172800']]);return L.ok(res,{c})}
+/* spectateurs : liste des lives, regarder, commentaires, cœurs, signalement, être prévenu */
+async function livePub(a,q,req,res){const ip=IP(req),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20);
+  if(a==='lives')return L.ok(res,{list:(await livesOn()).map(pubLive)});
+  if(a==='lfol'){if(req.method!=='POST')return L.err(res,405,'method');const own=String(q.own||'');if(!/^[\w-]{4,40}$/.test(own))return L.err(res,400,'own');if(await L.limited('lfol:'+ip,30,3600))return L.err(res,429,'too_many');
+    const PU=require('./_push.js'),sub=PU.cleanSub(q.sub);if(!sub)return L.err(res,400,'sub');const k=L.sha(sub.endpoint).slice(0,24);
+    if(q.on===0||q.on==='0'||q.on===false)await L.kv1('HDEL','bf:lfol:'+own,k);else await L.kv1('HSET','bf:lfol:'+own,k,JSON.stringify(sub));return L.ok(res,{ok:1})}
+  const l=await getLive(q.id);if(!l)return L.err(res,404,'live');
+  if(a==='lget')return L.ok(res,{live:pubLive(l),h:+(await L.kv1('GET','bf:lvh:'+l.id))||0,n:liveUp(l)?await viewers(l.id):0});
+  if(!liveUp(l))return L.ok(res,{end:1});
+  if(a==='lping'){if(await L.limited('lping:'+d,40,60))return L.err(res,429,'too_many');const K='bf:lvw:'+l.id+':'+Math.floor(Date.now()/60000);await L.pipe([['SADD',K,d],['EXPIRE',K,'180']]);
+    return L.ok(res,{n:await viewers(l.id),h:+(await L.kv1('GET','bf:lvh:'+l.id))||0,c:await comments(l.id,q.since),pin:l.pin||null})}
+  if(req.method!=='POST')return L.err(res,405,'method');
+  if(a==='lheart'){if(await L.limited('lh:'+d,60,60))return L.ok(res,{});const n=Math.max(1,Math.min(10,Math.round(+q.n||1)));return L.ok(res,{h:await L.kv1('INCRBY','bf:lvh:'+l.id,String(n))})}
+  if(a==='lsay'){const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');const h=L.sha('u:'+e).slice(0,16);if(await L.limited('lsay:'+h,8,60))return L.err(res,429,'too_many');
+    let u=null;try{u=JSON.parse(await L.kv1('GET','bf:mku:'+L.sha('mail:'+e))||'null')}catch(x){}
+    const own=isCr(l.sid)&&crIdOf(e)===l.sid,nm=own?l.name:s(u&&u.name,40).split(/\s+/)[0]||'Client';return say(l,q,nm,own?1:0,res)}
+  if(a==='lrep'){if(!REP[String(q.why||'')])return L.err(res,400,'why');if(await L.limited('lrep:'+ip,10,3600))return L.err(res,429,'too_many');if(!+(await L.kv1('SADD','bf:lvrp:'+l.id,d)))return L.ok(res,{ok:1,dup:1});
+    const n=await L.kv1('SCARD','bf:lvrp:'+l.id),C=await cfg();l.rp=n;l.rpw=[...new Set([...(l.rpw||[]),String(q.why)])];await putLive(l);
+    /* trop de signalements : le live est coupé, le super administrateur le voit */
+    if(n>=Math.max(3,(+C.repMax||3)*2))await liveEnd(l,'signalements');return L.ok(res,{ok:1})}
+  return L.err(res,400,'action')}
 /* ---------- super administrateur (session vérifiée par admin.js) ---------- */
 async function admin(a,b,res){
   if(a==='v_list'){const V=await allVids(),St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),RP=await repAll(),CR=await crAll(),C=await cfg(),names={};
@@ -198,11 +267,15 @@ async function admin(a,b,res){
       const r=await L.getShop(v.sid);names[v.sid]=r?{name:r.name||'',tel:r.tel||'',plan:r.plan||''}:{name:'',tel:'',plan:''}}
     const list=V.sort((x,y)=>y.t-x.t).map(v=>({...v,shop:names[v.sid].name,stel:names[v.sid].tel,plan:names[v.sid].plan,cr:isCr(v.sid)?1:0,crban:names[v.sid].ban||0,poster:posterUrl(v),st2:St[v.id],sp:SP[v.id]||null,rq:RQ[v.id]||null,rp:RP[v.id]||null}));
     const crs=Object.values(CR).map(c=>({...pubCr(c),tel:c.tel||'',n:V.filter(v=>v.sid===c.id).length})).sort((x,y)=>y.t-x.t);
-    return L.ok(res,{list,crs,reps:REP,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
+    const lives=(await livesOn()).map(l=>({...pubLive(l),rp:l.rp||0,rpw:l.rpw||[],peak:l.peak||0,whep:undefined}));
+    return L.ok(res,{list,crs,lives,reps:REP,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
+  if(a==='v_lstop'){const l=await getLive(b.id);if(!l)return L.err(res,404,'live');await liveEnd(l,'assistance');return L.ok(res,{ok:1})}
   if(a==='v_cfg'){const C=await cfg();if(b.price!=null)C.price=Math.max(0,Math.min(1e7,Math.round(+b.price)||0));if(b.free!=null)C.free=!!b.free;if(b.freeMax!=null)C.freeMax=Math.max(1,Math.min(30,Math.round(+b.freeMax)||3));
     if(isO(b.dur))for(const k of PLANS)if(b.dur[k]!=null)C.dur[k]=Math.max(15,Math.min(DMAX,Math.round(+b.dur[k]*60)||DURDEF[k]));
     if(isO(b.cr)){C.cr.on=b.cr.on!=null?!!b.cr.on:C.cr.on;if(b.cr.quota!=null)C.cr.quota=Math.max(1,Math.min(50,Math.round(+b.cr.quota)||3));
       if(b.cr.dur!=null)C.cr.dur=Math.max(15,Math.min(DMAX,Math.round(+b.cr.dur*60)||180));if(b.cr.rev!=null)C.cr.rev=Math.max(0,Math.min(50,Math.round(+b.cr.rev)||0))}
+    if(isO(b.live)){if(b.live.on!=null)C.live.on=!!b.live.on;if(b.live.cr!=null)C.live.cr=!!b.live.cr;if(Array.isArray(b.live.plans))C.live.plans=b.live.plans.filter(x=>PLANS.includes(x));
+      if(b.live.max!=null)C.live.max=Math.max(5,Math.min(240,Math.round(+b.live.max)||60));if(b.live.maxOn!=null)C.live.maxOn=Math.max(1,Math.min(500,Math.round(+b.live.maxOn)||20))}
     if(b.repMax!=null)C.repMax=Math.max(1,Math.min(100,Math.round(+b.repMax)||3));
     if(isO(b.long)){if(b.long.on!=null)C.long.on=!!b.long.on;if(Array.isArray(b.long.plans))C.long.plans=b.long.plans.filter(x=>PLANS.includes(x));if(b.long.max!=null)C.long.max=Math.max(11,Math.min(60,Math.round(+b.long.max)||60))}
     await L.kv1('SET','bf:vcfg',JSON.stringify(C));return L.ok(res,{cfg:C})}
@@ -224,7 +297,7 @@ async function admin(a,b,res){
     else return L.err(res,400,'op');
     await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
-const CRA=['crme','crjoin'],MER=['mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
+const CRA=['crme','crjoin'],LIV=['lives','lget','lping','lsay','lheart','lrep','lfol'],MER=['lstart','lbeat','lend','lpin','lsay','mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(a==='feed')return await feed(q,res);
@@ -233,6 +306,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='like')return await like(q,req,res);
     if(a==='rep')return await rep(q,req,res);
     if(CRA.includes(a))return await crAct(a,q,req,res);
+    if(LIV.includes(a)&&!(a==='lsay'&&q.k))return await livePub(a,q,req,res);
     if(MER.includes(a))return await merch(a,q,req,res);
     return L.err(res,400,'action')}catch(e){console.error('video',e&&e.message);return L.err(res,500,'server')}};
 module.exports.attrib=attrib;
