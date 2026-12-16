@@ -224,7 +224,7 @@ async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.er
   if(a==='earn'||a==='payask'){if(!c)return L.err(res,403,'key');if(!C.earn.on)return L.ok(res,{on:0});await earnViews(c.id,C).catch(()=>{});
     if(a==='payask'){if(req.method!=='POST')return L.err(res,405,'method');if(c.ban)return L.err(res,403,'ban');if(await L.limited('pay:'+c.id,10,86400))return L.err(res,429,'too_many');
       /* vol de compte : pas de versement dans les 3 jours qui suivent un changement de code secret ; un numéro différent de celui du compte est signalé à l'équipe */
-      const rst=+(await L.kv1('GET','bf:mkrsto:'+L.sha(e)))||0;if(rst&&Date.now()-rst<3*L.DAY)return L.err(res,403,'hold');
+      const rst=+(await L.kv1('GET','bf:mkrsto:'+L.sha(e)))||0;if(await require('./_trust.js').blHit([q.num,/^tel:/.test(e)?e.slice(4):'']))return L.err(res,403,'bl');if(rst&&Date.now()-rst<3*L.DAY)return L.err(res,403,'hold');
       const r=await E().ask(c.id,c.name,{...q,own:/^tel:/.test(e)?e.slice(4):String(c.wa||'')},Math.max(100,+C.earn.min||5000));if(r.err)return L.err(res,400,r.err)}
     const P=(await E().all()).filter(p=>p.sid===c.id).slice(0,20);
     return L.ok(res,{on:1,rate:+C.earn.rate||0,giftPct:+C.earn.giftPct||0,gifts:giftsOn(C)?1:0,min:Math.max(100,+C.earn.min||5000),bal:await E().bal(c.id),hist:await E().history(c.id),pays:P.map(({sid,...p})=>p),num:c.tel||(c.wa?'+'+c.wa:'')})}

@@ -15,12 +15,13 @@ const on=()=>!!((L.moneyNow()||{}).kyc||{}).on;
 async function get(sid){try{const v=JSON.parse(await L.kv1('HGET','bf:kyc',sid)||'null');return isO(v)?v:null}catch(e){return null}}
 const put=k=>L.kv1('HSET','bf:kyc',k.sid,JSON.stringify(k));
 /* ce que la boutique voit de son dossier (jamais le code) */
-const pubK=k=>k?{st:k.st,name:k.name||'',holder:k.holder||'',momo:k.momo||'',op:k.op||'',adr:k.adr||'',geo:k.geo||null,rc:k.rc||null,docs:k.docs||[],mv:k.mv?1:0,t:k.t||0,rt:k.rt||0,why:k.why||'',lv:k.lv||''}:null;
+const pubK=k=>k?{st:k.st,name:k.name||'',idno:k.idno||'',holder:k.holder||'',momo:k.momo||'',op:k.op||'',adr:k.adr||'',geo:k.geo||null,rc:k.rc||null,docs:k.docs||[],mv:k.mv?1:0,t:k.t||0,rt:k.rt||0,why:k.why||'',lv:k.lv||''}:null;
 /* boutique authentifiée par son code administrateur (comme les photos de la vitrine) */
+async function shopCountry(r){if(!r.ns)return'';try{const T=JSON.parse(await L.kv1('HGET',r.ns+':d','team')||'null');return(T&&T.shop&&T.shop.country)||''}catch(e){return''}}
 async function shopOf(q){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return null;const ko=await L.keyOf(k);if(!ko||ko.r!=='a')return null;
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns);const r=sid&&await L.getShop(sid);return r&&r.id===sid?r:null}
 async function shopAct(a,q,req,res){const r=await shopOf(q);if(!r)return L.err(res,403,'key');const sid=r.id;
-  if(a==='kyst'){const k=await get(sid);return L.ok(res,{on:on()?1:0,k:pubK(k)})}
+  if(a==='kyst'){const k=await get(sid),T=require('./_trust.js'),tr=T.pubCfg();tr.must=tr.must&&require('./_esc.js').on(r.country||(await shopCountry(r)))?1:0;return L.ok(res,{on:on()?1:0,k:pubK(k),tr})}
   if(req.method!=='POST')return L.err(res,405,'method');if(!on())return L.err(res,403,'off');
   if(await L.limited('kyc:'+sid,60,86400))return L.err(res,429,'too_many');
   let k=await get(sid)||{sid,st:'brouillon',docs:[]};
@@ -30,9 +31,11 @@ async function shopAct(a,q,req,res){const r=await shopOf(q);if(!r)return L.err(r
     const name=s(q.name,80),holder=s(q.holder,80),momo=String(q.momo||'').replace(/\D/g,'').replace(/^00/,''),adr=s(q.adr,200);
     if(name.length<3)return L.err(res,400,'name');if(holder.length<3)return L.err(res,400,'holder');if(momo.length<8||momo.length>15)return L.err(res,400,'momo');if(adr.length<5)return L.err(res,400,'adr');
     const la=+((q.geo||{}).lat),ln=+((q.geo||{}).lng),geo=isFinite(la)&&isFinite(ln)&&Math.abs(la)<=90&&Math.abs(ln)<=180&&(la||ln)?{lat:Math.round(la*1e5)/1e5,lng:Math.round(ln*1e5)/1e5}:null;
+    const idno=s(q.idno,40);if(idno.replace(/[^A-Za-z0-9]/g,'').length<5)return L.err(res,400,'idno');
+    if(await require('./_trust.js').blHit([momo,r.tel],[idno]))return L.err(res,403,'bl');
     const rcNo=s(q.rcno,60),rc=rcNo?{no:rcNo,kind:q.rckind==='ifu'?'ifu':'rccm'}:null;
     const code=String(L.crypto.randomInt(1000,10000));
-    Object.assign(k,{st:'att',name,holder,momo,op:s(q.op,20),adr,geo,rc,mv:0,code:L.sha('kyc:'+code),cv:code,n:0,t:Date.now(),why:'',rt:0,shop:s(r.name,80),tel:s(r.tel,40)});await put(k);return L.ok(res,{k:pubK(k)})}
+    Object.assign(k,{st:'att',name,idno,holder,momo,op:s(q.op,20),adr,geo,rc,mv:0,code:L.sha('kyc:'+code),cv:code,n:0,t:Date.now(),why:'',rt:0,shop:s(r.name,80),tel:s(r.tel,40)});await put(k);return L.ok(res,{k:pubK(k)})}
   if(a==='kycode'){if(k.st!=='att'&&k.st!=='ok')return L.err(res,409,'state');if(k.mv)return L.ok(res,{k:pubK(k)});if((k.n||0)>=6)return L.err(res,429,'locked');
     const c=String(q.code||'').replace(/\D/g,'');if(!L.same(k.code||'',L.sha('kyc:'+c))){k.n=(k.n||0)+1;await put(k);return L.err(res,401,'code')}
     k.mv=Date.now();await put(k);return L.ok(res,{k:pubK(k)})}
