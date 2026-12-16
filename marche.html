@@ -1262,7 +1262,7 @@ supRun.n=0;
 document.addEventListener('input',e=>{const t=e.target;if(!t||t.id!=='supq')return;SUPQ=t.value;const q=nrm(SUPQ),c=supCountry(),L0=SUPS().filter(x=>(!c||!x.country||x.country===c)&&(!SUPK||x.kind===SUPK)).sort((a,b)=>(kmOf(a)??1e9)-(kmOf(b)??1e9)).filter(x=>!q||nrm(x.name+' '+x.city+' '+x.desc).includes(q));
   const l=$('#supl');if(l)l.innerHTML=L0.map(sCard).join('')||'<div class="card empty" style="grid-column:1/-1"><b>Aucune enseigne ne porte ce nom.</b><p class="mute">Les articles qui correspondent sont juste en dessous.</p></div>';clearTimeout(supRun.t);supRun.t=setTimeout(supRun,300)});
 liveAuto();
-function route(){const u=new URLSearchParams(location.search),b=sid(),v=u.get('v');if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(b){pendP=u.get('p')||'';shopV(b)}else if(v==='mkt'&&u.get('m'))mktV(u.get('m'));else if(['find','fav','mine','acct','notifs','vid','mkts','sups','crea'].includes(v))go(v,false);else if(v==='live'&&/^l[0-9a-f]{12}$/.test(u.get('id')||'')){homeV();setTimeout(()=>{if(window.liveById)liveById(u.get('id'))},300)}else homeV();setTimeout(instBar,50)}
+function route(){const u=new URLSearchParams(location.search),b=sid(),v=u.get('v');if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(b){pendP=u.get('p')||'';shopV(b)}else if(v==='mkt'&&u.get('m'))mktV(u.get('m'));else if(['find','fav','mine','acct','notifs','vid','mkts','sups','crea'].includes(v))go(v,false);else if(v==='live'&&/^l[0-9a-f]{12}$/.test(u.get('id')||'')){homeV();const bk=(u.get('bfgift')||'').replace(/[^a-z]/g,'');if(bk)try{history.replaceState(null,'','/marche?v=live&id='+u.get('id'))}catch(e){}setTimeout(()=>{if(window.liveById)liveById(u.get('id'),bk)},300)}else homeV();setTimeout(instBar,50)}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;if(SHI&&['home','mine','checkout','toshop','open','acct'].includes(a)){SHI=null;sheetV()}
   if(a==='tab'){go(el.dataset.v);return}
   if(a==='mkt'){if(id)openMkt(id);return}
@@ -1322,8 +1322,8 @@ const kfmt=n=>n>=1e6?(Math.round(n/1e5)/10+'M').replace('.',','):n>=1e3?(Math.ro
 async function vLoad(force,id){if(VF&&!force&&VFc===VCAT+'|'+VOWN&&Date.now()-VFt<60000&&!id)return VF;const j=await vapi('feed',{fol:FOL().join(','),seen:VSEEN().slice(-80).join(','),...(VCAT?{cat:VCAT}:{}),...(VOWN?{own:VOWN}:{}),...(id?{id}:{})});VF=j.list||[];VCR=j.cr||null;VFt=Date.now();VFc=VCAT+'|'+VOWN;return VF}
 function vEv(v,e){vapi('ev',{id:v.id,e,d:DID()},true).catch(()=>{})}
 /* petites vignettes des vidéos sur l'accueil */
-let VLIVE=[],VLt=0;
-async function vLives(){if(Date.now()-VLt<20000)return VLIVE;try{VLIVE=(await vapi('lives')).list||[];VLt=Date.now()}catch(e){}return VLIVE}
+let VLIVE=[],VLt=0,VGIFTS=[];
+async function vLives(){if(Date.now()-VLt<20000)return VLIVE;try{const j=await vapi('lives');VLIVE=j.list||[];VGIFTS=j.gifts||[];VLt=Date.now()}catch(e){}return VLIVE}
 const liveCards=L0=>L0.map(l=>`<button type="button" class="vc vlive" data-act="lvopen" data-id="${esc(l.id)}"><span class="vlv-a">${esc(ini(l.own.name))}</span><span class="vlv-b"><i></i>EN DIRECT</span><span class="vt"><b>${esc(l.ttl||l.own.name)}</b><span>${l.own.cr?'🎥 ':''}${esc(l.own.name)}</span></span></button>`).join('');
 function vRail(){const box=$('#vrail');if(!box)return;if(VOWN){VOWN='';VF=null}vLives().then(LV=>{const b=$('#vrail');if(!b||view!=='list'||!LV.length)return;const r=b.querySelector('.vrl');if(r&&!r.querySelector('.vlive'))r.insertAdjacentHTML('afterbegin',liveCards(LV));else if(!r){b.innerHTML=`<div class="sech"><h2><em>🔴</em>En direct</h2></div><div class="rail vrl">${liveCards(LV)}</div>`}});vLoad().then(L0=>{const b=$('#vrail');if(!b||view!=='list')return;if(!L0.length){b.innerHTML=VLIVE.length?`<div class="sech"><h2><em>🔴</em>En direct</h2></div><div class="rail vrl">${liveCards(VLIVE)}</div>`:'';return}
   b.innerHTML=`<div class="sech"><h2><em>🎬</em>Vidéos des boutiques</h2><button class="lnk" data-act="vopen" data-k="0" data-c="info">📰 Actualités</button><button class="lnk" data-act="vopen" data-k="0">Regarder ›</button></div><div class="rail vrl">${liveCards(VLIVE)}${L0.slice(0,12).map((v,n)=>`<button type="button" class="vc" style="--n:${n}" data-act="vopen" data-k="${n}">${v.poster?`<img src="${esc(v.poster)}" alt="" loading="lazy">`:''}<span class="vpi">${ico('play')}</span>${v.sp?'<span class="vsp2">Sponsorisé</span>':''}<span class="vt"><b>${esc(v.item?v.item.name:v.ttl||VCATN[v.cat]||v.shop.name)}</b><span>${esc(v.shop.name)}${v.item?' · '+vfmt(v.item.price,v.shop.cur):''}</span></span></button>`).join('')}</div>`}).catch(()=>{const b=$('#vrail');if(b)b.innerHTML=''})}
@@ -1592,6 +1592,7 @@ function crPaint(){const box=$('#v');if(!box||view!=='crea')return;
   <div class="card cr-pf"><span class="cr-av">${esc(ini(c.name))}</span><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><small class="mute">${esc(c.bio||'Créateur sur le Marché')}</small></div><button type="button" class="crlnk" data-act="cr_edit">Modifier</button></div>
   ${c.ban?`<p class="cr-ban">Votre profil de créateur est suspendu${c.why?' : '+esc(c.why):''}. Contactez l’assistance.</p>`:!CR.on?'<p class="cr-ban">Les publications des créateurs sont fermées pour l’instant.</p>':''}
   ${M.free?`<p class="cr-note">🎁 Lancement : la mise en avant de vos vidéos est gratuite (${M.freeMax} jours, une vidéo à la fois).</p>`:''}
+  ${CR.earn?`<button type="button" class="card cr-earn" data-act="cr_earn"><span>💰</span><span style="flex:1;text-align:left"><b>Mes gains</b><small class="mute">Vues payées, cadeaux reçus en live, versements Mobile Money</small></span><span>›</span></button>`:''}
   <div class="pb-ch" style="margin:12px 0">${liveBtn()}${fileBtns(dis)}</div>
   <p class="mute">${M.quota} vidéo${M.quota>1?'s':''} par semaine · jusqu’à ${mn(M.dmax||180)} chacune · utilisées ${Math.min(M.used||0,M.quota)}/${M.quota}${full&&M.next?' · prochaine le '+dd(M.next):''}${M.rev?' · vos '+M.rev+' prochaine'+(M.rev>1?'s':'')+' vidéo'+(M.rev>1?'s':'')+' seront vérifiées avant d’apparaître':''}</p>
   ${M.list.length?`<div class="cr-k">${[['👁',T.v,'vues'],['❤️',T.l,'j’aime'],['↗',T.s,'partages'],['💬',T.k,'contacts']].map(([i,n,l])=>`<div class="card"><b>${i} ${kfmt(n)}</b><small class="mute">${l}</small></div>`).join('')}</div>
@@ -1636,6 +1637,26 @@ async function pubSend(){if(busy||!PUB)return;const P=PUB,msg=$1('#pmsg'),go=$1(
     msg.textContent='Publication…';MV=await capi('add',{url:B.url,pathname:T0.pathname,cat,ttl,cap,wa,poster:P.poster,dur:Math.round(P.d)},true);
     const v=MV.list[0];PUB=null;ovX();toast(v&&v.st==='rev'?'✅ Vidéo envoyée : l’équipe la vérifie avant de la publier.':'🎬 Vidéo publiée dans le fil « Vidéos » du Marché.');if(view==='crea')crPaint();else go('crea')}
   catch(x){busy=false;go.disabled=false;bar0.hidden=true;msg.textContent=eT(x,'Envoi impossible : vérifiez internet et réessayez.')}}
+/* ---------- Mes gains : solde, historique, demande de versement par Mobile Money ---------- */
+let EARN=null;const xof=n=>vfmt(Math.floor(+n||0),'XOF');
+async function earnV(){const box=$('#v');box.innerHTML='<h1>💰 Mes gains</h1><p class="mute">Chargement…</p>';try{EARN=await capi('earn',{},true)}catch(x){box.innerHTML='<h1>💰 Mes gains</h1><div class="card"><p>'+esc(eT(x))+'</p><button class="btn" data-act="cr_back">‹ Retour</button></div>';return}earnPaint()}
+function earnPaint(){const box=$('#v'),E0=EARN;if(!box||view!=='crea')return;if(!E0.on){box.innerHTML='<h1>💰 Mes gains</h1><div class="card"><p>La rémunération des créateurs n’est pas encore ouverte.</p><button class="btn" data-act="cr_back">‹ Retour</button></div>';return}
+  const B=E0.bal,K={views:'👁',gift:'🎁',payout:'📤',paid:'✅',back:'↩️'},open=E0.pays.find(p=>p.st==='att');
+  box.innerHTML=`<p><button type="button" class="crlnk" data-act="cr_back">‹ Mes vidéos</button></p><h1>💰 Mes gains</h1>
+  <div class="card cr-bal"><small class="mute">Disponible</small><b>${xof(B.b)}</b><div class="cr-k" style="grid-template-columns:repeat(3,1fr);margin:10px 0 0"><div><small class="mute">Total gagné</small><br><b>${xof(B.tot)}</b></div><div><small class="mute">En cours de versement</small><br><b>${xof(B.pend)}</b></div><div><small class="mute">Déjà versé</small><br><b>${xof(B.out)}</b></div></div></div>
+  <p class="mute">Comment vous gagnez : ${E0.rate?`<b>${xof(E0.rate)}</b> pour 1 000 vues de vos vidéos (comptées automatiquement, une vue par téléphone toutes les 6 heures)`:'les vues ne sont pas encore payées'}${E0.gifts?` · <b>${E0.giftPct} %</b> des cadeaux reçus pendant vos lives`:''}. Versement par Mobile Money dès <b>${xof(E0.min)}</b>, après vérification par l’équipe.</p>
+  ${open?`<p class="cr-note">⏳ Versement de <b>${xof(open.amt)}</b> demandé le ${dd(open.t)} sur +${esc(open.num)} : l’équipe l’envoie bientôt.</p>`:`<button type="button" class="btn main wide" data-act="cr_payf" ${B.b>=E0.min?'':'disabled'}>📤 Demander un versement</button>${B.b<E0.min?`<p class="mute" style="text-align:center">Encore ${xof(E0.min-B.b)} avant le premier versement.</p>`:''}`}
+  ${E0.pays.length?`<h2>Versements</h2><div class="card">${E0.pays.map(p=>`<div class="row"><span>${dd(p.t)} · +${esc(p.num)}</span><b>${xof(p.amt)}</b><span class="tag ${p.st==='ok'?'cr-ok':p.st==='no'?'cr-out':''}">${p.st==='ok'?'Envoyé'+(p.ref?' · réf. '+esc(p.ref):''):p.st==='no'?'Refusé':'En attente'}</span></div>`).join('')}</div>`:''}
+  <h2>Historique</h2><div class="card">${E0.hist.map(h=>`<div class="row"><span>${K[h.k]||'•'} ${esc(h.note||'')}<br><small class="mute">${dd(h.t)}</small></span><b style="color:${h.amt>0?'var(--ok)':'var(--mute)'}">${h.amt>0?'+':''}${h.amt?xof(h.amt):''}</b></div>`).join('')||'<p class="mute" style="margin:0">Rien pour l’instant. Publiez des vidéos et passez en direct pour commencer à gagner.</p>'}</div>`}
+function payForm(){const E0=EARN;if(!E0)return;ov(`<h2 style="margin:0 0 6px">Demander un versement</h2><form id="crpf"><label for="pam">Montant (${xof(E0.min)} au moins, ${xof(E0.bal.b)} au plus)</label><input id="pam" name="amt" inputmode="numeric" required value="${Math.floor(E0.bal.b)}">
+   <label for="pnu">Numéro Mobile Money</label><input id="pnu" name="num" type="tel" inputmode="tel" required maxlength="20" value="${esc(E0.num||'')}" placeholder="+229 97 00 00 00">
+   <label for="pop">Opérateur</label><select id="pop" name="op">${['MTN MoMo','Moov Money','Celtiis Cash','Orange Money','Wave','Autre'].map(x=>`<option>${x}</option>`).join('')}</select>
+   <label for="pho">Nom du titulaire du compte</label><input id="pho" name="holder" required maxlength="60">
+   <p class="err" id="pperr"></p><button class="btn main wide">Envoyer la demande</button></form>`)}
+document.addEventListener('submit',async e=>{if(e.target.id!=='crpf')return;e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f)),er=f.querySelector('#pperr'),b=f.querySelector('button');
+  const amt=Math.floor(+String(v.amt).replace(/\D/g,'')||0);if(amt<EARN.min||amt>EARN.bal.b){er.textContent='Montant entre '+xof(EARN.min)+' et '+xof(EARN.bal.b)+'.';return}if(String(v.num).replace(/\D/g,'').length<8){er.textContent='Numéro incomplet : mettez l’indicatif du pays.';return}
+  b.disabled=true;try{EARN=await capi('payask',{amt,num:v.num,op:v.op,holder:v.holder},true);ovX();earnPaint();toast('📤 Demande envoyée : l’équipe vous paie par Mobile Money.')}
+  catch(x){b.disabled=false;er.textContent=x.code==='bal'?'Solde insuffisant.':x.code==='open'?'Une demande est déjà en cours.':x.code==='min'?'Montant trop petit.':x.code==='num'?'Numéro invalide.':eT(x)}},true);
 /* ---------- mise en avant (comme les boutiques) ---------- */
 function boost(v){const M=MV,o=[1,3,7],f=n=>vfmt(n,'XOF');
   if(M.free)return ov(`<h2 style="margin:0 0 6px">Mettre en avant</h2><p>🎁 <b>Gratuit pendant le lancement</b></p><p class="mute">Votre vidéo passe en premier dans le fil « Vidéos » et revient plus souvent, avec l’étiquette « Sponsorisé », pendant ${M.freeMax} jours.</p><button type="button" class="btn main wide" data-act="cr_bgo" data-id="${esc(v.id)}" data-v="${M.freeMax}">🚀 Mettre en avant gratuitement</button>`);
@@ -1659,14 +1680,15 @@ async function liveFollow(lv){if(!('serviceWorker' in navigator)||!('PushManager
   if(!sub){const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'vapid'})});const{key}=await r.json();sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8m(key)})}
   await vapi('lfol',{own:lv.own.id,sub:sub.toJSON()},true);const F=lsJ('mk:lfol',[]);if(!F.includes(lv.own.id)){F.push(lv.own.id);lsS('mk:lfol',F.slice(-100))}}
 function liveOpen(lv){if(!lv)return;if(!window.BFLive){setTimeout(()=>liveOpen(lv),400);return}
-  BFLive.watch({L:MKI.L,live:lv,vapi,d:DID(),ses:()=>SES()&&ACC()?SES():'',price:p=>vfmt(p.price,p.cur),
+  BFLive.watch({L:MKI.L,live:lv,vapi,d:DID(),gifts:VGIFTS,
+    gift:async(l,g)=>{const j=await vapi('lgift',{id:l.id,g,d:DID(),...(SES()&&ACC()?{ses:SES()}:{})},true);location.href=j.url},ses:()=>SES()&&ACC()?SES():'',price:p=>vfmt(p.price,p.cur),
     login:()=>{try{history.replaceState(null,'','/marche')}catch(e){}go('acct')},
     onOwner:l=>{if(l.own.cr){VCAT='';VOWN=l.own.id;VF=null;history.pushState(null,'','/marche?v=vid&o='+l.own.id);vidV(0)}else{history.pushState(null,'','/marche?b='+encodeURIComponent(l.own.id));q='';cat='';shopV(l.own.id);scrollTo(0,0)}},
     onItem:(p,l)=>{vfClose();openItem(l.own.id,p.id)},
     onCart:(p,l,b)=>{const sid=l.own.id,C=lsJ('mk:cart:'+sid,{});if((C[p.id]||0)>0){toast('Déjà dans le panier : touchez « Voir » puis « Commander ».');return}if(!(p.avail>0))return toast('Article épuisé.');C[p.id]=1;lsS('mk:cart:'+sid,C);if(b){b.textContent='✓ Ajouté'}toast('🛍️ Ajouté au panier de '+l.own.name+'.');if(navigator.vibrate)navigator.vibrate(15)},
     share:l=>{const u=location.origin+'/marche?v=live&id='+l.id,t='🔴 '+l.own.name+' est en direct'+(l.ttl?' : '+l.ttl:'')+' · Marché Boutique Facile';if(navigator.share)navigator.share({title:'Marché Boutique Facile',text:t,url:u}).catch(()=>{});else{try{navigator.clipboard.writeText(t+' '+u);toast('Lien du live copié.')}catch(e){toast(u)}}},
     follow:liveFollow})}
-async function liveById(id){try{const j=await vapi('lget',{id});if(j.live.end)return toast('Ce live est terminé.');liveOpen(j.live)}catch(e){toast('Live introuvable.')}}
+async function liveById(id,back){try{const j=await vapi('lget',{id});if(j.gifts)VGIFTS=j.gifts;if(back)toast(back==='ok'?'🎁 Merci ! Votre cadeau est envoyé.':back==='wait'?'Paiement en cours de confirmation : le cadeau partira tout seul.':'Paiement annulé : aucun montant n’a été pris.');if(j.live.end)return back?0:toast('Ce live est terminé.');liveOpen(j.live)}catch(e){toast('Live introuvable.')}}
 window.liveOpen=liveOpen;window.liveById=liveById;
 /* après la connexion demandée depuis « Publier », retour à l'espace créateur */
 const _su=setUser;setUser=function(u){_su(u);if(lsJ('mk:crnext',0)){lsS('mk:crnext',0);setTimeout(()=>go('crea'),60)}};
@@ -1678,6 +1700,8 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-act
   try{if(a==='pubopen')return pubOpen();if(a==='cr_x')return ovX();if(a==='cr_go'){ovX();return go('crea')}
     if(a==='cr_live'){ovX();return liveGo()}
     if(a==='cr_login'){lsS('mk:crnext',1);return go('acct')}
+    if(a==='cr_earn')return earnV();if(a==='cr_back')return crPaint();
+    if(a==='cr_payf')return payForm();
     if(a==='cr_edit')return ov(`<h2 style="margin:0 0 6px">Mon profil de créateur</h2>${profForm(CR&&CR.cr)}`);
     if(a==='cr_send')return pubSend();
     if(a==='cr_page'&&CR&&CR.cr){VCAT='';VOWN=CR.cr.id;VF=null;history.pushState(null,'','/marche?v=vid&o='+CR.cr.id);return vidV(0)}
@@ -1726,6 +1750,8 @@ addEventListener('popstate',route);route()}
 @keyframes vlvp{50%{box-shadow:0 0 0 3px #fff,0 0 0 10px rgba(229,56,79,.15)}}
 .vlv-b{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:5px;background:#e5384f;color:#fff;font-weight:800;font-size:11px;border-radius:6px;padding:3px 7px}.vlv-b i,.vlchip i{width:7px;height:7px;border-radius:50%;background:#fff;animation:vlvb 1s infinite}@keyframes vlvb{50%{opacity:.25}}
 .vlchip{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:999px;background:#e5384f;color:#fff;font:inherit;font-weight:800;font-size:13px;padding:8px 12px;cursor:pointer;white-space:nowrap;pointer-events:auto}
+.cr-earn{display:flex;align-items:center;gap:12px;width:100%;margin:12px 0 0;cursor:pointer;font:inherit;color:inherit}.cr-earn>span:first-child{font-size:28px}.cr-earn small{display:block}
+.cr-bal>b{display:block;font-size:30px;margin-top:2px}.cr-bal .cr-k>div{text-align:left}
 .cr-pf{display:flex;align-items:center;gap:12px}.cr-pf small{display:block}.cr-av{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#fff;background:linear-gradient(135deg,#e5384f,#f06a2b);flex:none}
 .cr-ban{border:1px solid #f3b3bd;background:#fff4f5;color:#8a1c2b;border-radius:14px;padding:10px 12px}.cr-note{border:1px solid #f0d98a;background:#fffaea;border-radius:14px;padding:10px 12px}
 .cr-k{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.cr-k .card{padding:10px;text-align:center}.cr-k b{display:block}

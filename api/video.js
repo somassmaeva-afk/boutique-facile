@@ -29,6 +29,17 @@ async function getCr(id){if(!isCr(id))return null;try{const c=JSON.parse(await L
 const putCr=c=>L.kv1('HSET','bf:vcr',c.id,JSON.stringify(c));
 async function crAll(){const a=await L.kv1('HGETALL','bf:vcr')||[],m={};for(let i=0;i<a.length;i+=2){try{const c=JSON.parse(a[i+1]);if(isO(c))m[a[i]]=c}catch(e){}}return m}
 const pubCr=c=>({id:c.id,name:c.name||'',bio:c.bio||'',wa:c.wa||'',ok:c.ok||0,t:c.t,ban:c.ban?1:0,why:c.ban||''});
+/* cadeaux envoyés pendant un live (prix en FCFA, 100 au moins pour FedaPay) */
+const GIFTS=[{k:'rose',e:'🌹',n:'Rose',p:100},{k:'feu',e:'🔥',n:'Flamme',p:500},{k:'diam',e:'💎',n:'Diamant',p:2000},{k:'cour',e:'👑',n:'Couronne',p:5000}];
+const E=()=>require('./_earn.js');
+/* gains sur les vues : calculés tout seuls (au plus toutes les 6 heures) pour chaque vidéo en ligne du créateur ; vues déjà comptées une fois par téléphone et par 6 heures,
+   plafonnées par vidéo et par calcul ; jamais pour une vidéo retirée ni un créateur banni */
+async function earnViews(sid,C,force){if(!C.earn.on||!(+C.earn.rate>0)||!isCr(sid))return;const c=await getCr(sid);if(!c||c.ban)return;
+  if(!force&&!(await L.kv1('SET','bf:earnt:'+sid,'1','NX','EX','21600')))return;const I=await shIdx(sid),V=(await Promise.all(I.ids.map(getVid))).filter(v=>v&&v.st==='on'&&!v.mod);if(!V.length)return;
+  const St=await stats(V.map(v=>v.id)),seen=await L.pipe(V.map(v=>['HGET','bf:vpaid',v.id]));let n=0;
+  for(let i=0;i<V.length;i++){const v=V[i],tot=+(St[v.id]||{}).v||0,last=+seen[i]||0,d=Math.max(0,Math.min(tot-last,Math.max(100,+C.earn.cap||20000)));if(tot>last)await L.kv1('HSET','bf:vpaid',v.id,String(tot));n+=d}
+  if(n>0)await E().credit(sid,n*(+C.earn.rate)/1000,'views',n+' vue'+(n>1?'s':'')+' de vos vidéos')}
+const giftsOn=C=>C.earn.on&&+C.earn.giftPct>0&&fpOk();
 /* motifs de signalement d'une vidéo par les spectateurs */
 const REP={faux:'Fausse information',choc:'Violent ou choquant',haine:'Haine ou harcèlement',sexe:'Contenu pour adultes',arnaque:'Arnaque',autre:'Autre'};
 const FP=()=>require('./_fedapay.js');
@@ -40,7 +51,9 @@ async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'
   /* créateurs : ouverts, vidéos par semaine, durée maximale (secondes), nombre de premières vidéos vérifiées ; signalements avant retrait automatique */
   C.cr={on:true,quota:3,dur:180,rev:3,...(isO(c.cr)?c.cr:{})};C.repMax=Math.max(1,Math.round(+c.repMax||3));
   /* lives en direct : éteints tant que le super administrateur ne les allume pas (Cloudflare Stream est payant) ; offres permises, créateurs, durée maximale (minutes), lives en même temps */
-  C.live={on:false,plans:['essai','pro','business'],cr:true,max:60,maxOn:20,...(isO(c.live)?c.live:{})};if(!Array.isArray(C.live.plans))C.live.plans=[];C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
+  C.live={on:false,plans:['essai','pro','business'],cr:true,max:60,maxOn:20,...(isO(c.live)?c.live:{})};if(!Array.isArray(C.live.plans))C.live.plans=[];
+  /* gains des créateurs : éteints par défaut ; prix payé pour 1 000 vues, part des cadeaux reçus en live, minimum d'un versement, cadeaux proposés */
+  C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
 const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(rec.cr?+C.cr.dur||180:+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
 /* durée permise en longue vidéo pour cette boutique (0 = pas de longue vidéo) */
 const longOf=(rec,C)=>!rec.cr&&C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.includes(L.effPlan(rec))?Math.max(DMAX,Math.min(3600,Math.round(+C.long.max||60)*60)):0;
@@ -178,7 +191,13 @@ async function rep(q,req,res){if(req.method!=='POST')return L.err(res,405,'metho
 async function repAll(){const a=await L.kv1('HGETALL','bf:vrps')||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){}}return m}
 /* page « Créer » du Marché : le compte client devient créateur (nom affiché, présentation, WhatsApp facultatif) */
 async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');const C=await cfg(),id=crIdOf(e);let c=await getCr(id);
-  if(a==='crme')return L.ok(res,{on:!!C.cr.on,cr:c?pubCr(c):null,quota:Math.max(1,Math.round(+C.cr.quota||3)),dur:Math.round(+C.cr.dur||180),rev:Math.max(0,+C.cr.rev||0),reps:REP});
+  /* « Mes gains » : solde, historique, versements ; les vues sont comptées à l'ouverture */
+  if(a==='earn'||a==='payask'){if(!c)return L.err(res,403,'key');if(!C.earn.on)return L.ok(res,{on:0});await earnViews(c.id,C).catch(()=>{});
+    if(a==='payask'){if(req.method!=='POST')return L.err(res,405,'method');if(c.ban)return L.err(res,403,'ban');if(await L.limited('pay:'+c.id,10,86400))return L.err(res,429,'too_many');
+      const r=await E().ask(c.id,c.name,q,Math.max(100,+C.earn.min||5000));if(r.err)return L.err(res,400,r.err)}
+    const P=(await E().all()).filter(p=>p.sid===c.id).slice(0,20);
+    return L.ok(res,{on:1,rate:+C.earn.rate||0,giftPct:+C.earn.giftPct||0,gifts:giftsOn(C)?1:0,min:Math.max(100,+C.earn.min||5000),bal:await E().bal(c.id),hist:await E().history(c.id),pays:P.map(({sid,...p})=>p),num:c.tel||(c.wa?'+'+c.wa:'')})}
+  if(a==='crme')return L.ok(res,{on:!!C.cr.on,earn:C.earn.on?1:0,cr:c?pubCr(c):null,quota:Math.max(1,Math.round(+C.cr.quota||3)),dur:Math.round(+C.cr.dur||180),rev:Math.max(0,+C.cr.rev||0),reps:REP});
   if(req.method!=='POST')return L.err(res,405,'method');if(c&&c.ban)return L.err(res,403,'ban');
   const name=s(q.name,40);if(name.length<2)return L.err(res,400,'name');if(!c&&!C.cr.on)return L.err(res,403,'off');if(await L.limited('crj:'+id,20,86400))return L.err(res,429,'too_many');
   c=c||{id,e,t:Date.now(),ok:0};c.name=name;c.bio=s(q.bio,150);c.wa=waOf(q.wa);if(/^tel:/.test(e))c.tel='+'+e.slice(4);await putCr(c);await L.kv1('DEL',FEED_C);return L.ok(res,{on:!!C.cr.on,cr:pubCr(c)})}
@@ -241,16 +260,22 @@ async function say(l,q,name,own,res){const x=s(q.txt,200);if(x.length<1)return L
   const i=await L.kv1('INCR','bf:lvcn:'+l.id),c={i,n:name,x,t:Date.now(),...(own?{o:1}:{})};await L.pipe([['RPUSH','bf:lvc:'+l.id,JSON.stringify(c)],['LTRIM','bf:lvc:'+l.id,'-200','-1'],['EXPIRE','bf:lvc:'+l.id,'172800']]);return L.ok(res,{c})}
 /* spectateurs : liste des lives, regarder, commentaires, cœurs, signalement, être prévenu */
 async function livePub(a,q,req,res){const ip=IP(req),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20);
-  if(a==='lives')return L.ok(res,{list:(await livesOn()).map(pubLive)});
+  if(a==='lives'){const C=await cfg();return L.ok(res,{list:(await livesOn()).map(pubLive),...(giftsOn(C)?{gifts:C.earn.gifts}:{})})}
   if(a==='lfol'){if(req.method!=='POST')return L.err(res,405,'method');const own=String(q.own||'');if(!/^[\w-]{4,40}$/.test(own))return L.err(res,400,'own');if(await L.limited('lfol:'+ip,30,3600))return L.err(res,429,'too_many');
     const PU=require('./_push.js'),sub=PU.cleanSub(q.sub);if(!sub)return L.err(res,400,'sub');const k=L.sha(sub.endpoint).slice(0,24);
     if(q.on===0||q.on==='0'||q.on===false)await L.kv1('HDEL','bf:lfol:'+own,k);else await L.kv1('HSET','bf:lfol:'+own,k,JSON.stringify(sub));return L.ok(res,{ok:1})}
   const l=await getLive(q.id);if(!l)return L.err(res,404,'live');
-  if(a==='lget')return L.ok(res,{live:pubLive(l),h:+(await L.kv1('GET','bf:lvh:'+l.id))||0,n:liveUp(l)?await viewers(l.id):0});
+  if(a==='lget'){const C=await cfg();return L.ok(res,{live:pubLive(l),...(giftsOn(C)?{gifts:C.earn.gifts}:{}),h:+(await L.kv1('GET','bf:lvh:'+l.id))||0,n:liveUp(l)?await viewers(l.id):0})}
   if(!liveUp(l))return L.ok(res,{end:1});
   if(a==='lping'){if(await L.limited('lping:'+d,40,60))return L.err(res,429,'too_many');const K='bf:lvw:'+l.id+':'+Math.floor(Date.now()/60000);await L.pipe([['SADD',K,d],['EXPIRE',K,'180']]);
     return L.ok(res,{n:await viewers(l.id),h:+(await L.kv1('GET','bf:lvh:'+l.id))||0,c:await comments(l.id,q.since),pin:l.pin||null})}
   if(req.method!=='POST')return L.err(res,405,'method');
+  /* cadeau payé avec FedaPay : seulement aux créateurs, pendant leur live */
+  if(a==='lgift'){const C=await cfg();if(!giftsOn(C)||!isCr(l.sid))return L.err(res,403,'off');const g=C.earn.gifts.find(x=>x.k===String(q.g||''));if(!g)return L.err(res,400,'gift');
+    if(await L.limited('lgift:'+ip,20,3600))return L.err(res,429,'too_many');const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();if(!/^[\w.-]+(:\d+)?$/.test(host))return L.err(res,400,'host');
+    const e=await sesUser(q.ses);let from='';if(e){try{const u=JSON.parse(await L.kv1('GET','bf:mku:'+L.sha('mail:'+e))||'null');from=s(u&&u.name,40).split(/\s+/)[0]||''}catch(x){}}
+    try{const j=await FP().startGift({sid:l.sid,lid:l.id,k:g.k,e:g.e,name:g.n,amt:Math.round(+g.p),to:l.name,from,pct:+C.earn.giftPct},(/^localhost(:\d+)?$/.test(host)?'http':'https')+'://'+host);return L.ok(res,{url:j.url})}
+    catch(x){return L.err(res,x.code==='amount'?400:502,x.code==='amount'?'amount':'fedapay')}}
   if(a==='lheart'){if(await L.limited('lh:'+d,60,60))return L.ok(res,{});const n=Math.max(1,Math.min(10,Math.round(+q.n||1)));return L.ok(res,{h:await L.kv1('INCRBY','bf:lvh:'+l.id,String(n))})}
   if(a==='lsay'){const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');const h=L.sha('u:'+e).slice(0,16);if(await L.limited('lsay:'+h,8,60))return L.err(res,429,'too_many');
     let u=null;try{u=JSON.parse(await L.kv1('GET','bf:mku:'+L.sha('mail:'+e))||'null')}catch(x){}
@@ -269,6 +294,13 @@ async function admin(a,b,res){
     const crs=Object.values(CR).map(c=>({...pubCr(c),tel:c.tel||'',n:V.filter(v=>v.sid===c.id).length})).sort((x,y)=>y.t-x.t);
     const lives=(await livesOn()).map(l=>({...pubLive(l),rp:l.rp||0,rpw:l.rpw||[],peak:l.peak||0,whep:undefined}));
     return L.ok(res,{list,crs,lives,reps:REP,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
+  /* gains des créateurs : soldes, demandes de versement à envoyer par Mobile Money, contrôle des fausses vues */
+  if(a==='v_earn'){const C=await cfg(),CR=await crAll(),P=await E().all(),out=[];for(const id in CR){await earnViews(id,C).catch(()=>{});const B=await E().bal(id);if(!(B.tot>0)&&!P.some(p=>p.sid===id))continue;
+      const I=await shIdx(id),St=await stats(I.ids),T={v:0,l:0,s:0};Object.values(St).forEach(x=>{T.v+=x.v||0;T.l+=x.l||0;T.s+=x.s||0});
+      out.push({id,name:CR[id].name||'',tel:CR[id].tel||'',ban:CR[id].ban?1:0,bal:B,views:T.v,eng:T.v?Math.round((T.l+T.s)/T.v*1000)/10:0,odd:T.v>=1000&&(T.l+T.s)/T.v<0.005})}
+    return L.ok(res,{list:out.sort((x,y)=>y.bal.b-x.bal.b),pays:P.slice(0,200),cfg:C.earn})}
+  if(a==='v_pay'){const ok=b.op==='ok',ref=String(b.ref||'').trim(),why=String(b.why||'').trim();if(ok&&ref.length<3)return L.err(res,400,'ref');if(!ok&&why.length<5)return L.err(res,400,'why');
+    const p=await E().settle(String(b.id||''),ok,ref,why);if(!p)return L.err(res,404,'pay');return L.ok(res,{p})}
   if(a==='v_lstop'){const l=await getLive(b.id);if(!l)return L.err(res,404,'live');await liveEnd(l,'assistance');return L.ok(res,{ok:1})}
   if(a==='v_cfg'){const C=await cfg();if(b.price!=null)C.price=Math.max(0,Math.min(1e7,Math.round(+b.price)||0));if(b.free!=null)C.free=!!b.free;if(b.freeMax!=null)C.freeMax=Math.max(1,Math.min(30,Math.round(+b.freeMax)||3));
     if(isO(b.dur))for(const k of PLANS)if(b.dur[k]!=null)C.dur[k]=Math.max(15,Math.min(DMAX,Math.round(+b.dur[k]*60)||DURDEF[k]));
@@ -276,6 +308,8 @@ async function admin(a,b,res){
       if(b.cr.dur!=null)C.cr.dur=Math.max(15,Math.min(DMAX,Math.round(+b.cr.dur*60)||180));if(b.cr.rev!=null)C.cr.rev=Math.max(0,Math.min(50,Math.round(+b.cr.rev)||0))}
     if(isO(b.live)){if(b.live.on!=null)C.live.on=!!b.live.on;if(b.live.cr!=null)C.live.cr=!!b.live.cr;if(Array.isArray(b.live.plans))C.live.plans=b.live.plans.filter(x=>PLANS.includes(x));
       if(b.live.max!=null)C.live.max=Math.max(5,Math.min(240,Math.round(+b.live.max)||60));if(b.live.maxOn!=null)C.live.maxOn=Math.max(1,Math.min(500,Math.round(+b.live.maxOn)||20))}
+    if(isO(b.earn)){const x=b.earn;if(x.on!=null)C.earn.on=!!x.on;if(x.rate!=null)C.earn.rate=Math.max(0,Math.min(100000,Math.round(+x.rate)||0));if(x.giftPct!=null)C.earn.giftPct=Math.max(0,Math.min(100,Math.round(+x.giftPct)||0));
+      if(x.min!=null)C.earn.min=Math.max(100,Math.min(1e7,Math.round(+x.min)||5000));if(x.cap!=null)C.earn.cap=Math.max(100,Math.min(1e7,Math.round(+x.cap)||20000))}
     if(b.repMax!=null)C.repMax=Math.max(1,Math.min(100,Math.round(+b.repMax)||3));
     if(isO(b.long)){if(b.long.on!=null)C.long.on=!!b.long.on;if(Array.isArray(b.long.plans))C.long.plans=b.long.plans.filter(x=>PLANS.includes(x));if(b.long.max!=null)C.long.max=Math.max(11,Math.min(60,Math.round(+b.long.max)||60))}
     await L.kv1('SET','bf:vcfg',JSON.stringify(C));return L.ok(res,{cfg:C})}
@@ -297,7 +331,7 @@ async function admin(a,b,res){
     else return L.err(res,400,'op');
     await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
-const CRA=['crme','crjoin'],LIV=['lives','lget','lping','lsay','lheart','lrep','lfol'],MER=['lstart','lbeat','lend','lpin','lsay','mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
+const CRA=['crme','crjoin','earn','payask'],LIV=['lives','lget','lping','lsay','lheart','lrep','lfol','lgift'],MER=['lstart','lbeat','lend','lpin','lsay','mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(a==='feed')return await feed(q,res);

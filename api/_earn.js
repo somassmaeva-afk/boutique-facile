@@ -1,0 +1,31 @@
+/* Boutique Facile · gains des créateurs du Marché : solde, historique, versements par Mobile Money · © 2026 MESMIN — Tous droits réservés
+   - bf:bal:<créateur>  (hash, montants atomiques) : b = solde disponible, tot = total gagné, pend = versements demandés en attente, out = total versé
+   - bf:earn:<créateur> (liste) : historique, le plus récent à la fin : {t, k:'views'|'gift'|'payout'|'back', amt, note, ref}
+   - bf:payout          (hash) : demandes de versement {id, sid, name, num, op, holder, amt, t, st:'att'|'ok'|'no', ref, why, rt}
+   Tout l'argent qui entre (abonnements, mises en avant, cadeaux) est aussi rangé dans bf:payreq, l'onglet « Revenus » du super administrateur. */
+const L=require('./_lib.js');
+const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
+const r2=n=>Math.round((+n||0)*100)/100;
+async function bal(sid){const a=await L.kv1('HGETALL','bf:bal:'+sid)||[],o={b:0,tot:0,pend:0,out:0};for(let i=0;i<a.length;i+=2)o[a[i]]=r2(a[i+1]);return o}
+async function log(sid,e){await L.pipe([['RPUSH','bf:earn:'+sid,JSON.stringify({t:Date.now(),...e})],['LTRIM','bf:earn:'+sid,'-300','-1']])}
+async function history(sid,n=60){const raw=await L.kv1('LRANGE','bf:earn:'+sid,String(-n),'-1')||[],out=[];for(const x of raw){try{out.push(JSON.parse(x))}catch(e){}}return out.reverse()}
+/* gain crédité : vues payées, part d'un cadeau */
+async function credit(sid,amt,k,note,ref){amt=r2(amt);if(!(amt>0))return 0;await L.pipe([['HINCRBYFLOAT','bf:bal:'+sid,'b',String(amt)],['HINCRBYFLOAT','bf:bal:'+sid,'tot',String(amt)]]);await log(sid,{k,amt,note:s(note,120),...(ref?{ref:s(ref,60)}:{})});return amt}
+/* demande de versement : le montant est réservé tout de suite (il ne peut pas être demandé deux fois) */
+async function ask(sid,name,o,min){const amt=Math.floor(+o.amt||0),num=String(o.num||'').replace(/\D/g,'').replace(/^00/,'');if(!(amt>=min))return{err:'min'};if(num.length<8||num.length>15)return{err:'num'};
+  const open=(await all()).find(p=>p.sid===sid&&p.st==='att');if(open)return{err:'open'};
+  const left=+(await L.kv1('HINCRBYFLOAT','bf:bal:'+sid,'b',String(-amt)));if(left<-0.001){await L.kv1('HINCRBYFLOAT','bf:bal:'+sid,'b',String(amt));return{err:'bal'}}
+  await L.kv1('HINCRBYFLOAT','bf:bal:'+sid,'pend',String(amt));const p={id:'p'+L.rnd(5),sid,name:s(name,80),num,op:s(o.op,20),holder:s(o.holder,60),amt,t:Date.now(),st:'att'};
+  await L.kv1('HSET','bf:payout',p.id,JSON.stringify(p));await log(sid,{k:'payout',amt:-amt,note:'Versement demandé sur +'+num});return{p}}
+async function all(){const a=await L.kv1('HGETALL','bf:payout')||[],out=[];for(let i=0;i<a.length;i+=2){try{const p=JSON.parse(a[i+1]);if(isO(p))out.push(p)}catch(e){}}return out.sort((x,y)=>y.t-x.t)}
+/* le super administrateur a envoyé l'argent (référence Mobile Money gardée) ou refuse (le montant revient au solde) */
+async function settle(id,ok,ref,why){let p=null;try{p=JSON.parse(await L.kv1('HGET','bf:payout',id)||'null')}catch(e){}if(!p||p.st!=='att')return null;
+  await L.kv1('HINCRBYFLOAT','bf:bal:'+p.sid,'pend',String(-p.amt));
+  if(ok){p.st='ok';p.ref=s(ref,60);await L.kv1('HINCRBYFLOAT','bf:bal:'+p.sid,'out',String(p.amt));await log(p.sid,{k:'paid',amt:0,note:'Versement envoyé : '+p.amt+' sur +'+p.num,ref:p.ref})}
+  else{p.st='no';p.why=s(why,160);await L.kv1('HINCRBYFLOAT','bf:bal:'+p.sid,'b',String(p.amt));await log(p.sid,{k:'back',amt:p.amt,note:'Versement refusé'+(p.why?' : '+p.why:'')+', montant rendu'})}
+  p.rt=Date.now();await L.kv1('HSET','bf:payout',p.id,JSON.stringify(p));return p}
+/* message dans le fil du live (cadeau reçu) */
+async function liveNote(lid,text){if(!/^l[0-9a-f]{12}$/.test(String(lid||'')))return;const i=await L.kv1('INCR','bf:lvcn:'+lid);
+  await L.pipe([['RPUSH','bf:lvc:'+lid,JSON.stringify({i,n:'🎁',x:s(text,160),t:Date.now(),o:1,g:1})],['LTRIM','bf:lvc:'+lid,'-200','-1']])}
+module.exports={bal,credit,history,ask,all,settle,liveNote,r2};
