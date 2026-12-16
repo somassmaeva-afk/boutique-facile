@@ -52,9 +52,9 @@ const PLAN_IDS=['gratuit','starter','pro','business'];
 const AI_MODELS=['claude-haiku-5-5','claude-sonnet-5-5','claude-opus-5-5'];
 const MDEF=()=>({launch:false,subs:{on:false,plans:{gratuit:{p:0,prod:100,vend:1},starter:{p:2000,prod:0,vend:3},pro:{p:5000,prod:0,vend:10},business:{p:15000,prod:0,vend:0}}},
   found:{on:false,pct:50,until:0},com:{on:false,pct:3},dlv:{on:false,pct:10},momo:{on:false,name:'',num:'',holder:''},fpay:{on:false},
-  ai:{on:false,who:'list',list:[],day:40,max:500,model:'claude-haiku-5-5'}});
+  ai:{on:false,who:'list',list:[],day:40,max:500,model:'claude-haiku-5-5'},esc:{on:false,days:15}});
 let MONEY=null,MONEY_T=0;
-function moneyFix(o){const d=MDEF(),x=o&&typeof o==='object'?o:{};const M={...d,...x,subs:{...d.subs,...(x.subs||{}),plans:{}},found:{...d.found,...(x.found||{})},com:{...d.com,...(x.com||{})},dlv:{...d.dlv,...(x.dlv||{})},momo:{...d.momo,...(x.momo||{})},fpay:{...d.fpay,...(x.fpay||{})},ai:{...d.ai,...(x.ai||{})}};
+function moneyFix(o){const d=MDEF(),x=o&&typeof o==='object'?o:{};const M={...d,...x,subs:{...d.subs,...(x.subs||{}),plans:{}},found:{...d.found,...(x.found||{})},com:{...d.com,...(x.com||{})},dlv:{...d.dlv,...(x.dlv||{})},momo:{...d.momo,...(x.momo||{})},fpay:{...d.fpay,...(x.fpay||{})},ai:{...d.ai,...(x.ai||{})},esc:{...d.esc,...(x.esc||{})}};
   if(!Array.isArray(M.ai.list))M.ai.list=[];if(!AI_MODELS.includes(M.ai.model))M.ai.model=d.ai.model;
   for(const k of PLAN_IDS)M.subs.plans[k]={...d.subs.plans[k],...(((x.subs||{}).plans||{})[k]||{})};return M}
 async function money(fresh){if(!fresh&&MONEY&&Date.now()-MONEY_T<60000)return MONEY;let v=null;try{v=JSON.parse(await kv1('GET','bf:money')||'null')}catch(e){}MONEY=moneyFix(v);MONEY_T=Date.now();return MONEY}
