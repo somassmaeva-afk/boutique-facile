@@ -260,7 +260,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       list.sort((x,y)=>(y.t||0)-(x.t||0));const out=list.slice(0,300);
       /* photo de couverture de chaque boutique (les 60 premières) */
       await Promise.all(out.slice(0,60).map(async x=>{try{const c=JSON.parse(await L.kv1('HGET','bf:mkimgi:'+x.id,'_cover')||'null');x.cover=Array.isArray(c)&&c[0]?imgUrl(x.id,'_cover',1,c[0]):''}catch(e){}}));return L.ok(res,{list:await liveList(out)})}
-    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=(await liveList([pubShop(d.T,IX)]))[0];sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));{const ex=require('./_ship.js').exOf(d.T.shop.mk);if(ex)sh.ex=ex}try{const ES=require('./_esc.js');if((await ES.vfMap([d.T.shop.id]))[d.T.shop.id])sh.vf=1;if(sh.ex&&ES.on())sh.epay=1}catch(x){}return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
+    if(a==='shop'){const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const IX=await imgIdx(d.T.shop.id);const sh=(await liveList([pubShop(d.T,IX)]))[0];sh.rt=rtOf(await L.kv1('HGET','bf:mkrt',d.T.shop.id));{const ex=require('./_ship.js').exOf(d.T.shop.mk);if(ex)sh.ex=ex}try{const ES=require('./_esc.js');{const vf=(await ES.vfMap([d.T.shop.id]))[d.T.shop.id];if(vf)sh.vf=vf}if(sh.ex&&ES.on())sh.epay=1}catch(x){}return L.ok(res,{shop:sh,items:pubItems(d.P,d.O,IX,d.T.shop.id)})}
     /* positions du moment des vendeurs mobiles (le point qui bouge sur la carte), demandées toutes les 30 secondes */
     if(a==='live'){const ids=[...new Set(String(q.ids||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,40);return L.ok(res,{live:await livePos(ids),now:Date.now()})}
     /* le vendeur mobile partage sa position (« Je suis en vente ») ou l'arrête (« J'arrête ») : code de la boutique, administrateur ou vendeur */
@@ -290,6 +290,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='find')return await find(q,res);
     if(a==='logo')return await logoGet(q,res);
     /* paiement protégé (argent gardé jusqu'à la réception) : payer en ligne, confirmer la réception (api/_esc.js) */
+    /* vérification de la boutique (pièces privées, code Mobile Money) : api/_kyc.js, éteinte par défaut */
+    if(['kyst','kydoc','kysend','kycode'].includes(a))return await require('./_kyc.js').shopAct(a,q,req,res);
     if(a==='epay')return await require('./_esc.js').start(q,req,res,{shopData});
     if(a==='erecv')return await require('./_esc.js').recv(q,req,res);
     if(a==='rate')return await rate(q,req,res);

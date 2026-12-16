@@ -176,7 +176,7 @@ async function base(){const raw=await L.kv1('GET',FEED_C);if(raw){try{return JSO
   /* comptes vérifiés par l'équipe : badge ✔ ; sans article, le bouton WhatsApp n'est gardé que pour eux (arnaque au faux vendeur) */
   const VF=await require('./_esc.js').vfMap(V.map(v=>v.sid)).catch(()=>({}));
   const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,cat:catOf(v.cat),url:v.url,poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
-    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{}),...(VF[sh.id]?{vf:1}:{})},...(v.wa&&(VF[v.sid]||I.length)?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
+    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{}),...(VF[sh.id]?{vf:VF[sh.id]}:{})},...(v.wa&&(VF[v.sid]||I.length)?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
     ...(v.fx?{fx:v.fx}:{}),...(v.nocm?{nocm:1}:{}),m:Math.max(0,st.m||0),tags:SX.tagsOf(v.ttl,v.cap),
     /* vidéos regardées jusqu'au bout et commentées : signe qu'elles plaisent */
     sc:(st.l*3+st.c*5+st.o*12+st.s*4+st.k*2+Math.max(0,st.m||0)*3+(st.wf||0)*2)/(st.v+25)+(st.wn>=5?(st.wt/st.wn-50)/100:0)}});
@@ -261,7 +261,7 @@ async function viewers(id){const mn=Math.floor(Date.now()/60000),[a,b]=await L.p
 async function comments(id,since){const raw=await L.kv1('LRANGE','bf:lvc:'+id,'-40','-1')||[],out=[];for(const x of raw){try{const c=JSON.parse(x);if(+c.i>(+since||0))out.push(c)}catch(e){}}return out}
 const BADW=/(^|[^\p{L}])(connard|connasse|salope|pute|putain|enculé|encule|fdp|niquer|nique ta|batard|bâtard|negro|nègre)(?=$|[^\p{L}])/iu;
 /* lives : badge ✔ des comptes vérifiés ; sans article montré, le bouton WhatsApp n'est gardé que pour eux */
-async function lvSafe(list){const VF=await require('./_esc.js').vfMap(list.map(x=>x.own&&x.own.id)).catch(()=>({}));list.forEach(x=>{if(VF[x.own.id])x.own.vf=1;else if(!x.pin)delete x.wa});return list}
+async function lvSafe(list){const VF=await require('./_esc.js').vfMap(list.map(x=>x.own&&x.own.id)).catch(()=>({}));list.forEach(x=>{if(VF[x.own.id])x.own.vf=VF[x.own.id];else if(!x.pin)delete x.wa});return list}
 const pubLive=l=>({id:l.id,ttl:l.ttl||'',cat:catOf(l.cat),t:l.t,own:{id:l.sid,name:l.name||'',cr:isCr(l.sid)?1:0,city:l.city||''},...(l.wa?{wa:l.wa}:{}),pin:l.pin||null,...(liveUp(l)?{whep:l.whep}:{end:1})});
 async function livesOn(){const a=await L.kv1('HGETALL','bf:liveon')||[],out=[];for(let i=0;i<a.length;i+=2){const l=await getLive(a[i]);if(!l){await L.kv1('HDEL','bf:liveon',a[i]);continue}if(!liveUp(l)){await liveEnd(l,'coupé');continue}out.push(l)}return out}
 /* abonnés prévenus au début d'un live (Web Push) : bf:lfol:<boutique ou créateur> garde un abonnement par téléphone */

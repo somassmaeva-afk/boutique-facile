@@ -77,7 +77,7 @@ async function sweep(force){if(!force&&!(await L.kv1('SET','bf:escsw','1','NX','
   return n}
 
 /* ---------- comptes vérifiés (badge ✔ et bouton WhatsApp) ---------- */
-async function vfMap(ids){ids=[...new Set(ids.filter(x=>typeof x==='string'&&x))];if(!ids.length)return{};const v=await L.kv1('HMGET','bf:vf',...ids)||[],m={};ids.forEach((id,i)=>{if(v[i])m[id]=1});return m}
+async function vfMap(ids){ids=[...new Set(ids.filter(x=>typeof x==='string'&&x))];if(!ids.length)return{};const v=await L.kv1('HMGET','bf:vf',...ids)||[],m={};ids.forEach((id,i)=>{if(v[i])m[id]=/"lv":"ent"/.test(v[i])?2:1});return m}
 async function vfAll(){const a=await L.kv1('HGETALL','bf:vf')||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){m[a[i]]={t:0}}}return m}
 
 /* ---------- super administrateur : onglet « Sécurité » ---------- */

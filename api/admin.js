@@ -31,6 +31,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       SU.salt=L.rnd(16);SU.hash=L.pwHash(pw,SU.salt);await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);return L.ok(res,{login:SU.login})}
     if(!(await sess(b.token)))return L.err(res,401,'session');
     /* onglet « Sécurité » : argent protégé des expéditions, comptes vérifiés (api/_esc.js) */
+    if(typeof a==='string'&&a.startsWith('sf_k'))return await require('./_kyc.js').admin(a,b,res);
     if(typeof a==='string'&&a.startsWith('sf_'))return await require('./_esc.js').admin(a,b,res);
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     /* vidéos du Marché : mises en avant, modération, tarifs */
