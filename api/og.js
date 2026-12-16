@@ -43,7 +43,7 @@ module.exports=async(req,res)=>{const q=req.query||{},k=String(q.k||''),sid=Stri
       return page({...base,title:cut(sh.name,80)+(where(sh)?' · '+cut(where(sh),60):''),desc:cut((sh.desc?sh.desc+' · ':'')+n+' article'+(n>1?'s':'')+' en ligne'+(sh.rt&&sh.rt.n?' · ★ '+sh.rt.a+' ('+sh.rt.n+' avis)':'')+'. Commandez sur le Marché Boutique Facile.',200),
         img:sh.cover?abs(sh.cover):sh.logo?abs(sh.logo):base.img,big:!!sh.cover,url:O+'/s/b/'+encodeURIComponent(sid),go},res)}
     if(k==='v'&&/^v[0-9a-f]{12}$/.test(sid)){const go='/marche?v=vid&id='+sid+R,V=await require('./video.js').meta(sid);if(!V)return page({...gen,go},res);
-      const sh=shopOf(V.sid),it=V.pids.map(x=>itemOf(V.sid,x.p)).find(Boolean);if(!sh)return page({...gen,go},res);
+      const sh=shopOf(V.sid)||(V.cr?{name:V.cr,cur:'XOF'}:null),it=V.pids.map(x=>itemOf(V.sid,x.p)).find(Boolean);if(!sh)return page({...gen,go},res);
       return page({...base,title:'▶ '+(it?cut(it.name,60)+' · '+fmt(it.price,sh.cur):cut(V.ttl||V.cap||sh.name,70)),desc:cut((V.cap?V.cap+' · ':'')+'Vidéo de '+sh.name+'. Regardez et commandez sur le Marché Boutique Facile.',200),
         img:V.poster?abs(V.poster):it&&it.img?abs(it.img):base.img,big:!!(V.poster||(it&&it.img)),url:O+'/s/v/'+sid,go},res)}
   }catch(e){}

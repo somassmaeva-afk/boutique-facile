@@ -11,7 +11,7 @@ module.exports=async(req,res)=>{
   if(!L.KV_URL||!L.KV_TOK||!F.ready())return L.err(res,503,'not_configured');
   try{await L.money().catch(()=>{});
     if(req.method==='GET'){const id=String((req.query&&req.query.id)||'');let r='wait';try{r=await F.settle(id)}catch(e){}
-      res.setHeader('Cache-Control','no-store');res.statusCode=302;res.setHeader('Location',(await F.kindOf(id).catch(()=>'abo'))==='vb'?'/pro?bfvpay='+r:'/pro?bfpay='+r);return res.end()}
+      res.setHeader('Cache-Control','no-store');res.statusCode=302;const k=await F.kindOf(id).catch(()=>'abo');if(k==='gift'){const g=await F.recOf(id);res.setHeader('Cache-Control','no-store');res.statusCode=302;res.setHeader('Location','/marche?v=live&id='+(g&&/^l[0-9a-f]{12}$/.test(g.lid)?g.lid:'')+'&bfgift='+r);return res.end()}res.setHeader('Location',k==='vbc'?'/marche?v=crea&bfvpay='+r:k==='vb'?'/pro?bfvpay='+r:'/pro?bfpay='+r);return res.end()}
     if(req.method!=='POST')return L.err(res,405,'method');
     const{raw,exact}=await rawOf(req);if(exact&&!F.sigOk(raw,req.headers['x-fedapay-signature']))return L.err(res,400,'signature');
     let ev={};try{ev=JSON.parse(raw||'{}')}catch(e){}
