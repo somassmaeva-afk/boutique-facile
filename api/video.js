@@ -15,18 +15,33 @@ const cfF=async(path,o={})=>{const r=await fetch(CF_API+path,{...o,headers:{auth
 const QUOTA={gratuit:1,starter:3,essai:10,pro:10,business:30},MAXON=40;
 const IP=req=>String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
 const VID_RE=/^v[0-9a-f]{12}$/,DID_RE=/^[0-9a-f]{16,40}$/;
-/* genre de la vidéo : publicité (montre des articles à acheter), animation, comédie, information (onglet « Actualités » du fil) ;
-   seule la publicité doit montrer au moins un article */
-const CATS=['pub','anim','comedie','info'],catOf=x=>CATS.includes(String(x))?String(x):'pub',needIt=c=>c==='pub';
+/* genre de la vidéo : publicité, animation, comédie, information (onglet « Actualités » du fil) ;
+   aucune n'a besoin d'article : une publicité sans article montre « Contacter » (WhatsApp) ou « Voir la boutique » */
+const CATS=['pub','anim','comedie','info'],catOf=x=>CATS.includes(String(x))?String(x):'pub',needIt=()=>false;
+/* numéro WhatsApp à contacter (publicité libre) : chiffres seulement, indicatif du pays compris */
+const waOf=x=>{const d=String(x==null?'':x).replace(/\D/g,'').replace(/^00/,'');return d.length>=8&&d.length<=15?d:''};
+/* ---------- créateurs : clients du Marché (compte par téléphone ou e-mail) qui publient des vidéos libres, sans boutique ----------
+   leurs premières vidéos attendent la vérification du super administrateur (état « rev ») avant d'apparaître dans le fil */
+const CR_RE=/^c_[0-9a-f]{16}$/,isCr=x=>CR_RE.test(String(x||''));
+async function sesUser(tk){if(!/^[0-9a-f]{48}$/.test(String(tk||'')))return null;return await L.kv1('GET','bf:mks:'+L.sha(tk))||null}
+const crIdOf=e=>'c_'+L.sha('cr:'+e).slice(0,16);
+async function getCr(id){if(!isCr(id))return null;try{const c=JSON.parse(await L.kv1('HGET','bf:vcr',id)||'null');return isO(c)?c:null}catch(e){return null}}
+const putCr=c=>L.kv1('HSET','bf:vcr',c.id,JSON.stringify(c));
+async function crAll(){const a=await L.kv1('HGETALL','bf:vcr')||[],m={};for(let i=0;i<a.length;i+=2){try{const c=JSON.parse(a[i+1]);if(isO(c))m[a[i]]=c}catch(e){}}return m}
+const pubCr=c=>({id:c.id,name:c.name||'',bio:c.bio||'',wa:c.wa||'',ok:c.ok||0,t:c.t,ban:c.ban?1:0,why:c.ban||''});
+/* motifs de signalement d'une vidéo par les spectateurs */
+const REP={faux:'Fausse information',choc:'Violent ou choquant',haine:'Haine ou harcèlement',sexe:'Contenu pour adultes',arnaque:'Arnaque',autre:'Autre'};
 const FP=()=>require('./_fedapay.js');
 /* paiement en ligne de la mise en avant : clé FedaPay dans Vercel et paiement en ligne allumé par le super administrateur (ou version d'essai avec clé de test) */
 const fpOk=()=>{try{return FP().ready()&&(!!L.moneyNow().fpay.on||L.fpTry())}catch(e){return false}};
 /* réglages du super administrateur : prix de la mise en avant, lancement gratuit */
 async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'null')}catch(e){}c=isO(c)?c:{};const C=Object.assign({price:1000,free:true,freeMax:3},c);
-  C.dur={...DURDEF,...(isO(c.dur)?c.dur:{})};C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
-const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
+  C.dur={...DURDEF,...(isO(c.dur)?c.dur:{})};
+  /* créateurs : ouverts, vidéos par semaine, durée maximale (secondes), nombre de premières vidéos vérifiées ; signalements avant retrait automatique */
+  C.cr={on:true,quota:3,dur:180,rev:3,...(isO(c.cr)?c.cr:{})};C.repMax=Math.max(1,Math.round(+c.repMax||3));C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return C}
+const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(rec.cr?+C.cr.dur||180:+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
 /* durée permise en longue vidéo pour cette boutique (0 = pas de longue vidéo) */
-const longOf=(rec,C)=>C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.includes(L.effPlan(rec))?Math.max(DMAX,Math.min(3600,Math.round(+C.long.max||60)*60)):0;
+const longOf=(rec,C)=>!rec.cr&&C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.includes(L.effPlan(rec))?Math.max(DMAX,Math.min(3600,Math.round(+C.long.max||60)*60)):0;
 /* articles montrés dans la vidéo : [{p:article, t:seconde où il apparaît}] */
 function itemsOf(x,max){let a=x;if(typeof a==='string'){try{a=JSON.parse(a)}catch(e){a=null}}if(!Array.isArray(a))return[];const seen=new Set(),out=[];
   for(const o of a){if(!isO(o))continue;const p=s(o.p,40);if(!/^[\w-]{1,40}$/.test(p)||seen.has(p))continue;seen.add(p);out.push({p,t:Math.max(0,Math.min(max||3600,Math.round((+o.t||0)*10)/10))});if(out.length>=20)break}
@@ -56,15 +71,19 @@ const bHead=async url=>{const r=await fetch(BAPI+'/?'+new URLSearchParams({url})
 const bDel=async urls=>{try{await fetch(BAPI+'/delete',{method:'POST',headers:{authorization:'Bearer '+RW,'x-api-version':BVER,'content-type':'application/json'},body:JSON.stringify({urls})})}catch(e){}};
 const urlOk=u=>{try{const x=new URL(u);return x.protocol==='https:'&&x.hostname===STORE.toLowerCase()+'.public.blob.vercel-storage.com'}catch(e){return false}};
 /* ---------- boutique du commerçant (code administrateur de la synchronisation) ---------- */
-async function merchant(q){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return null;const ko=await L.keyOf(k);if(!ko||ko.r!=='a')return null;
+async function merchant(q){if(!q.k&&q.ses)return creator(q);const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return null;const ko=await L.keyOf(k);if(!ko||ko.r!=='a')return null;
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec)return null;return{sid,rec}}
+/* créateur connecté (session du compte client du Marché) : présenté comme une petite boutique sans articles */
+async function creator(q){const e=await sesUser(q.ses);if(!e)return null;const c=await getCr(crIdOf(e));if(!c)return null;const C=await cfg();
+  return{sid:c.id,cr:c,rec:{id:c.id,name:c.name,tel:c.tel||'',plan:'createur',status:c.ban||!C.cr.on?'blocked':'active',cr:1,_q:Math.max(1,Math.round(+C.cr.quota||3))}}}
 async function shIdx(sid){try{const o=JSON.parse(await L.kv1('GET','bf:vsh:'+sid)||'null');if(isO(o))return{ids:Array.isArray(o.ids)?o.ids:[],ts:Array.isArray(o.ts)?o.ts:[]}}catch(e){}return{ids:[],ts:[]}}
 const putIdx=(sid,o)=>L.kv1('SET','bf:vsh:'+sid,JSON.stringify({ids:o.ids.slice(-200),ts:o.ts.filter(t=>Date.now()-t<8*L.DAY).slice(-60)}));
-const quotaOf=rec=>QUOTA[L.effPlan(rec)]||QUOTA.gratuit;
+const quotaOf=rec=>rec._q||QUOTA[L.effPlan(rec)]||QUOTA.gratuit;
 async function mine(m){const I=await shIdx(m.sid),V=(await Promise.all(I.ids.map(getVid))).filter(Boolean);let np=0;for(const v of V)if(v.st==='proc'&&np++<4)await cfSync(v);const St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),S=await L.settings();
   const wk=I.ts.filter(t=>Date.now()-t<7*L.DAY),qt=quotaOf(m.rec);
   return{blob:blobOk(),plan:m.rec.plan||'',ep:L.effPlan(m.rec),dmax:durOf(m.rec,C),lmax:longOf(m.rec,C),long:C.long.on&&cfOk()?C.long.plans:[],quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,...(fpOk()?{fpay:1}:{}),contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
-    list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,cat:catOf(v.cat),pid:v.pid,pids:pidsOf(v),ttl:v.ttl||'',a:v.a||0,b:v.b||0,lg:v.cf?1:0,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
+    ...(m.cr?{cr:pubCr(m.cr),crOn:!!C.cr.on,rev:Math.max(0,(+C.cr.rev||0)-(m.cr.ok||0))}:{}),
+    list:V.sort((a,b)=>b.t-a.t).map(v=>({id:v.id,cat:catOf(v.cat),wa:v.wa||'',hid:v.hid?1:0,pid:v.pid,pids:pidsOf(v),ttl:v.ttl||'',a:v.a||0,b:v.b||0,lg:v.cf?1:0,cap:v.cap,t:v.t,st:v.st,mod:v.mod||'',url:v.url,poster:posterUrl(v),dur:v.dur||0,st2:St[v.id],sp:spOn(SP[v.id])?SP[v.id]:null,rq:RQ[v.id]&&RQ[v.id].st==='att'?RQ[v.id]:null}))}}
 async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(res,403,'key');
   if(a==='mine')return L.ok(res,await mine(m));
   if(L.isRO(m.rec))return L.err(res,403,'ro');
@@ -78,10 +97,10 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     if(!urlOk(url)||!/^v\/[\w-]{4,40}\/[0-9a-f]{20}\.(mp4|webm|mov)$/.test(pathname)||new URL(url).pathname!=='/'+pathname)return L.err(res,400,'url');
     if(await L.kv1('GET','bf:vpend:'+L.sha(pathname))!==m.sid)return L.err(res,403,'pending');
     const h=await bHead(url);if(!h||!(+h.size>0))return L.err(res,404,'blob');
-    const cat=catOf(q.cat),pid=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
+    const cat=catOf(q.cat),pid=m.cr?'':s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
     const I=await shIdx(m.sid);if(I.ts.filter(t=>Date.now()-t<7*L.DAY).length>=quotaOf(m.rec)){await bDel([url]);return L.err(res,429,'quota')}
-    const C=await cfg(),dur=Math.max(0,Math.min(DMAX,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,url,path:pathname,cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'on',dur,size:+h.size,type:String(h.contentType||'').slice(0,40),...trim(q,dur)};
-    const it=itemsOf(q.items,dur||DMAX);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';if(((v.b||dur)-v.a)>durOf(m.rec,C)+3){await bDel([url]);return L.err(res,413,'long')}
+    const C=await cfg(),dur=Math.max(0,Math.min(DMAX,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,url,path:pathname,cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:m.cr&&(m.cr.ok||0)<(+C.cr.rev||0)?'rev':'on',dur,wa:waOf(q.wa),size:+h.size,type:String(h.contentType||'').slice(0,40),...trim(q,dur)};
+    const it=m.cr?[]:itemsOf(q.items,dur||DMAX);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';if(((v.b||dur)-v.a)>durOf(m.rec,C)+3){await bDel([url]);return L.err(res,413,'long')}
     await setPoster(v,q.poster);await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:'+L.sha(pathname));await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}
   /* longue vidéo : adresse d'envoi unique chez Cloudflare Stream (envoi par morceaux, reprise possible), puis enregistrement */
   if(a==='ltok'){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),lm=longOf(m.rec,C);if(!lm)return L.err(res,403,'long_off');
@@ -91,14 +110,14 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     const b64=x=>Buffer.from(String(x)).toString('base64'),r=await fetch(CF_API+'?direct_user=true',{method:'POST',headers:{authorization:'Bearer '+CF_TOK,'Tus-Resumable':'1.0.0','Upload-Length':String(size),'Upload-Metadata':'maxDurationSeconds '+b64(lm)+',name '+b64(m.sid)}});
     const loc=r.headers.get('location')||'',uid=String(r.headers.get('stream-media-id')||(loc.match(/([0-9a-f]{32})(?:\?|$)/)||[])[1]||'');
     if(!r.ok||!/^https:\/\//.test(loc)||!UID_RE.test(uid))return L.err(res,502,'cf');await L.kv1('SET','bf:vpend:cf:'+uid,m.sid,'EX','86400');return L.ok(res,{loc,uid,max:lm})}
-  if(a==='ladd'){if(req.method!=='POST')return L.err(res,405,'method');const uid=String(q.uid||'');if(!UID_RE.test(uid))return L.err(res,400,'uid');
+  if(a==='ladd'){if(req.method!=='POST')return L.err(res,405,'method');if(m.cr)return L.err(res,403,'long_off');const uid=String(q.uid||'');if(!UID_RE.test(uid))return L.err(res,400,'uid');
     if(await L.kv1('GET','bf:vpend:cf:'+uid)!==m.sid)return L.err(res,403,'pending');const C=await cfg(),lm=longOf(m.rec,C)||3600,cat=catOf(q.cat),pid=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
-    const I=await shIdx(m.sid),dur=Math.max(0,Math.min(lm,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,cf:uid,url:'',cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'proc',dur,size:Math.round(+q.size||0),type:'cf',...trim(q,dur)};
+    const I=await shIdx(m.sid),dur=Math.max(0,Math.min(lm,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,cf:uid,url:'',wa:waOf(q.wa),cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'proc',dur,size:Math.round(+q.size||0),type:'cf',...trim(q,dur)};
     const it=itemsOf(q.items,dur||lm);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';await setPoster(v,q.poster);
     await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:cf:'+uid);await cfSync(v);return L.ok(res,await mine(m))}
   if(a==='vset'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');const op=String(q.op||'');
-    if(op==='hide'){if(v.st==='proc')v.hid=1;else v.st='off'}else if(op==='show'){if(v.mod)return L.err(res,403,'mod');if(v.st==='proc')delete v.hid;else if(v.st!=='err')v.st='on'}
-    else if(op==='meta'){if(q.cap!=null)v.cap=s(q.cap,150);if(q.ttl!=null)v.ttl=s(q.ttl,80);if(q.cat!=null)v.cat=catOf(q.cat);if(q.items!=null){const it=itemsOf(q.items,v.dur||3600);if(!it.length&&needIt(catOf(v.cat)))return L.err(res,400,'pid');v.pids=it;v.pid=it.length?it[0].p:''}}else if(op==='cap'){v.cap=s(q.cap,150)}else if(op==='pid'){const p=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(p))return L.err(res,400,'pid');v.pid=p}
+    if(op==='hide'){if(v.st==='proc'||v.st==='rev')v.hid=1;else v.st='off'}else if(op==='show'){if(v.mod)return L.err(res,403,'mod');if(v.st==='proc'||v.st==='rev')delete v.hid;else if(v.st!=='err')v.st='on'}
+    else if(op==='meta'){if(q.cap!=null)v.cap=s(q.cap,150);if(q.ttl!=null)v.ttl=s(q.ttl,80);if(q.cat!=null)v.cat=catOf(q.cat);if(q.wa!=null)v.wa=waOf(q.wa);if(q.items!=null&&!m.cr){const it=itemsOf(q.items,v.dur||3600);if(!it.length&&needIt(catOf(v.cat)))return L.err(res,400,'pid');v.pids=it;v.pid=it.length?it[0].p:''}}else if(op==='cap'){v.cap=s(q.cap,150)}else if(op==='pid'){if(m.cr)return L.err(res,400,'pid');const p=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(p))return L.err(res,400,'pid');v.pid=p}
     else if(op==='del'){await delVid(v);await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}else return L.err(res,400,'op');
     await putVid(v);await L.kv1('DEL',FEED_C);return L.ok(res,await mine(m))}
   /* mise en avant : gratuite pendant le lancement (une à la fois), sinon demande validée par le super administrateur après paiement */
@@ -126,22 +145,39 @@ async function setPoster(v,pd){pd=String(pd||'');if(IMG_RE.test(pd)&&pd.length<2
 /* ---------- fil « Découvrir » : vidéos sponsorisées intercalées, puis les plus fraîches et les plus appréciées ---------- */
 const FEED_C='bf:vfeed1';
 async function base(){const raw=await L.kv1('GET',FEED_C);if(raw){try{return JSON.parse(raw)}catch(e){}}
-  const F=await require('./market.js').buildAll(),SH={},IT={};F.shops.forEach(x=>SH[x.id]=x);F.items.forEach(i=>IT[i.s+'|'+i.id]=i);
+  const F=await require('./market.js').buildAll(),SH={},IT={},CRS={};F.shops.forEach(x=>SH[x.id]=x);F.items.forEach(i=>IT[i.s+'|'+i.id]=i);
+  /* créateurs (non bannis) : montrés comme une « boutique » sans articles, avec leur page de vidéos */
+  const CR=await crAll();for(const id in CR){const c=CR[id];if(c.ban)continue;SH[id]={id,name:c.name||'Créateur',logo:'',cur:'XOF',city:'',cr:1};CRS[id]={name:c.name||'',bio:c.bio||''}}
   const A=await allVids();let np=0;for(const v of A)if(v.st==='proc'&&Date.now()-v.t<3*L.DAY&&np++<3)await cfSync(v);
   const its=v=>pidsOf(v).map(x=>{const i=IT[v.sid+'|'+x.p];return i?{id:i.id,name:i.name,price:i.price,old:i.old||0,img:i.img,avail:i.avail,unit:i.unit,t:x.t}:null}).filter(Boolean);
-  const V=A.filter(v=>v.st==='on'&&v.url&&!v.mod&&SH[v.sid]&&(its(v).length||!needIt(catOf(v.cat)))).sort((a,b)=>b.t-a.t).slice(0,300),St=await stats(V.map(v=>v.id)),SP=await spAll();
+  const V=A.filter(v=>v.st==='on'&&v.url&&!v.mod&&SH[v.sid]&&(its(v).length||!pidsOf(v).length)).sort((a,b)=>b.t-a.t).slice(0,300),St=await stats(V.map(v=>v.id)),SP=await spAll();
   const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,cat:catOf(v.cat),url:v.url,poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
-    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city},item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
+    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{})},...(v.wa?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
     sc:(st.l*3+st.c*5+st.o*12+st.s*4+st.k*2)/(st.v+25)}});
-  const B={t:Date.now(),list};try{await L.kv1('SET',FEED_C,JSON.stringify(B),'EX','60')}catch(e){}return B}
+  const B={t:Date.now(),list,crs:CRS};try{await L.kv1('SET',FEED_C,JSON.stringify(B),'EX','60')}catch(e){}return B}
 async function feed(q,res){const B=await base(),fol=new Set(String(q.fol||'').split(',').filter(x=>/^[\w-]{4,40}$/.test(x))),seen=new Set(String(q.seen||'').split(',').filter(x=>VID_RE.test(x)));
   const one=String(q.id||''),now=Date.now(),cat=CATS.includes(String(q.cat||''))?String(q.cat):'',rk=v=>v.sc*2+Math.exp(-(now-v.t)/(4*L.DAY))*1.5+(fol.has(v.shop.id)?.8:0)+(seen.has(v.id)?-2:0)+(!v.item||v.item.avail>0?0:-3)+Math.random()*.6;
-  const pool=cat?B.list.filter(v=>v.cat===cat):B.list,sp=pool.filter(v=>v.sp).map(v=>[rk(v)+Math.random()*2,v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),rest=pool.filter(v=>!v.sp).map(v=>[rk(v),v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),out=[];
+  const own=/^[\w-]{4,40}$/.test(String(q.own||''))?String(q.own):'',pool=B.list.filter(v=>(!cat||v.cat===cat)&&(!own||v.shop.id===own)),sp=pool.filter(v=>v.sp).map(v=>[rk(v)+Math.random()*2,v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),rest=pool.filter(v=>!v.sp).map(v=>[rk(v),v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]),out=[];
   /* une vidéo sponsorisée en premier, puis une toutes les 4 vidéos ; une même boutique n'apparaît pas deux fois de suite */
   let a=0,b=0;while(out.length<60&&(a<sp.length||b<rest.length)){const wantSp=out.length%4===0&&a<sp.length;let pick=null;
     if(wantSp)pick=sp[a++];else if(b<rest.length){let j=b;const last=out[out.length-1];while(j<rest.length&&last&&rest[j].shop.id===last.shop.id&&j<b+4)j++;if(j>=rest.length)j=b;pick=rest.splice(j,1)[0]}else pick=sp[a++];if(pick)out.push(pick)}
   if(one&&VID_RE.test(one)){const i=out.findIndex(v=>v.id===one);let v=i>=0?out.splice(i,1)[0]:B.list.find(x=>x.id===one);if(v)out.unshift(v)}
-  return L.ok(res,{t:B.t,list:out.map(({sc,...v})=>v)})}
+  return L.ok(res,{t:B.t,list:out.map(({sc,...v})=>v),...(own&&B.crs&&B.crs[own]?{cr:{id:own,...B.crs[own]}}:{})})}
+/* signalement par un spectateur : une fois par téléphone ; au-delà du seuil réglé par le super administrateur, la vidéo est retirée en attendant sa vérification */
+async function rep(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=IP(req);if(await L.limited('vrep:'+ip,20,3600))return L.err(res,429,'too_many');
+  const v=await getVid(q.id),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20),why=String(q.why||'');if(!v)return L.err(res,404,'vid');if(!REP[why])return L.err(res,400,'why');
+  if(!+(await L.kv1('SADD','bf:vrp:'+v.id,d)))return L.ok(res,{ok:1,dup:1});
+  let r=null;try{r=JSON.parse(await L.kv1('HGET','bf:vrps',v.id)||'null')}catch(e){}r=isO(r)?r:{n:0,w:{}};r.n=(+r.n||0)+1;r.w=isO(r.w)?r.w:{};r.w[why]=(+r.w[why]||0)+1;r.t=Date.now();
+  const note=s(q.note,140);if(note){r.notes=[...(Array.isArray(r.notes)?r.notes:[]),note].slice(-5)}await L.kv1('HSET','bf:vrps',v.id,JSON.stringify(r));
+  const C=await cfg();if(v.st==='on'&&!v.mod&&r.n-(+v.rok||0)>=C.repMax){v.st='off';v.mod='Signalée par les spectateurs : en attente de vérification';v.rph=1;await putVid(v);await L.kv1('DEL',FEED_C)}
+  return L.ok(res,{ok:1})}
+async function repAll(){const a=await L.kv1('HGETALL','bf:vrps')||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){}}return m}
+/* page « Créer » du Marché : le compte client devient créateur (nom affiché, présentation, WhatsApp facultatif) */
+async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');const C=await cfg(),id=crIdOf(e);let c=await getCr(id);
+  if(a==='crme')return L.ok(res,{on:!!C.cr.on,cr:c?pubCr(c):null,quota:Math.max(1,Math.round(+C.cr.quota||3)),dur:Math.round(+C.cr.dur||180),rev:Math.max(0,+C.cr.rev||0),reps:REP});
+  if(req.method!=='POST')return L.err(res,405,'method');if(c&&c.ban)return L.err(res,403,'ban');
+  const name=s(q.name,40);if(name.length<2)return L.err(res,400,'name');if(!c&&!C.cr.on)return L.err(res,403,'off');if(await L.limited('crj:'+id,20,86400))return L.err(res,429,'too_many');
+  c=c||{id,e,t:Date.now(),ok:0};c.name=name;c.bio=s(q.bio,150);c.wa=waOf(q.wa);if(/^tel:/.test(e))c.tel='+'+e.slice(4);await putCr(c);await L.kv1('DEL',FEED_C);return L.ok(res,{on:!!C.cr.on,cr:pubCr(c)})}
 async function ev(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=IP(req);if(await L.limited('vev:'+ip,900,3600))return L.err(res,429,'too_many');
   const v=await getVid(q.id),e=String(q.e||''),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20);if(!v)return L.err(res,404,'vid');
   if(!['v','k','c','s'].includes(e))return L.err(res,400,'e');
@@ -157,12 +193,17 @@ async function attrib(sid,order,vat){if(!isO(vat)||!order)return;const per={};fo
   for(const[vid,amt]of Object.entries(per).slice(0,10)){const v=await getVid(vid);if(!v||v.sid!==sid)continue;await L.pipe([['HINCRBY','bf:vst:'+vid,'o',1],['HINCRBY','bf:vst:'+vid,'ca',amt]])}}
 /* ---------- super administrateur (session vérifiée par admin.js) ---------- */
 async function admin(a,b,res){
-  if(a==='v_list'){const V=await allVids(),St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),names={};
-    for(const v of V)if(!(v.sid in names)){const r=await L.getShop(v.sid);names[v.sid]=r?{name:r.name||'',tel:r.tel||'',plan:r.plan||''}:{name:'',tel:'',plan:''}}
-    const list=V.sort((x,y)=>y.t-x.t).map(v=>({...v,shop:names[v.sid].name,stel:names[v.sid].tel,plan:names[v.sid].plan,poster:posterUrl(v),st2:St[v.id],sp:SP[v.id]||null,rq:RQ[v.id]||null}));
-    return L.ok(res,{list,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
+  if(a==='v_list'){const V=await allVids(),St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),RP=await repAll(),CR=await crAll(),C=await cfg(),names={};
+    for(const v of V)if(!(v.sid in names)){if(isCr(v.sid)){const c=CR[v.sid];names[v.sid]={name:c?c.name||'':'',tel:c&&(c.tel||(c.wa?'+'+c.wa:''))||'',plan:'createur',ban:c&&c.ban?1:0};continue}
+      const r=await L.getShop(v.sid);names[v.sid]=r?{name:r.name||'',tel:r.tel||'',plan:r.plan||''}:{name:'',tel:'',plan:''}}
+    const list=V.sort((x,y)=>y.t-x.t).map(v=>({...v,shop:names[v.sid].name,stel:names[v.sid].tel,plan:names[v.sid].plan,cr:isCr(v.sid)?1:0,crban:names[v.sid].ban||0,poster:posterUrl(v),st2:St[v.id],sp:SP[v.id]||null,rq:RQ[v.id]||null,rp:RP[v.id]||null}));
+    const crs=Object.values(CR).map(c=>({...pubCr(c),tel:c.tel||'',n:V.filter(v=>v.sid===c.id).length})).sort((x,y)=>y.t-x.t);
+    return L.ok(res,{list,crs,reps:REP,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
   if(a==='v_cfg'){const C=await cfg();if(b.price!=null)C.price=Math.max(0,Math.min(1e7,Math.round(+b.price)||0));if(b.free!=null)C.free=!!b.free;if(b.freeMax!=null)C.freeMax=Math.max(1,Math.min(30,Math.round(+b.freeMax)||3));
     if(isO(b.dur))for(const k of PLANS)if(b.dur[k]!=null)C.dur[k]=Math.max(15,Math.min(DMAX,Math.round(+b.dur[k]*60)||DURDEF[k]));
+    if(isO(b.cr)){C.cr.on=b.cr.on!=null?!!b.cr.on:C.cr.on;if(b.cr.quota!=null)C.cr.quota=Math.max(1,Math.min(50,Math.round(+b.cr.quota)||3));
+      if(b.cr.dur!=null)C.cr.dur=Math.max(15,Math.min(DMAX,Math.round(+b.cr.dur*60)||180));if(b.cr.rev!=null)C.cr.rev=Math.max(0,Math.min(50,Math.round(+b.cr.rev)||0))}
+    if(b.repMax!=null)C.repMax=Math.max(1,Math.min(100,Math.round(+b.repMax)||3));
     if(isO(b.long)){if(b.long.on!=null)C.long.on=!!b.long.on;if(Array.isArray(b.long.plans))C.long.plans=b.long.plans.filter(x=>PLANS.includes(x));if(b.long.max!=null)C.long.max=Math.max(11,Math.min(60,Math.round(+b.long.max)||60))}
     await L.kv1('SET','bf:vcfg',JSON.stringify(C));return L.ok(res,{cfg:C})}
   if(a==='v_set'){const v=await getVid(b.id);if(!v)return L.err(res,404,'vid');const op=String(b.op||''),why=String(b.why||'').replace(/\s+/g,' ').trim().slice(0,160);
@@ -172,21 +213,29 @@ async function admin(a,b,res){
     else if(op==='unsponsor')await L.kv1('HDEL','bf:vsp',v.id);
     else if(op==='refuse'){const r=await reqAll();if(r[v.id]){r[v.id].st='non';r[v.id].why=why;await L.kv1('HSET','bf:vreq',v.id,JSON.stringify(r[v.id]))}}
     else if(op==='hide'){if(why.length<5)return L.err(res,400,'why');v.mod=why;v.st='off';await putVid(v);await L.kv1('HDEL','bf:vsp',v.id)}
-    else if(op==='unhide'){delete v.mod;v.st='on';await putVid(v)}
+    else if(op==='unhide'){delete v.mod;if(v.rph){const r=(await repAll())[v.id];v.rok=r?+r.n||0:0;delete v.rph}v.st='on';await putVid(v)}
+    /* première vidéo d'un créateur vérifiée : elle passe en ligne (sauf s'il l'a masquée) et compte dans ses vidéos vérifiées */
+    else if(op==='approve'){if(v.st!=='rev')return L.err(res,409,'state');v.st=v.hid?'off':'on';delete v.hid;await putVid(v);const c=await getCr(v.sid);if(c){c.ok=(+c.ok||0)+1;await putCr(c)}}
+    /* signalements jugés sans fondement : effacés, la vidéo reste en ligne */
+    else if(op==='rclear'){await L.pipe([['HDEL','bf:vrps',v.id],['DEL','bf:vrp:'+v.id]]);if(v.rph){delete v.mod;delete v.rph;v.st='on'}v.rok=0;await putVid(v)}
+    /* créateur banni : plus aucune de ses vidéos dans le fil, il ne peut plus publier */
+    else if(op==='crban'||op==='crunban'){const c=await getCr(v.sid);if(!c)return L.err(res,404,'cr');if(op==='crban'){if(why.length<5)return L.err(res,400,'why');c.ban=why}else delete c.ban;await putCr(c)}
     else if(op==='del'){if(why.length<5)return L.err(res,400,'why');await delVid(v)}
     else return L.err(res,400,'op');
     await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
-const MER=['mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
+const CRA=['crme','crjoin'],MER=['mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(a==='feed')return await feed(q,res);
     if(a==='poster')return await poster(q,res);
     if(a==='ev')return await ev(q,req,res);
     if(a==='like')return await like(q,req,res);
+    if(a==='rep')return await rep(q,req,res);
+    if(CRA.includes(a))return await crAct(a,q,req,res);
     if(MER.includes(a))return await merch(a,q,req,res);
     return L.err(res,400,'action')}catch(e){console.error('video',e&&e.message);return L.err(res,500,'server')}};
 module.exports.attrib=attrib;
 /* aperçu d'un lien de vidéo partagé (api/og.js) : seulement une vidéo en ligne */
-module.exports.meta=async id=>{const v=await getVid(id);if(!v||v.st!=='on'||v.mod)return null;return{sid:v.sid,cap:s(v.cap,160),ttl:s(v.ttl,100),poster:posterUrl(v),pids:pidsOf(v)}};
+module.exports.meta=async id=>{const v=await getVid(id);if(!v||v.st!=='on'||v.mod)return null;const c=isCr(v.sid)?await getCr(v.sid):null;if(c&&c.ban)return null;return{sid:v.sid,...(c?{cr:c.name||'Créateur'}:{}),cap:s(v.cap,160),ttl:s(v.ttl,100),poster:posterUrl(v),pids:pidsOf(v)}};
 module.exports.admin=admin;module.exports.vcfg=cfg;

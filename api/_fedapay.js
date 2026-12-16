@@ -52,7 +52,8 @@ async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);
     await L.kv1('HDEL','bf:vreq',rec.vid);await L.kv1('DEL','bf:vfeed1');
     if(r){r.log=[...(r.log||[]),{t:now,m:`Paiement FedaPay reçu (${rec.amt}${tx.reference?' · réf. '+tx.reference:''}) : vidéo mise en avant ${rec.days} jour${rec.days>1?'s':''}`}].slice(-30);await L.putShop(r)}
     rec.st='ok';rec.rt=now;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
-    const q={id:'f'+txid,sid:rec.sid,shop:String((r&&r.name)||'').slice(0,80),tel:String((r&&r.tel)||'').slice(0,80),kind:'pub',plan:'',months:0,mons:[],days:rec.days,vid:rec.vid,amt:rec.amt,ref:rec.ref,how:'FedaPay'+(rec.env==='live'?'':' (test)')+' · mise en avant',t:rec.t,st:'ok',rt:now};
+    let nm=(r&&r.name)||'',tl=(r&&r.tel)||'';if(!r&&/^c_/.test(String(rec.sid))){try{const c=JSON.parse(await L.kv1('HGET','bf:vcr',rec.sid)||'null');if(c){nm='🎥 '+(c.name||'Créateur');tl=c.tel||''}}catch(e){}}
+    const q={id:'f'+txid,sid:rec.sid,shop:String(nm).slice(0,80),tel:String(tl).slice(0,80),kind:'pub',plan:'',months:0,mons:[],days:rec.days,vid:rec.vid,amt:rec.amt,ref:rec.ref,how:'FedaPay'+(rec.env==='live'?'':' (test)')+' · mise en avant',t:rec.t,st:'ok',rt:now};
     await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));return'ok'}
   if(r){r.plan=rec.plan;r.status='active';r.exp=Math.max(now,r.exp||0)+rec.months*30*L.DAY;
     r.log=[...(r.log||[]),{t:now,m:`Paiement FedaPay reçu (${rec.amt}${tx.reference?' · réf. '+tx.reference:''}) : abonnement ${PN[rec.plan]||rec.plan} activé pour ${rec.months} mois`}].slice(-30);await L.putShop(r)}
@@ -65,6 +66,7 @@ function sigOk(rawBody,header,tol=600){const sec=WH();if(!sec)return true;let t=
   for(const it of String(header||'').split(',')){const i=it.indexOf('='),k=it.slice(0,i).trim(),v=it.slice(i+1).trim();if(k==='t')t=parseInt(v,10);else if(k==='s')S.push(v)}
   if(t<0||!S.length||Math.abs(Date.now()/1000-t)>tol)return false;
   const exp=L.crypto.createHmac('sha256',sec).update(`${t}.${rawBody}`,'utf8').digest('hex');return S.some(s=>L.same(s,exp))}
-const kindOf=async txid=>{try{const o=JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null');return o&&o.kind||'abo'}catch(e){return'abo'}};
+/* type de paiement, pour renvoyer au bon endroit : abonnement (Pro), mise en avant d'une boutique (Pro) ou d'un créateur (Marché) */
+const kindOf=async txid=>{try{const o=JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null');return o&&o.kind==='vb'&&/^c_/.test(String(o.sid||''))?'vbc':o&&o.kind||'abo'}catch(e){return'abo'}};
 const status=()=>({key:ready(),env:ENV(),wh:!!WH(),try:L.fpTry()});
 module.exports={kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};
