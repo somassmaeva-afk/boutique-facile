@@ -34,6 +34,8 @@ async function order(q,req,res,X){if(req.method!=='POST')return L.err(res,405,'m
     const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0)),fee=dst.f;O.seq=(+O.seq||0)+1;
     out={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode:'expe',client:{name,tel,adr:vil+', '+dst.c},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),
       ship:{c:dst.c,v:vil,...(rcv?{r:rcv}:{}),...(dst.d?{d:dst.d}:{})},...X.bfOf(sub,fee)};
+    /* paiement à l'avance hors de l'appli : plafond des boutiques non vérifiées ou nouvelles (api/_trust.js) */
+    if(X.cap!=null&&out.total>X.cap){bad='cap';return}
     O.list.push(out);if(O.list.length>800)O.list=O.list.filter(x=>X.holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
   if(bad)return L.err(res,409,bad);if(!ok||!out)return L.err(res,503,'busy');
   try{await X.after(id,out,tk,sh,q,{name,tel,adr:vil+', '+dst.c})}catch(e){}

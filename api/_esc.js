@@ -15,7 +15,7 @@ const ID_RE=/^[\w-]{4,40}$/,TK_RE=/^[0-9a-f]{16,40}$/;
 const cfg=()=>({on:false,days:15,...((L.moneyNow()||{}).esc||{})});
 const hold=()=>Math.max(3,Math.min(60,Math.round(+cfg().days||15)));
 /* allumé par le super administrateur (avec la clé FedaPay dans Vercel), ou essai automatique sur la version d'essai avec une clé de test */
-const on=()=>!!String(process.env.FEDAPAY_SECRET_KEY||'').trim()&&(!!cfg().on||L.fpTry());
+const on=country=>!!String(process.env.FEDAPAY_SECRET_KEY||'').trim()&&(!!cfg().on||L.fpTry())&&(country===undefined||!!require('./_trust.js').provOf(country));
 async function get(k){try{const v=JSON.parse(await L.kv1('HGET','bf:esc',k)||'null');return isO(v)?v:null}catch(e){return null}}
 const put=e=>L.kv1('HSET','bf:esc',K(e.sid,e.oid),JSON.stringify(e));
 const ipOf=req=>String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
@@ -35,7 +35,8 @@ async function start(q,req,res,X){if(req.method!=='POST')return L.err(res,405,'m
   const sid=String(q.id||''),oid=String(q.o||''),tk=String(q.tk||'');if(!ID_RE.test(sid)||!ID_RE.test(oid)||!TK_RE.test(tk))return L.err(res,400,'bad');
   const d=await X.shopData(sid);if(!d)return L.err(res,404,'shop');const o=(d.O.list||[]).find(x=>isO(x)&&x.id===oid);
   if(!o||!L.same(o.tkh||'',L.sha(tk)))return L.err(res,404,'order');if(o.mode!=='expe')return L.err(res,400,'mode');
-  if(String(d.T.shop.cur||'XOF').toUpperCase()!=='XOF')return L.err(res,400,'cur');
+  if(String(d.T.shop.cur||'XOF').toUpperCase()!=='XOF')return L.err(res,400,'cur');if(!on(d.T.shop.country||''))return L.err(res,400,'prov');
+  if(await require('./_trust.js').blHit([o.client&&o.client.tel]))return L.err(res,403,'bl');
   if(!['nouvelle','acceptee','prete'].includes(o.st))return L.err(res,409,'state');if(o.ship&&o.ship.paid)return L.err(res,409,'paid');
   const cur=await get(K(sid,oid));if(cur&&cur.st!=='att')return L.err(res,409,'paid');
   const amt=Math.round(+o.total||0);if(amt<100)return L.err(res,400,'amount');
@@ -60,7 +61,9 @@ async function recv(q,req,res){if(req.method!=='POST')return L.err(res,405,'meth
   await toShop(sid,{title:'✅ Colis '+e.no+' reçu par le client',body:'Votre argent ('+fmt(e.amt)+') est libéré : Boutique Facile vous l’envoie par Mobile Money.',tag:'e-'+oid});
   return L.ok(res,{esc:{st:e.st,amt:e.amt,rt:e.rt}})}
 /* état de l'argent pour le suivi du client (ajouté aux commandes renvoyées par « track ») */
-async function decorate(sid,out){const ex=out.filter(o=>o&&o.mode==='expe'&&o.id);if(on())out.forEach(o=>{if(o&&o.mode==='expe')o.epay=1});if(!ex.length)return;
+async function decorate(sid,out,country){const ex=out.filter(o=>o&&o.mode==='expe'&&o.id),T=require('./_trust.js'),must=T.cfg().must;
+  if(on(country||''))out.forEach(o=>{if(o&&o.mode==='expe'){o.epay=1;if(must){o.emust=1;if(o.ship)o.ship.pay=''}}});
+  if(T.cfg().pnum){const pn=await T.payNum(sid);out.forEach(o=>{if(o&&!o.emust)o.pnum=pn})}if(!ex.length)return;
   const v=await L.kv1('HMGET','bf:esc',...ex.map(o=>K(sid,o.id)))||[];ex.forEach((o,i)=>{try{const e=JSON.parse(v[i]||'null');if(e&&e.st!=='att')o.esc={st:e.st,amt:e.amt,pt:e.pt||0,rt:e.rt||0,d:hold()}}catch(x){}})}
 /* passage régulier : libère l'argent 15 jours après l'envoi sans problème, signale les commandes refusées à rembourser */
 async function sweep(force){if(!force&&!(await L.kv1('SET','bf:escsw','1','NX','EX','600')))return 0;
@@ -77,7 +80,7 @@ async function sweep(force){if(!force&&!(await L.kv1('SET','bf:escsw','1','NX','
   return n}
 
 /* ---------- comptes vérifiés (badge ✔ et bouton WhatsApp) ---------- */
-async function vfMap(ids){ids=[...new Set(ids.filter(x=>typeof x==='string'&&x))];if(!ids.length)return{};const v=await L.kv1('HMGET','bf:vf',...ids)||[],m={};ids.forEach((id,i)=>{if(v[i])m[id]=1});return m}
+async function vfMap(ids){ids=[...new Set(ids.filter(x=>typeof x==='string'&&x))];if(!ids.length)return{};const v=await L.kv1('HMGET','bf:vf',...ids)||[],m={};ids.forEach((id,i)=>{if(v[i])m[id]=/"lv":"ent"/.test(v[i])?2:1});return m}
 async function vfAll(){const a=await L.kv1('HGETALL','bf:vf')||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){m[a[i]]={t:0}}}return m}
 
 /* ---------- super administrateur : onglet « Sécurité » ---------- */

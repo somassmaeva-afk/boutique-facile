@@ -176,7 +176,7 @@ async function base(){const raw=await L.kv1('GET',FEED_C);if(raw){try{return JSO
   /* comptes vérifiés par l'équipe : badge ✔ ; sans article, le bouton WhatsApp n'est gardé que pour eux (arnaque au faux vendeur) */
   const VF=await require('./_esc.js').vfMap(V.map(v=>v.sid)).catch(()=>({}));
   const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,cat:catOf(v.cat),url:v.url,poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
-    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{}),...(VF[sh.id]?{vf:1}:{})},...(v.wa&&(VF[v.sid]||I.length)?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
+    shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{}),...(VF[sh.id]?{vf:VF[sh.id]}:{})},...(v.wa&&(VF[v.sid]||I.length)?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
     ...(v.fx?{fx:v.fx}:{}),...(v.nocm?{nocm:1}:{}),m:Math.max(0,st.m||0),tags:SX.tagsOf(v.ttl,v.cap),
     /* vidéos regardées jusqu'au bout et commentées : signe qu'elles plaisent */
     sc:(st.l*3+st.c*5+st.o*12+st.s*4+st.k*2+Math.max(0,st.m||0)*3+(st.wf||0)*2)/(st.v+25)+(st.wn>=5?(st.wt/st.wn-50)/100:0)}});
@@ -224,7 +224,7 @@ async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.er
   if(a==='earn'||a==='payask'){if(!c)return L.err(res,403,'key');if(!C.earn.on)return L.ok(res,{on:0});await earnViews(c.id,C).catch(()=>{});
     if(a==='payask'){if(req.method!=='POST')return L.err(res,405,'method');if(c.ban)return L.err(res,403,'ban');if(await L.limited('pay:'+c.id,10,86400))return L.err(res,429,'too_many');
       /* vol de compte : pas de versement dans les 3 jours qui suivent un changement de code secret ; un numéro différent de celui du compte est signalé à l'équipe */
-      const rst=+(await L.kv1('GET','bf:mkrsto:'+L.sha(e)))||0;if(rst&&Date.now()-rst<3*L.DAY)return L.err(res,403,'hold');
+      const rst=+(await L.kv1('GET','bf:mkrsto:'+L.sha(e)))||0;if(await require('./_trust.js').blHit([q.num,/^tel:/.test(e)?e.slice(4):'']))return L.err(res,403,'bl');if(rst&&Date.now()-rst<3*L.DAY)return L.err(res,403,'hold');
       const r=await E().ask(c.id,c.name,{...q,own:/^tel:/.test(e)?e.slice(4):String(c.wa||'')},Math.max(100,+C.earn.min||5000));if(r.err)return L.err(res,400,r.err)}
     const P=(await E().all()).filter(p=>p.sid===c.id).slice(0,20);
     return L.ok(res,{on:1,rate:+C.earn.rate||0,giftPct:+C.earn.giftPct||0,gifts:giftsOn(C)?1:0,min:Math.max(100,+C.earn.min||5000),bal:await E().bal(c.id),hist:await E().history(c.id),pays:P.map(({sid,...p})=>p),num:c.tel||(c.wa?'+'+c.wa:'')})}
@@ -261,7 +261,7 @@ async function viewers(id){const mn=Math.floor(Date.now()/60000),[a,b]=await L.p
 async function comments(id,since){const raw=await L.kv1('LRANGE','bf:lvc:'+id,'-40','-1')||[],out=[];for(const x of raw){try{const c=JSON.parse(x);if(+c.i>(+since||0))out.push(c)}catch(e){}}return out}
 const BADW=/(^|[^\p{L}])(connard|connasse|salope|pute|putain|enculé|encule|fdp|niquer|nique ta|batard|bâtard|negro|nègre)(?=$|[^\p{L}])/iu;
 /* lives : badge ✔ des comptes vérifiés ; sans article montré, le bouton WhatsApp n'est gardé que pour eux */
-async function lvSafe(list){const VF=await require('./_esc.js').vfMap(list.map(x=>x.own&&x.own.id)).catch(()=>({}));list.forEach(x=>{if(VF[x.own.id])x.own.vf=1;else if(!x.pin)delete x.wa});return list}
+async function lvSafe(list){const VF=await require('./_esc.js').vfMap(list.map(x=>x.own&&x.own.id)).catch(()=>({}));list.forEach(x=>{if(VF[x.own.id])x.own.vf=VF[x.own.id];else if(!x.pin)delete x.wa});return list}
 const pubLive=l=>({id:l.id,ttl:l.ttl||'',cat:catOf(l.cat),t:l.t,own:{id:l.sid,name:l.name||'',cr:isCr(l.sid)?1:0,city:l.city||''},...(l.wa?{wa:l.wa}:{}),pin:l.pin||null,...(liveUp(l)?{whep:l.whep}:{end:1})});
 async function livesOn(){const a=await L.kv1('HGETALL','bf:liveon')||[],out=[];for(let i=0;i<a.length;i+=2){const l=await getLive(a[i]);if(!l){await L.kv1('HDEL','bf:liveon',a[i]);continue}if(!liveUp(l)){await liveEnd(l,'coupé');continue}out.push(l)}return out}
 /* abonnés prévenus au début d'un live (Web Push) : bf:lfol:<boutique ou créateur> garde un abonnement par téléphone */
