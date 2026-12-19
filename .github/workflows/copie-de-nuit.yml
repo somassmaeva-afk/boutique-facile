@@ -1,0 +1,14 @@
+# Boutique Facile · copie de secours de nuit, en renfort de Vercel Cron (une seule copie est faite par nuit)
+name: Copie de secours de nuit
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  copie:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Demander la copie
+        run: curl -fsS --max-time 90 https://boutique-facile.vercel.app/api/backup || true

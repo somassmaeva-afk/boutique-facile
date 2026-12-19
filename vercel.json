@@ -73,5 +73,16 @@
    "source": "/s/pro",
    "destination": "/api/og?k=pro"
   }
- ]
+ ],
+ "crons": [
+  {
+   "path": "/api/backup",
+   "schedule": "0 2 * * *"
+  }
+ ],
+ "functions": {
+  "api/backup.js": {
+   "maxDuration": 60
+  }
+ }
 }
