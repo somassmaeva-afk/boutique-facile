@@ -90,6 +90,16 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         else if(b.op==='no'){q.st='no';q.why=t80(b.why,160);r.log=[...(r.log||[]),{t:now,m:'Paiement déclaré non retrouvé'+(q.why?' · '+q.why:'')}].slice(-30);await L.putShop(r)}else return L.err(res,400,'op');
         q.rt=now;await L.kv1('HSET','bf:payreq',id,JSON.stringify(q));return L.ok(res,{req:q})}
       return L.err(res,400,'action')}
+    /* ---------- sauvegardes : copies de nuit, garde-fou, points de restauration d'une boutique (api/_backup.js) ---------- */
+    if(a==='bk_status')return L.ok(res,await require('./_backup.js').status());
+    if(a==='bk_now'){const st=await require('./_backup.js').nightly(true);if(st.skip)return L.err(res,409,st.skip);return L.ok(res,{st})}
+    if(a==='bk_pts'||a==='bk_restore'){const BK=require('./_backup.js'),r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');if(!r.ns)return L.err(res,409,'no_sync');
+      if(a==='bk_pts')return L.ok(res,{pts:await BK.points(r.ns)});
+      const motif=String(b.why||'').replace(/\s+/g,' ').trim().slice(0,160);if(motif.length<5)return L.err(res,400,'why');
+      const pt=String(b.pt||'');if(!/^(\d{4}-\d{2}-\d{2}|[ga]\d{13})$/.test(pt))return L.err(res,400,'point');
+      const out=await BK.restore(r.ns,pt);if(out.error)return L.err(res,404,out.error);
+      const now=Date.now(),lab=/^\d/.test(pt)?'début du '+pt.split('-').reverse().join('/'):new Date(+pt.slice(1)).toISOString().slice(0,16).replace('T',' ')+' UTC',m='Données remises comme au '+lab+' ('+out.n+' document(s))';
+      r.log=[...(r.log||[]),{t:now,m:m+' · motif : '+motif}].slice(-30);r.sup=[...(r.sup||[]),{t:now,m,why:motif}].slice(-10);await L.putShop(r);return L.ok(res,out)}
     if(a==='list'){const all=await L.kv1('HGETALL','bf:shops')||[],S=await L.settings(),list=[];
       for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);r.hasSk=!!r.sk;r.ep=L.effPlan(r);r.fd=L.founder(r);delete r.sk;delete r.tokh;delete r.tfa;delete r.tfaP;delete r.tfaLast;list.push(r)}catch(e){}}
       list.sort((x,y)=>(y.seen||0)-(x.seen||0));return L.ok(res,{list,settings:S,g:L.grace()?1:0,now:Date.now()})}
