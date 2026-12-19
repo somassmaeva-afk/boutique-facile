@@ -587,6 +587,7 @@ header.top .icon.on{outline:2px solid var(--brand);outline-offset:1px}
 .dr-l{display:flex;flex-direction:column;padding:0 8px}
 .dr-l button,.dr-l a.btn-l{text-decoration:none;font-size:inherit;display:flex;align-items:center;gap:12px;min-height:50px;padding:0 10px;border:0;background:none;border-radius:12px;cursor:pointer;font-weight:600;text-align:left;color:var(--ink)}
 .dr-l button:hover,.dr-l a.btn-l:hover{background:var(--tint)}.dr-l button svg,.dr-l a.btn-l svg{width:22px;height:22px;fill:none;stroke:var(--icoc,var(--brandInk));stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.dr-l button.sa-b{display:grid;grid-template-columns:auto 1fr;column-gap:12px;align-items:center;padding:8px 14px;margin:4px 0 2px;background:linear-gradient(135deg,#fff4cf,#ffe08a);color:#5a3d00;border:1.5px solid #e0b234;font-weight:800;font-size:16px}.dr-l button.sa-b>span{grid-row:span 2;font-size:24px;line-height:1}.dr-l button.sa-b small{font-weight:500;font-size:12px;color:#7a5a10}.dr-l button.sa-b:hover{background:linear-gradient(135deg,#ffefb8,#ffd667)}
 .dr-l button.red{color:var(--bad)}.dr-l button.red svg{stroke:var(--bad)}
 .dr-l .tag{margin-left:auto}
 .dr .seg{margin:0 14px}
@@ -1698,7 +1699,9 @@ async function saCall(a,d={}){const r=await fetch('/api/admin',{method:'POST',he
 async function saOpen(){closeDrawer();closeM();stage='super';SA.err='';if(location.hash!=='#super')history.replaceState(null,'','#super');SA.view='load';render();
   if(!navigator.onLine){SA.view='offline';render();return}
   try{if(SA.tok){await saLoad();return}const j=await saCall('state');SA.view=j.exists?'login':'setup';render()}catch(e){if(e.code!=='session'){SA.view='login';SA.err='Serveur injoignable, réessayez.';render()}}}
-async function saLoad(){const[j,o,d]=await Promise.all([saCall('list'),saCall('orders').catch(()=>null),saCall('disputes').catch(()=>null)]);SA.list=j.list;SA.set=j.settings;SA.now=j.now;if(o)SA.O=o.list;if(d)SA.D=d.list;SA.view='dash';render()}
+const SA_DEV=()=>{try{return localStorage.getItem('bf:sadev')==='1'}catch(e){return false}};
+let SA_TAPS=[];
+async function saLoad(){try{localStorage.setItem('bf:sadev','1')}catch(e){}const[j,o,d]=await Promise.all([saCall('list'),saCall('orders').catch(()=>null),saCall('disputes').catch(()=>null)]);SA.list=j.list;SA.set=j.settings;SA.now=j.now;if(o)SA.O=o.list;if(d)SA.D=d.list;SA.view='dash';render()}
 function saExit(){stage=user&&shop?'app':'auth';history.replaceState(null,'',location.pathname);render()}
 const saSt=r=>r.status==='blocked'?['Bloquée','out']:r.exp&&SA.now>r.exp?['Expirée','out']:r.status==='trial'?['Essai','low']:['Active','ok'];
 const saDays=r=>r.exp?Math.ceil((r.exp-SA.now)/DAY):null;
@@ -1853,7 +1856,8 @@ function saOther(){const tb=SA.tab,q=norm(SA.oq||''),now=Date.now();
 async function saClick(a,el){const id=el.dataset.id;try{
   if(a==='sa_msave'||a==='sa_mfee'||a==='sa_mreq')return await saMClick(a,el);
   if(a==='sa_copy')return navigator.clipboard.writeText(el.dataset.v||'').then(()=>toast('Copié.'),()=>toast('Copie impossible sur cet appareil.'));
-  if(a==='sa_open')return saOpen();if(a==='sa_exit')return saExit();
+  if(a==='sa_open')return saOpen();
+  if(a==='sa_tap'){const t=Date.now();SA_TAPS=SA_TAPS.filter(x=>t-x<3000).concat(t);if(SA_TAPS.length>=5){SA_TAPS=[];return saOpen()}return}if(a==='sa_exit')return saExit();
   if(a==='sa_go'){SA.codes=null;return saLoad()}
   if(a==='sa_rec'){SA.err='';SA.view='recover';return render()}
   if(a==='sa_tologin'){SA.err='';SA.view='login';return render()}
@@ -2796,6 +2800,7 @@ function qaHtml(){const adm=isAdm(),T=(act,k,l,x='')=>`<button type="button" dat
 function drawerHtml(){const adm=isAdm(),S=myShops();
   return`<div class="dr-bg" data-act="drawer"></div><nav class="dr" role="dialog" aria-modal="true" aria-label="Menu du compte"><div class="dr-h"><span class="logo">${esc(initials(shop.name))}</span><div class="grow"><b>${esc(shop.name)}</b><small>${esc(user.name)}</small><span class="role-t">${adm?'Administrateur':'Vendeur'}</span></div><button type="button" class="icon" data-act="drawer" aria-label="Fermer le menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <p class="dr-sync"><i></i><span id="dSync">${esc($('#sync')?.textContent||'')}</span></p>
+  ${SA_DEV()&&SYNC_OK()?`<div class="dr-l"><button class="sa-b" data-act="sa_open"><span aria-hidden="true">👑</span>Super admin<small>Espace propriétaire de l’application</small></button></div>`:''}
   <p class="dr-t">Raccourcis</p>${qaHtml().replace('<div class="card qa">','<div>')}
   <p class="dr-t">Boutique en ligne</p><div class="dr-l"><button data-act="mkgo">${ic('globe')}${esc(L('Commandes en ligne'))}${mkOpen().length?` <span class="tag low">${mkOpen().length}</span>`:''}</button>${adm?`<button data-act="mkset">${ic('edit')}${esc(L('Réglages et articles affichés'))}</button>`:''}${mkCfg().on?`<a class="btn-l" href="${esc(mkUrl())}" target="_blank" rel="noopener">${ic('share')}${esc(L('Voir ma boutique en ligne'))}</a>`:''}</div>
   <p class="dr-t">Compte</p><div class="dr-l"><button data-act="go" data-t="entreprise">${ic('shop')}${adm?'Mon entreprise':'Mon compte'}</button>
@@ -2803,7 +2808,7 @@ function drawerHtml(){const adm=isAdm(),S=myShops();
   <button data-act="theme">${ic('palette')}Couleurs de l’application</button>
   ${S.filter(x=>x.id!==shop.id).map(x=>`<button data-act="openshop" data-id="${esc(x.id)}">${ic('shop')}Ouvrir ${esc(x.name)}</button>`).join('')}
   <button class="red" data-act="logout">${ic('out')}Se déconnecter</button></div>
-  <p class="dr-t">Langue</p>${langSeg()}<p class="mute" style="margin:18px 14px 0;font-size:12px" data-notr>© 2026 MESMIN — Tous droits réservés</p></nav>`}
+  <p class="dr-t">Langue</p>${langSeg()}<p class="mute" style="margin:18px 14px 0;font-size:12px;cursor:default;user-select:none" data-notr data-act="sa_tap">© 2026 MESMIN — Tous droits réservés</p></nav>`}
 {const st=document.createElement('style');st.textContent='body.role-v :is('+[...ADM_ACTS].map(a=>`[data-act="${a}"]`).join(',')+'),body.role-v #saleGain{display:none!important}';document.head.appendChild(st)}
 function openDrawer(){const d=$('#drawer');if(!d||stage!=='app'||!shop)return;d.innerHTML=drawerHtml();d.hidden=false;$('.menu-b')?.setAttribute('aria-expanded','true');d.querySelector('.dr-h .icon')?.focus()}
 function closeDrawer(){const d=$('#drawer');if(!d||d.hidden)return;d.hidden=true;d.innerHTML='';const b=$('.menu-b');if(b){b.setAttribute('aria-expanded','false')}}
