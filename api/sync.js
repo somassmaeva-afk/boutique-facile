@@ -1,5 +1,5 @@
 /* Boutique Facile · synchronisation entre appareils (Upstash Redis) · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),AL=require('./_alerts.js'),{pipe}=L,KV_URL=L.KV_URL,KV_TOK=L.KV_TOK;
+const L=require('./_lib.js'),AL=require('./_alerts.js'),BK=require('./_backup.js'),{pipe}=L,KV_URL=L.KV_URL,KV_TOK=L.KV_TOK;
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function mrg(b,s,c){
@@ -42,7 +42,7 @@ function vTeam(cur,c,b){if(!isO(cur)||!isO(c))return cur;const T=JSON.parse(JSON
 function fillCost(m,before,PC){if(!isO(m)||!Array.isArray(m.sales))return;const had=new Set(((isO(before)&&before.sales)||[]).filter(isO).map(s=>s.id));
   for(const s of m.sales){if(!isO(s)||had.has(s.id))continue;let t=0;for(const i of s.items||[]){if(!isO(i))continue;if(!i.x||!(typeof i.cost==='number'&&isFinite(i.cost)))i.cost=+PC[i.pid]||0;t+=(+i.qty||0)*i.cost}s.cost=Math.round(t*100)/100}}
 const keyOk=k=>/^[A-Z2-9]{20}$/.test(k);
-module.exports=async(req,res)=>{
+module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   res.setHeader('Cache-Control','no-store');
   if(req.method==='GET'){res.status(200).json({ok:!!(KV_URL&&KV_TOK)});return}
   if(req.method!=='POST'){res.status(405).json({error:'method'});return}
@@ -79,15 +79,20 @@ module.exports=async(req,res)=>{
       if(role==='v'){if(/_audit$/.test(n))b0={list:[]};else if(n==='team')b0=vView(n,b0);else{c=vView(n,c);b0=vView(n,b0)}}
       const PC=role==='v'&&isMonth(n)?await pcOf(n):null;
       const o=id?{LK:ns+':l:'+L.sha(n+'|'+dev).slice(0,32),rec:JSON.stringify({id,c}),ttl:120*86400}:{};
-      const ok=await L.update(D,R,n,(cur,rec)=>{let base=b0;if(id&&rec){try{const x=JSON.parse(rec);if(x&&x.id&&x.id!==ack)base=x.c}catch(e){}}
+      let was=null,now=null;
+      const ok=await L.update(D,R,n,(cur,rec)=>{was=cur;now=null;const r=((cur,rec)=>{let base=b0;if(id&&rec){try{const x=JSON.parse(rec);if(x&&x.id&&x.id!==ack)base=x.c}catch(e){}}
         const cv=cur==null?undefined:JSON.parse(cur);
         if(role==='v'&&n==='team')return cv===undefined?undefined:JSON.stringify(vTeam(cv,c,base));
-        const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);if(/_orders$/.test(n)){try{evs[n]=AL.diff(cv,m)}catch(e){}}return JSON.stringify(m)},o);if(!ok){fail.push(n);delete evs[n]}}
+        const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);if(/_orders$/.test(n)){try{evs[n]=AL.diff(cv,m)}catch(e){}}return JSON.stringify(m)})(cur,rec);now=r===undefined?null:r;return r},o);if(!ok){fail.push(n);delete evs[n]}
+      /* historique et garde-fou (api/_backup.js) : l'ancienne version est gardée avant d'être remplacée */
+      else if(now!=null)await BK.keep(ns,n,was,now)}
     for(const[n,ev]of Object.entries(evs)){if(ev&&ev.length){try{await AL.clientEvents(ns,n.replace(/_orders$/,''),ev)}catch(e){}}}
     /* Marché en ligne : la liste publique des boutiques suit le réglage « boutique en ligne » de l'administrateur */
     if(role==='a'&&sid&&names.includes('team')&&!fail.includes('team')){try{const[tv]=await pipe([['HGET',D,'team']]);const T=JSON.parse(tv||'null'),h=T&&T.shop;
-      if(isO(h)&&h.id===sid&&isO(h.mk)&&h.mk.on&&!ro){const ps=require('./market.js').pubShop(T);await pipe([['HSET','bf:mk:idx',sid,JSON.stringify({id:sid,name:ps.name,city:ps.city,country:ps.country,cur:ps.cur,desc:ps.desc.slice(0,140),logo:ps.logo.length<15000?ps.logo:'',retrait:ps.retrait,livraison:ps.livraison,t:Date.now()})]])}
+      if(isO(h)&&h.id===sid&&isO(h.mk)&&h.mk.on&&!ro){const ps=require('./market.js').pubShop(T);await pipe([['HSET','bf:mk:idx',sid,JSON.stringify({id:sid,kind:ps.kind,name:ps.name,city:ps.city,country:ps.country,cur:ps.cur,desc:ps.desc.slice(0,140),logo:ps.logo.length<15000?ps.logo:'',retrait:ps.retrait,livraison:ps.livraison,mkt:ps.mkt,stall:ps.stall,geo:ps.geo,t:Date.now()})]])}
       else await pipe([['HDEL','bf:mk:idx',sid]])}catch(e){}}
+    /* rapport du soir du patron : la liste des boutiques qui l'ont allumé suit le réglage de l'administrateur */
+    if(role==='a'&&sid&&names.includes('team')&&!fail.includes('team')){try{const[tv]=await pipe([['HGET',D,'team']]);const T=JSON.parse(tv||'null');if(T&&isO(T.shop)&&T.shop.id===sid)await require('./_plus.js').repIdx(sid,ns,ro?null:T)}catch(e){}}
     const[all]=await pipe([['HGETALL',R]]),RV={};for(let i=0;i<(all||[]).length;i+=2)RV[all[i]]=+all[i+1];
     const want=Object.keys(RV).filter(n=>(!ro&&names.includes(n))||fail.includes(n)||!(+revs[n]>=RV[n])),docs={};
     for(const n of want){const[v]=await pipe([['HGET',D,n]]);if(v!=null){const val=JSON.parse(v);docs[n]={v:role==='v'?vView(n,val):val,rev:RV[n]}}}

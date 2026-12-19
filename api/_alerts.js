@@ -17,19 +17,22 @@ async function shopInfo(ns){try{const T=JSON.parse(await L.kv1('HGET',ns+':d','t
 const toShop=(sid,m)=>PU.pushTo(sid,{kind:'shop',url:'/pro#commandes',ttl:6*3600,...m},'bf:spush').catch(()=>0);
 const qx=n=>String(Math.round((+n||0)*1000)/1000).replace('.',',');
 function newOrder(sid,o,sh){const it=(o.items||[]),txt=it.slice(0,2).map(i=>qx(i.qty)+' × '+s(i.name,40)).join(', ')+(it.length>2?' +'+(it.length-2):'');
-  return toShop(sid,{title:'🛎️ Nouvelle commande '+o.no,body:[s(o.client&&o.client.name,60),txt,money(o.total,sh.cur),o.mode==='livraison'?'Livraison':'Retrait en boutique'].join(' · ')+'\nTouchez pour accepter.',tag:'o-'+o.id})}
+  return toShop(sid,{title:'🛎️ Nouvelle commande '+o.no,body:[s(o.client&&o.client.name,60),txt,money(o.total,sh.cur),o.mode==='livraison'?'Livraison':o.mode==='expe'?'📦 Expédition vers '+s(o.client&&o.client.adr,80):'Retrait en boutique'].join(' · ')+'\nTouchez pour accepter.',tag:'o-'+o.id})}
 /* ---------- client ---------- */
 function cliMsg(o,ev,shop){const no=o.no||'',sn=shop||'la boutique',c=isO(o.cour)?s(o.cour.name,60):'';
   switch(ev){
-    case'acceptee':return{title:'✅ Commande '+no+' acceptée',body:sn+' prépare votre commande.'};
+    case'acceptee':{const m=o.ready?Math.round((o.ready-Date.now())/6e4):0;return{title:'✅ Commande '+no+' acceptée',body:sn+' prépare votre commande'+(m>=5?', prête dans '+dur(Math.round(m/5)*5)+' environ':'')+'.'}}
     case'prete':return o.mode==='livraison'?{title:'📦 Commande '+no+' prête',body:'Elle part bientôt en livraison.'}:{title:'🛍️ Commande '+no+' prête',body:'Venez la retirer chez '+sn+'. Montrez votre code ou votre QR code.'};
     case'livraison':return{title:'🛵 Votre commande est en route',body:(c?c+' vous apporte':'Le livreur apporte')+' la commande '+no+'. Préparez le paiement et votre code.'};
     case'cacc':return{title:'🛵 Un livreur pour votre commande',body:(c||'Le livreur')+' a accepté de livrer la commande '+no+'.'};
     case'arrive':return{title:'📍 Votre livreur est arrivé',body:(c||'Le livreur')+' est devant chez vous avec la commande '+no+'.'};
     case'remise':case'livree':return{title:'🎉 Commande '+no+' remise',body:'Merci pour votre achat chez '+sn+' !'};
     case'refusee':return{title:'❌ Commande '+no+' refusée',body:sn+(o.why?' : '+s(o.why,120):' ne peut pas la préparer.')};
+    case'prop':return{title:'✏️ Commande '+no+' : la boutique propose un changement',body:sn+' ne peut pas tout fournir. Touchez pour accepter ou refuser sa proposition.'};
     case'echec':return{title:'⚠️ Livraison '+no+' pas encore faite',body:'Le livreur n’a pas pu livrer. '+sn+' va vous recontacter.'}}
   return null}
+/* expédition par transporteur : ses propres messages (colis parti, arrivé à l'agence) */
+{const base=cliMsg;cliMsg=(o,ev,shop)=>require('./_ship.js').cliMsg(o,ev,shop)||base(o,ev,shop)}
 const FINAL=['remise','livree','refusee'];
 async function toClient(sid,o,ev,shop){const m=cliMsg(o,ev,shop);if(!m)return 0;const f=sid+'|'+o.id;
   const n=await PU.pushTo(f,{kind:'cli',url:'/marche?v=mine',tag:'m-'+o.id,ttl:24*3600,...m},'bf:opush').catch(()=>0);
@@ -38,23 +41,26 @@ async function toClient(sid,o,ev,shop){const m=cliMsg(o,ev,shop);if(!m)return 0;
 function diff(before,after){const B=new Map(((isO(before)&&before.list)||[]).filter(isO).map(o=>[o.id,o])),ev=[];
   for(const o of(isO(after)&&after.list)||[]){if(!isO(o))continue;const b=B.get(o.id);if(!b)continue;
     if(b.st!==o.st&&['acceptee','prete','livraison','remise','livree','refusee'].includes(o.st))ev.push({o,ev:o.st});
-    else if(o.st==='livraison'&&o.arr&&!b.arr)ev.push({o,ev:'arrive'})}
+    else if(o.st==='livraison'&&o.arr&&!b.arr)ev.push({o,ev:'arrive'});
+    else if(o.st==='nouvelle'&&isO(o.prop)&&(!isO(b.prop)||b.prop.t!==o.prop.t))ev.push({o,ev:'prop'})}
   return ev}
 async function clientEvents(ns,sid,ev){if(!ev.length)return;const has=await L.kv1('HMGET','bf:opush',...ev.map(e=>sid+'|'+e.o.id))||[];const go=ev.filter((e,i)=>has[i]);if(!go.length)return;
   const sh=await shopInfo(ns);await Promise.all(go.slice(0,20).map(e=>toClient(sid,e.o,e.ev,sh.name)))}
 /* ---------- rappels (toutes les 5 minutes) ---------- */
 const since=o=>{const h=(Array.isArray(o.h)?o.h:[]).filter(x=>x&&x.st===o.st);return h.length?h[h.length-1].t:o.t};
-async function tick(force){
+async function tick(force){await L.money().catch(()=>{});
   const trial=!!process.env.VERCEL_ENV&&process.env.VERCEL_ENV!=='production';
   if(!force&&!(await L.kv1('SET',trial?'bf:tick:essai':'bf:tick','1','NX','EX','110')))return{skip:1};
-  const ids=(await L.kv1('HKEYS','bf:mk:idx'))||[];if(!ids.length)return{shops:0};
+  /* rapport du soir des patrons qui l'ont demandé (une fois par jour, à l'heure choisie) */
+  let rep=0;if(!trial){try{rep=await require('./_plus.js').reports()}catch(e){}}
+  const ids=(await L.kv1('HKEYS','bf:mk:idx'))||[];if(!ids.length)return{shops:0,rep};
   const recs=await L.kv1('HMGET','bf:shops',...ids)||[],shops=[];
   /* version d'essai (lien de test) : seules les boutiques d'essai reçoivent les rappels, jamais les vraies boutiques */
   ids.forEach((id,i)=>{try{const r=JSON.parse(recs[i]||'null');if(r&&r.ns&&!L.isRO(r)&&(!trial||/essai|test|d[ée]mo/i.test(r.name||'')))shops.push({id,ns:r.ns})}catch(e){}});if(!shops.length)return{shops:0};
   const S=await L.settings(),now=Date.now(),od=await L.pipe(shops.map(x=>['HGET',x.ns+':d',x.id+'_orders'])),cand=[];
-  shops.forEach((x,i)=>{let O;try{O=JSON.parse(od[i]||'null')}catch(e){O=null}
+  shops.forEach((x,i)=>{let O;try{O=JSON.parse(od[i]||'null')}catch(e){O=null}/* un colis expédié met des jours : pas de rappel « en retard » après l'acceptation */if(O&&Array.isArray(O.list))O={...O,list:O.list.filter(o=>!(isO(o)&&o.mode==='expe'&&o.st!=='nouvelle'))}
     for(const o of(O&&O.list)||[]){if(!isO(o)||!OPEN.includes(o.st)||now-(o.t||0)>2*L.DAY)continue;const age=Math.floor((now-since(o))/6e4),K='bf:rem:'+x.id+':'+o.id+':';
-      if(o.st==='nouvelle'){if(age>=2)cand.push({x,o,k:'new',key:K+'new',age})}
+      if(o.st==='nouvelle'){if(age>=2&&!isO(o.prop))cand.push({x,o,k:'new',key:K+'new',age})}
       else if(age>(S.al[o.st]||1e9))cand.push({x,o,k:'late',key:K+'late:'+o.st,age});
       if(isO(o.cour)&&o.cour.id&&!o.cour.ok&&['acceptee','prete'].includes(o.st)){const hc=(o.h||[]).filter(h=>h&&h.st==='cour').slice(-1)[0],a2=Math.floor((now-((hc&&hc.t)||since(o)))/6e4);if(a2>=3)cand.push({x,o,k:'cour',key:K+'cour:'+o.cour.id,age:a2})}}});
   if(!cand.length)return{shops:shops.length,sent:0};
