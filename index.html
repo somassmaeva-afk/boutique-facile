@@ -762,7 +762,33 @@ body.ro-mode .tile,body.ro-mode [data-act=addline],body.ro-mode [data-act=askche
 .sa-sec{font-family:ui-monospace,monospace;font-size:14px;word-break:break-all;padding:8px 10px;background:var(--tint);border-radius:10px}
 .fr-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}.fr-chips .chip{min-height:30px;padding:3px 10px;font-size:12.5px}.fr-chips .chip.on{background:var(--brand);color:#fff;border-color:var(--brand)}
 img.ih-logo.ih-img{object-fit:contain;background:#fff;padding:2px;border:1px solid var(--line)}
-#cam{position:fixed;inset:0;z-index:9999;background:rgba(8,10,25,.94);display:flex;align-items:center;justify-content:center;padding:12px}#cam[hidden]{display:none}#cam .cam-in{width:min(560px,96vw);display:flex;flex-direction:column;gap:12px}#cam video{width:100%;max-height:72vh;border-radius:16px;background:#000;object-fit:cover}#cam .cam-b{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}#cam p{color:#fff;text-align:center;margin:0;font-size:14px}
+#cam{position:fixed;inset:0;z-index:9999;background:#05060d;color:#fff;overscroll-behavior:contain}#cam[hidden]{display:none}
+#cam .cam-in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
+#cam .cam-bg{position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(34px) brightness(.42) saturate(1.3);pointer-events:none}
+#cam .cam-view{position:relative;width:min(1000px,94vw);height:min(68vh,calc(94vw*.75));border-radius:26px;overflow:hidden;background:#000;box-shadow:0 30px 80px rgb(0 0 0/.55),0 0 0 1px rgb(255 255 255/.08);touch-action:manipulation}
+#cam video.cam-v{width:100%;height:100%;object-fit:cover;display:block}#cam.mir video{transform:scaleX(-1)}
+#cam .cam-fr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:18px;box-shadow:0 0 0 200vmax rgb(4 5 14/.5);pointer-events:none;
+ background:linear-gradient(rgb(255 255 255/.22),rgb(255 255 255/.22)) 33.33% 0/1px 100% no-repeat,linear-gradient(rgb(255 255 255/.22),rgb(255 255 255/.22)) 66.66% 0/1px 100% no-repeat,linear-gradient(rgb(255 255 255/.22),rgb(255 255 255/.22)) 0 33.33%/100% 1px no-repeat,linear-gradient(rgb(255 255 255/.22),rgb(255 255 255/.22)) 0 66.66%/100% 1px no-repeat;transition:width .25s,height .25s}
+#cam .cam-fr span{position:absolute;width:34px;height:34px;border:4px solid #ffd45c;filter:drop-shadow(0 0 8px rgb(255 212 92/.75))}
+#cam .k1{left:-3px;top:-3px;border-right:0!important;border-bottom:0!important;border-top-left-radius:20px}#cam .k2{right:-3px;top:-3px;border-left:0!important;border-bottom:0!important;border-top-right-radius:20px}
+#cam .k3{left:-3px;bottom:-3px;border-right:0!important;border-top:0!important;border-bottom-left-radius:20px}#cam .k4{right:-3px;bottom:-3px;border-left:0!important;border-top:0!important;border-bottom-right-radius:20px}
+#cam .cam-fx{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none}#cam.shoot .cam-fx{animation:camFlash .26s ease-out}@keyframes camFlash{0%{opacity:.85}100%{opacity:0}}
+#cam .cam-focus{position:absolute;width:74px;height:74px;margin:-37px 0 0 -37px;border:2px solid #ffd45c;border-radius:50%;opacity:0;pointer-events:none}#cam .cam-focus.on{animation:camFoc .9s ease-out}@keyframes camFoc{0%{opacity:1;transform:scale(1.5)}40%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1)}}
+#cam .cam-hint{position:absolute;left:50%;top:16px;transform:translateX(-50%);max-width:92%;padding:8px 16px;border-radius:999px;background:rgb(10 12 30/.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);font-size:14px;font-weight:600;text-align:center;pointer-events:none}#cam .cam-hint.ok{background:rgb(21 122 82/.85)}#cam .cam-hint[hidden]{display:none}
+#cam .cam-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;background:rgb(5 6 16/.82);text-align:center}#cam .cam-msg[hidden]{display:none}#cam .cam-msg p{margin:0;max-width:440px;font-size:15px;line-height:1.5}#cam .cam-mb{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#cam .cam-top{position:relative;z-index:2;width:min(1000px,94vw);display:flex;align-items:center;gap:10px;margin-bottom:12px;order:-1}#cam .cam-name{flex:1;font-size:13px;color:#c9cbe0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
+#cam .cam-ib{width:44px;height:44px;border-radius:50%;border:0;background:rgb(255 255 255/.14);color:#fff;font-size:19px;cursor:pointer;display:grid;place-items:center;backdrop-filter:blur(8px)}#cam .cam-ib.on{background:#ffd45c;color:#1b1d33}#cam .cam-ib[hidden]{display:none}
+#cam .cam-bot{position:relative;z-index:2;width:min(520px,94vw);display:flex;flex-direction:column;align-items:center;gap:12px;margin-top:16px}
+#cam .cam-zoom{display:flex;align-items:center;gap:10px;width:100%;font-size:12px;color:#c9cbe0}#cam .cam-zoom[hidden]{display:none}#cam .cam-zoom input{flex:1;accent-color:#ffd45c}
+#cam .cam-row{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;width:100%;gap:12px}
+#cam .cam-side{justify-self:center;display:flex;flex-direction:column;align-items:center;gap:2px;background:none;border:0;color:#fff;cursor:pointer;font-size:24px;padding:6px 10px;border-radius:14px}#cam .cam-side small{font-size:11.5px;color:#c9cbe0}#cam .cam-side:hover{background:rgb(255 255 255/.08)}#cam .cam-side[hidden]{display:none}#cam button.cam-side:not([hidden])+.ph{display:none}#cam .cam-side.ph{visibility:hidden}
+#cam .cam-shut{width:82px;height:82px;border-radius:50%;border:5px solid #fff;background:transparent;padding:5px;cursor:pointer;box-shadow:0 0 0 6px rgb(255 212 92/.28)}#cam .cam-shut i{display:block;width:100%;height:100%;border-radius:50%;background:linear-gradient(145deg,#ffe48a,#ffc23a);transition:transform .12s}#cam .cam-shut:active i{transform:scale(.86)}#cam .cam-shut:disabled{opacity:.4;cursor:wait}
+@media (max-width:699px){#cam .cam-view{position:absolute;inset:0;width:100%;height:100%;border-radius:0;box-shadow:none}#cam .cam-bg{display:none}
+ #cam .cam-top{position:absolute;top:0;left:0;right:0;width:auto;margin:0;padding:max(12px,env(safe-area-inset-top)) 12px 10px;background:linear-gradient(rgb(0 0 0/.55),transparent)}
+ #cam .cam-bot{position:absolute;bottom:0;left:0;right:0;width:auto;margin:0;padding:16px 18px max(18px,env(safe-area-inset-bottom));background:linear-gradient(transparent,rgb(0 0 0/.7))}
+ #cam .cam-hint{bottom:auto;top:calc(max(12px,env(safe-area-inset-top)) + 58px)}}
+#pe .pe-af{display:flex;justify-content:center;gap:0;margin:-2px auto 0;background:rgb(255 255 255/.08);border-radius:999px;padding:3px}#pe .pe-af .btn{border-radius:999px;border:0;background:transparent;color:#c9cbe0}#pe .pe-af .btn.on{background:#fff;color:#1b1d33}
+.mk-slot .mk-cam{justify-content:center}
 #pe{position:fixed;inset:0;z-index:10000;background:#0b0c16;display:flex;align-items:center;justify-content:center;padding:10px;overscroll-behavior:contain}#pe[hidden]{display:none}
 #pe .pe-in{width:min(720px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:12px;color:#fff}
 #pe .pe-h{display:flex;align-items:center;gap:10px}#pe .pe-h b{font-size:17px;flex:1}#pe .pe-h small{color:#c9cbe0;display:block;font-weight:400;font-size:13px;margin-top:2px}
@@ -2124,16 +2150,111 @@ function pdfArchive(a,b,lab){const S=sales().filter(s=>s.t>=a&&s.t<b&&!s.void).s
   Ln(W-M-170,y-70,W-M,y-70);
   foot();pages.push(o);return makePdf(pages,LG?[LG]:[])}
 
-/* ---------- v22 : photo du produit avec la caméra ---------- */
-let camS=null;
-async function camOpen(){if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('Caméra non disponible : choisissez une image.');$('#f_imgfile')?.click();return}
+/* ---------- v23 : appareil photo des articles ----------
+   toutes les caméras de l’appareil (bouton « Changer de caméra », dernier choix retenu, essai automatique de la suivante),
+   pleine qualité (jusqu’à 4K selon l’appareil), 3 prises et la plus nette gardée, grand cadre, lampe, zoom, mise au point au toucher */
+let camS=null,CAM=null;
+const CAM_K='bf:camid';
+const camLbl=d=>String(d&&d.label||'');
+const camIsBack=d=>/back|rear|arri[eè]re|environment|world|trasera|traseira/i.test(camLbl(d));
+const camIsFront=d=>/front|avant|facetime|frontal|user facing/i.test(camLbl(d));
+async function camDevs(){try{return(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){return[]}}
+/* d’abord la meilleure définition (4K si possible), puis sans exigence de taille si l’appareil refuse */
+async function camTry(v){for(const q of[{...v,width:{ideal:4096},height:{ideal:2160}},v]){try{return await navigator.mediaDevices.getUserMedia({video:q,audio:false})}catch(e){if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))throw e;if(CAM)CAM.err=e}}return null}
+async function camStream(want){const C=CAM;let s=null;const sv=lsJ(CAM_K,'');
+  if(want)s=await camTry({deviceId:{exact:want}});
+  else{if(sv)s=await camTry({deviceId:{exact:sv}});if(!s)s=await camTry({facingMode:{ideal:'environment'}})}
+  C.devs=await camDevs();
+  /* ordinateur ou tablette qui ouvre la caméra avant par défaut : on passe sur la caméra arrière si elle existe */
+  if(s&&!want&&!sv){const st=s.getVideoTracks()[0].getSettings?.()||{},back=C.devs.find(camIsBack);
+    if(st.facingMode!=='environment'&&back&&back.deviceId&&back.deviceId!==st.deviceId){const s2=await camTry({deviceId:{exact:back.deviceId}});if(s2){s.getTracks().forEach(t=>t.stop());s=s2}}}
+  /* rien ne s’ouvre : on essaie chaque caméra une par une, l’arrière d’abord */
+  if(!s)for(const d of[...C.devs].sort((a,b)=>camIsBack(b)-camIsBack(a))){if(!d.deviceId||d.deviceId===want)continue;s=await camTry({deviceId:{exact:d.deviceId}});if(s)break}
+  return s}
+function camOpen(o){o=o||{kind:'prod',cb:d=>{const h=$('#f_img'),pv=$('#imgPrev');if(h)h.value=d;if(pv)pv.innerHTML=`<img src="${d}" alt="">`;toast(L('Photo ajoutée au produit.'))}};
+  camClose();const kind=o.kind||'item',r=o.ratio||(PE_KIND[kind]&&PE_KIND[kind].ratios[0][1])||1;
   let c=$('#cam');if(!c){c=document.createElement('div');c.id='cam';document.body.appendChild(c)}
-  c.innerHTML=`<div class="cam-in" role="dialog" aria-modal="true" aria-label="Prendre une photo"><p>Cadrez l’article, puis touchez « Prendre la photo ».</p><video playsinline autoplay muted></video><div class="cam-b"><button type="button" class="btn" data-act="camclose">Annuler</button><button type="button" class="btn hot" data-act="camtake">${ic('scan')}Prendre la photo</button></div></div>`;c.hidden=false;
-  try{camS=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});const v=c.querySelector('video');v.srcObject=camS;await v.play().catch(()=>{})}
-  catch(e){camClose();toast('Caméra refusée ou absente : choisissez une image.');$('#f_imgfile')?.click()}}
-function camClose(){if(camS){camS.getTracks().forEach(t=>t.stop());camS=null}const c=$('#cam');if(c){c.hidden=true;c.innerHTML=''}}
-function camTake(){const v=$('#cam video');if(!v||!v.videoWidth){toast('Patientez, la caméra démarre…');return}const cv=document.createElement('canvas');cv.width=v.videoWidth;cv.height=v.videoHeight;cv.getContext('2d').drawImage(v,0,0,cv.width,cv.height);camClose();
-  photoEdit(cv,'prod',d=>{const h=$('#f_img'),pv=$('#imgPrev');if(h)h.value=d;if(pv)pv.innerHTML=`<img src="${d}" alt="">`;toast('Photo ajoutée au produit.')})}
+  c.innerHTML=`<div class="cam-in" role="dialog" aria-modal="true" aria-label="${esc(L('Prendre une photo'))}"><video class="cam-bg" playsinline muted aria-hidden="true"></video>
+   <div class="cam-view"><video class="cam-v" playsinline autoplay muted></video>
+    <div class="cam-fr" aria-hidden="true"><span class="k1"></span><span class="k2"></span><span class="k3"></span><span class="k4"></span></div>
+    <div class="cam-fx" aria-hidden="true"></div><div class="cam-focus" aria-hidden="true"></div>
+    <div class="cam-hint" aria-live="polite">${esc(L('Ouverture de la caméra…'))}</div>
+    <div class="cam-msg" hidden></div></div>
+   <div class="cam-top"><button type="button" class="cam-ib" data-cam="close" aria-label="${esc(L('Fermer'))}">✕</button><span class="cam-name"></span><button type="button" class="cam-ib" data-cam="torch" aria-label="${esc(L('Lampe'))}" hidden>🔦</button><button type="button" class="cam-ib" data-cam="switch" aria-label="${esc(L('Changer de caméra'))}" hidden>🔄</button></div>
+   <div class="cam-bot"><div class="cam-zoom" hidden><span>1×</span><input type="range" data-cam="zoom" aria-label="${esc(L('Zoom'))}"><span class="cam-zv"></span></div>
+    <div class="cam-row"><label class="cam-side"><input type="file" accept="image/*" hidden data-cam="file"><span>🖼️</span><small>${esc(L('Importer'))}</small></label>
+    <button type="button" class="cam-shut" data-cam="shot" aria-label="${esc(L('Prendre la photo'))}" disabled><i></i></button>
+    <button type="button" class="cam-side" data-cam="switch" hidden><span>🔄</span><small>${esc(L('Changer de caméra'))}</small></button><span class="cam-side ph" aria-hidden="true"></span></div></div></div>`;
+  c.hidden=false;document.documentElement.style.overflow='hidden';
+  CAM={el:c,o,kind,r,v:c.querySelector('.cam-v'),bg:c.querySelector('.cam-bg'),devs:[],busy:false};camFit();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){camMsg(L('Caméra non disponible sur cet appareil. Touchez « Importer » pour choisir une photo.'));return}
+  camGo()}
+async function camGo(want){const C=CAM;if(!C)return;camStop();C.el.querySelector('.cam-shut').disabled=true;camHint(L('Ouverture de la caméra…'));camMsg('');
+  let s=null,why='';try{s=await camStream(want)}catch(e){why=e&&e.name}
+  if(CAM!==C){s&&s.getTracks().forEach(t=>t.stop());return}
+  if(!s){camHint('');camMsg(why==='NotAllowedError'||why==='SecurityError'?L('La caméra est bloquée. Autorisez-la dans les réglages du navigateur (icône 🔒 près de l’adresse), puis rouvrez. Vous pouvez aussi toucher « Importer ».')
+    :L('Aucune caméra ne s’ouvre. Elle est peut-être utilisée par une autre application (Teams, Zoom, Appareil photo…) : fermez-la et réessayez, ou touchez « Importer ».'));return}
+  camS=s;const t=s.getVideoTracks()[0],st=t.getSettings?.()||{};if(st.deviceId)lsS(CAM_K,st.deviceId);
+  if(!C.devs.some(d=>d.label))C.devs=await camDevs();
+  const dv=C.devs.find(d=>d.deviceId===st.deviceId),front=st.facingMode==='user'||(!st.facingMode&&dv&&camIsFront(dv))||(!st.facingMode&&C.devs.length===1);
+  C.front=front;C.el.classList.toggle('mir',!!front);
+  C.el.querySelector('.cam-name').textContent=dv&&dv.label?dv.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i,''):(st.facingMode==='environment'?L('Caméra arrière'):L('Caméra'));
+  C.el.querySelectorAll('[data-cam="switch"]').forEach(b=>b.hidden=C.devs.length<2);
+  C.v.srcObject=s;C.bg.srcObject=s;await C.v.play().catch(()=>{});C.bg.play().catch(()=>{});
+  const caps=t.getCapabilities?.()||{};C.caps=caps;C.torch=false;
+  C.el.querySelector('[data-cam="torch"]').hidden=!caps.torch;
+  const z=C.el.querySelector('.cam-zoom');if(caps.zoom&&caps.zoom.max>caps.zoom.min){const zi=z.querySelector('input');zi.min=caps.zoom.min;zi.max=Math.min(caps.zoom.max,caps.zoom.min*8);zi.step=caps.zoom.step||.1;zi.value=st.zoom||caps.zoom.min;z.querySelector('.cam-zv').textContent=(+zi.max).toFixed(0)+'×';z.hidden=false}else z.hidden=true;
+  C.ic=null;try{if(window.ImageCapture)C.ic=new ImageCapture(t)}catch(e){}
+  C.el.querySelector('.cam-shut').disabled=false;camFit();camLive()}
+function camStop(){if(CAM&&CAM.tm){clearInterval(CAM.tm);CAM.tm=0}if(camS){camS.getTracks().forEach(t=>t.stop());camS=null}}
+function camClose(){camStop();const c=$('#cam');if(c&&!c.hidden){c.hidden=true;c.innerHTML='';document.documentElement.style.overflow=PE?'hidden':''}CAM=null}
+function camHint(t,ok){const h=CAM&&CAM.el.querySelector('.cam-hint');if(!h)return;h.textContent=t||'';h.classList.toggle('ok',!!ok);h.hidden=!t}
+function camMsg(t,btns){const m=CAM&&CAM.el.querySelector('.cam-msg');if(!m)return;m.hidden=!t;m.innerHTML=t?`<p>${esc(t)}</p>${btns||''}`:''}
+/* le cadre suit la forme de la photo finale : carré pour un article, large pour une couverture */
+function camFit(){const C=CAM;if(!C)return;const vw=C.el.querySelector('.cam-view'),f=C.el.querySelector('.cam-fr');if(!vw||!f)return;const w=vw.clientWidth,h=vw.clientHeight,k=innerWidth<700?.94:.9;
+  let fw=w*k,fh=fw/C.r;if(fh>h*k){fh=h*k;fw=fh*C.r}f.style.width=Math.round(fw)+'px';f.style.height=Math.round(fh)+'px'}
+addEventListener('resize',camFit);
+/* conseils en direct : trop sombre, ça bouge, ou c’est bon */
+function camLive(){const C=CAM;if(!C)return;const cv=document.createElement('canvas');cv.width=48;cv.height=36;const x=cv.getContext('2d',{willReadFrequently:true});let prev=null,calm=0;
+  C.tm=setInterval(()=>{if(CAM!==C||!C.v.videoWidth||C.busy)return;x.drawImage(C.v,0,0,48,36);const d=x.getImageData(0,0,48,36).data;let s=0,df=0;const cur=new Uint8Array(48*36);
+    for(let i=0,j=0;i<d.length;i+=4,j++){const l=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;cur[j]=l;s+=l;if(prev)df+=Math.abs(l-prev[j])}
+    const m=s/cur.length,mv=prev?df/cur.length:0;prev=cur;
+    if(m<50)camHint(C.caps&&C.caps.torch&&!C.torch?L('Trop sombre : allumez la lampe 🔦 ou rapprochez-vous de la lumière.'):L('Trop sombre : rapprochez-vous d’une fenêtre ou d’une lampe.'));
+    else if(m>235)camHint(L('Trop de lumière : évitez le soleil direct.'));
+    else if(mv>14){calm=0;camHint(L('Ne bougez pas…'))}
+    else if(++calm>=2)camHint(L('Parfait, prenez la photo.'),true);else camHint('')},500)}
+function camGrab(v){const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c}
+/* netteté : variance du laplacien sur une version réduite (même taille pour comparer) */
+function camSharp(src){const W=480,H=Math.max(1,Math.round(W*src.height/src.width)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=d[i]*.3+d[i+1]*.59+d[i+2]*.11;
+  let s=0,s2=0,n=0;for(let y=1;y<H-1;y++)for(let xx=1;xx<W-1;xx++){const k=y*W+xx,l=4*g[k]-g[k-1]-g[k+1]-g[k-W]-g[k+W];s+=l;s2+=l*l;n++}const mu=s/n;return s2/n-mu*mu}
+async function camBlobCv(b){const bm=await createImageBitmap(b);const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);bm.close&&bm.close();return c}
+async function camTake(){const C=CAM;if(!C||C.busy)return;const v=C.v;if(!v.videoWidth){toast(L('Patientez, la caméra démarre…'));return}
+  C.busy=true;C.el.classList.add('shoot');setTimeout(()=>C.el.classList.remove('shoot'),260);camHint(L('Ne bougez pas…'));
+  try{const fr=[];for(let k=0;k<3;k++){fr.push(camGrab(v));if(k<2)await new Promise(r=>setTimeout(r,120))}
+    const sc=fr.map(camSharp);let bi=sc.indexOf(Math.max(...sc)),best=fr[bi],bs=sc[bi];
+    /* photo pleine définition du capteur quand le navigateur la donne (souvent plus grande que la vidéo) */
+    if(C.ic&&!C.front){try{const pc=await C.ic.getPhotoCapabilities().catch(()=>null),mw=pc&&pc.imageWidth&&pc.imageWidth.max;
+      if(mw&&mw>v.videoWidth*1.15){const ph=await camBlobCv(await C.ic.takePhoto({imageWidth:mw}));const ps=camSharp(ph);if(ps>=bs*.7){best=ph;bs=ps}}}catch(e){}}
+    if(CAM!==C)return;
+    if(bs<14){C.busy=false;C.last=best;camHint('');camMsg(L('La photo semble floue. Tenez l’appareil bien droit, à 30 cm de l’article, puis reprenez.'),`<div class="cam-mb"><button type="button" class="btn" data-cam="keep">${esc(L('Garder quand même'))}</button><button type="button" class="btn hot" data-cam="again">${esc(L('Reprendre'))}</button></div>`);return}
+    camDone(best)}finally{if(CAM===C&&!C.last)C.busy=false}}
+function camDone(cv){const o=CAM&&CAM.o,kind=CAM&&CAM.kind;camClose();if(o)photoEdit(cv,kind,o.cb,o.onCancel)}
+async function camFocus(e){const C=CAM;if(!C||!camS||!C.caps)return;const fm=C.caps.focusMode||[];if(!fm.includes('single-shot')&&!fm.includes('continuous'))return;
+  const r=C.v.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(C.front)x=1-x;
+  const f=C.el.querySelector('.cam-focus');f.style.left=(e.clientX-r.left)+'px';f.style.top=(e.clientY-r.top)+'px';f.classList.remove('on');void f.offsetWidth;f.classList.add('on');
+  try{await camS.getVideoTracks()[0].applyConstraints({advanced:[{pointsOfInterest:[{x,y}],focusMode:fm.includes('single-shot')?'single-shot':'continuous'}]})}catch(err){}}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cam]');if(!b||!CAM)return;const a=b.dataset.cam;
+  if(a==='close'){const f=CAM.o&&CAM.o.onCancel;camClose();f&&f()}
+  else if(a==='shot')camTake();
+  else if(a==='switch'){const C=CAM;if(C.devs.length<2)return;const cur=camS&&camS.getVideoTracks()[0].getSettings?.().deviceId,i=C.devs.findIndex(d=>d.deviceId===cur),n=C.devs[(i+1)%C.devs.length];camGo(n.deviceId)}
+  else if(a==='torch'){const C=CAM;C.torch=!C.torch;b.classList.toggle('on',C.torch);camS&&camS.getVideoTracks()[0].applyConstraints({advanced:[{torch:C.torch}]}).catch(()=>{})}
+  else if(a==='keep'){const cv=CAM.last;camDone(cv)}
+  else if(a==='again'){CAM.last=null;CAM.busy=false;camMsg('')}});
+document.addEventListener('input',e=>{if(CAM&&e.target.dataset&&e.target.dataset.cam==='zoom'&&camS)camS.getVideoTracks()[0].applyConstraints({advanced:[{zoom:+e.target.value}]}).catch(()=>{})});
+document.addEventListener('change',e=>{const t=e.target;if(!CAM||!t.dataset||t.dataset.cam!=='file'||!t.files||!t.files[0])return;const f=t.files[0],o=CAM.o,kind=CAM.kind;camClose();photoEdit(f,kind,o.cb,o.onCancel)});
+document.addEventListener('pointerdown',e=>{if(CAM&&e.target.closest&&e.target.closest('.cam-view')&&!e.target.closest('.cam-msg'))camFocus(e)});
+addEventListener('keydown',e=>{if(!CAM)return;if(e.key==='Escape'){e.stopImmediatePropagation();const f=CAM.o&&CAM.o.onCancel;camClose();f&&f()}else if((e.key===' '||e.key==='Enter')&&!e.target.closest('.cam-msg')&&!(e.target.matches&&e.target.matches('input,button,label'))){e.preventDefault();e.stopImmediatePropagation();camTake()}},true);
 
 /* ---------- équipe : fiches vivantes + personne à contacter ---------- */
 const isTel=x=>String(x||'').replace(/\D/g,'').length>=8&&!/@/.test(String(x||''));
@@ -5230,7 +5351,7 @@ function mkVerify(o){if(!mkTry(o))return;
 /* -- photos de la vitrine en ligne : envoyées au serveur, hors des données synchronisées -- */
 let MKI=null;
 async function mkImgs(force){if(MKI&&!force)return MKI;try{const r=await fetch('/api/market?a=imgs&id='+encodeURIComponent(shop.id));const j=await r.json();MKI=j.list||{}}catch(e){MKI=MKI||{}}return MKI}
-function mkSlotsHtml(pid,n=3){const L0=(MKI&&MKI[pid])||[];return[1,2,3].slice(0,n).map(i=>{const u=L0[i-1];return`<div class="mk-slot">${u?`<img src="${esc(u)}" alt="" loading="lazy"><button type="button" class="btn sm" data-act="mkimgdel" data-id="${esc(pid)}" data-v="${i}">${esc(L('Retirer'))}</button>`:`<label class="mk-add"><span>＋</span><small>${esc(L(pid==='_cover'?'Ajouter la couverture':'Ajouter une photo'))}</small><input type="file" accept="image/*" hidden data-mkimg="${esc(pid)}" data-i="${i}"></label>`}</div>`}).join('')}
+function mkSlotsHtml(pid,n=3){const L0=(MKI&&MKI[pid])||[];return[1,2,3].slice(0,n).map(i=>{const u=L0[i-1];return`<div class="mk-slot">${u?`<img src="${esc(u)}" alt="" loading="lazy"><button type="button" class="btn sm" data-act="mkimgdel" data-id="${esc(pid)}" data-v="${i}">${esc(L('Retirer'))}</button>`:`<label class="mk-add"><span>＋</span><small>${esc(L(pid==='_cover'?'Ajouter la couverture':'Ajouter une photo'))}</small><input type="file" accept="image/*" hidden data-mkimg="${esc(pid)}" data-i="${i}"></label><button type="button" class="btn sm mk-cam" data-act="mkcam" data-id="${esc(pid)}" data-v="${i}">📷 ${esc(L('Caméra'))}</button>`}</div>`}).join('')}
 /* -- marché physique : la boutique se range dans un marché (allée, stand) ou se déclare hors marché -- */
 let PLC=null,mkPSug=false;
 async function mkPlaces(force){if(PLC&&!force)return PLC;try{const r=await fetch('/api/market?a=places');const j=await r.json();if(!r.ok||!Array.isArray(j.list))throw 0;PLC=j.list;lsS('bf:places',PLC)}catch(e){PLC=PLC||lsJ('bf:places',null)}return PLC}
@@ -5272,19 +5393,37 @@ async function mkPlaceSend(){const name=String(($('#mkp_sn')||{}).value||'').tri
 async function mkSlotsFill(pid,n){const el=document.querySelector(`.mk-slots[data-pid="${CSS.escape(pid)}"]`);if(!el)return;if(!SYNC_OK()||!shop.sk||!navigator.onLine){el.innerHTML=`<p class="mute">${esc(L('Les photos de la boutique en ligne s’ajoutent quand l’appareil est connecté à internet.'))}</p>`;return}await mkImgs();const e2=document.querySelector(`.mk-slots[data-pid="${CSS.escape(pid)}"]`);if(e2)e2.innerHTML=mkSlotsHtml(pid,n)}
 /* ---------- Éditeur de photo : recadrer, zoomer, déplacer, tourner ---------- */
 const PE_KIND={
-  cover:{t:'Photo de couverture',tip:'La bande jaune reste visible sur ordinateur. Gardez l’essentiel dedans.',ratios:[['Couverture',2]],w:1600,max:420000,q:.84,pv:true},
-  item:{t:'Photo de l’article',tip:'Les clients voient la photo en carré.',ratios:[['Carré',1]],w:1100,max:420000,q:.84},
-  prod:{t:'Photo du produit',tip:'La photo s’affiche en carré dans la caisse.',ratios:[['Carré',1]],w:180,q:.72},
+  cover:{t:'Photo de couverture',tip:'La bande jaune reste visible sur ordinateur. Gardez l’essentiel dedans.',ratios:[['Couverture',2]],w:2400,max:950000,q:.86,pv:true,fix:true,th:800},
+  item:{t:'Photo de l’article',tip:'Les clients voient la photo en carré.',ratios:[['Carré',1]],w:2048,max:900000,q:.86,fix:true,th:600},
+  prod:{t:'Photo du produit',tip:'La photo s’affiche en carré dans la caisse.',ratios:[['Carré',1]],w:180,q:.72,fix:true},
   logo:{t:'Logo de l’entreprise',tip:'Choisissez la forme qui rend le mieux sur vos factures.',ratios:[['Carré',1],['Large',3],['Entier',0]],w:360,q:.86}};
 let PE=null;
-function peLoad(src,cb){const go=u=>{const im=new Image();im.onload=()=>{const M=2400,k=Math.min(1,M/Math.max(im.width,im.height));if(k>=1){cb(im);return}const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c)};im.onerror=()=>toast(L('Image illisible.'));im.src=u};
+function peLoad(src,cb){const go=u=>{const im=new Image();im.onload=()=>{const M=3200,k=Math.min(1,M/Math.max(im.width,im.height));if(k>=1){cb(im);return}const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c)};im.onerror=()=>toast(L('Image illisible.'));im.src=u};
   if(typeof src==='string'){go(src);return}if(src instanceof HTMLCanvasElement){cb(src);return}const r=new FileReader();r.onload=()=>go(r.result);r.onerror=()=>toast(L('Image illisible.'));r.readAsDataURL(src)}
-function photoEdit(src,kind,cb,onCancel){const K=PE_KIND[kind]||PE_KIND.item;peLoad(src,im=>peOpen(im,K,cb,onCancel))}
-function peOpen(im,K,cb,onCancel){let el=$('#pe');if(!el){el=document.createElement('div');el.id='pe';document.body.appendChild(el)}
-  PE={im,K,cb,onCancel,ri:0,rot:0,z:1,x:0,y:0,ptr:new Map(),g:null};
+function photoEdit(src,kind,cb,onCancel){const K=PE_KIND[kind]||PE_KIND.item;peLoad(src,im=>{if(!K.fix){peOpen(im,K,cb,onCancel);return}toast(L('✨ Amélioration de la photo…'));setTimeout(()=>{let f=null;try{f=autoFix(im)}catch(e){}peOpen(im,K,cb,onCancel,f)},40)})}
+/* correction automatique : zones sombres éclaircies sans brûler les parties claires, contraste, couleurs (balance des blancs douce) */
+function autoFix(im){const w=im.width,h=im.height,c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0);
+  const D=x.getImageData(0,0,w,h),d=D.data,n=w*h,step=Math.max(1,Math.floor(n/250000)),hist=new Uint32Array(256);let sr=0,sg=0,sb=0,cn=0,tot=0;
+  for(let q=0;q<n;q+=step){const i=q*4,r=d[i],g=d[i+1],b=d[i+2],l=(r*77+g*150+b*29)>>8;hist[l]++;tot++;if(l>40&&l<220){sr+=r;sg+=g;sb+=b;cn++}}
+  const pct=t=>{let a=0;t*=tot;for(let k=0;k<256;k++){a+=hist[k];if(a>=t)return k}return 255};
+  let lo=Math.min(pct(.005),40),hi=Math.max(pct(.995),150);if(hi-lo<60){lo=0;hi=255}
+  const av=cn?(sr+sg+sb)/(3*cn):128,gain=v=>cn&&v?Math.max(.88,Math.min(1.14,1+(av/(v/cn)-1)*.6)):1,gr=gain(sr),gg=gain(sg),gb=gain(sb);
+  let ms=0;for(let k=0;k<256;k++)ms+=hist[k]*Math.max(0,Math.min(1,(k-lo)/(hi-lo)));ms/=tot||1;
+  const a=Math.max(0,Math.min(1.1,(.52-ms)*3.2));
+  const mk=g=>{const t=new Uint8ClampedArray(256);for(let k=0;k<256;k++){let v=Math.max(0,Math.min(1,(k*g-lo)/(hi-lo)));v+=a*v*(1-v)*(1-v);t[k]=Math.round(v*255)}return t};
+  const LR=mk(gr),LG=mk(gg),LB=mk(gb),S=1.07;
+  for(let i=0;i<d.length;i+=4){const r=LR[d[i]],g=LG[d[i+1]],b=LB[d[i+2]],l=(r*77+g*150+b*29)>>8;d[i]=l+(r-l)*S;d[i+1]=l+(g-l)*S;d[i+2]=l+(b-l)*S}
+  x.putImageData(D,0,0);return c}
+/* netteté légère, appliquée sur la photo finale */
+function peSharpen(c,amt){const w=c.width,h=c.height;if(w<3||h<3)return;const x=c.getContext('2d',{willReadFrequently:true}),D=x.getImageData(0,0,w,h),s=D.data,o=new Uint8ClampedArray(s),W4=w*4;
+  for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=(y*w+xx)*4;for(let k=i;k<i+3;k++){const bl=(s[k-4]+s[k+4]+s[k-W4]+s[k+W4]+4*s[k])/8;o[k]=s[k]+(s[k]-bl)*amt}}
+  D.data.set(o);x.putImageData(D,0,0)}
+function peOpen(im,K,cb,onCancel,fixed){let el=$('#pe');if(!el){el=document.createElement('div');el.id='pe';document.body.appendChild(el)}
+  PE={im:fixed||im,orig:im,fixed,af:!!fixed,K,cb,onCancel,ri:0,rot:0,z:1,x:0,y:0,ptr:new Map(),g:null};
   el.innerHTML=`<div class="pe-in" role="dialog" aria-modal="true" aria-label="${esc(L(K.t))}"><div class="pe-h"><b>${esc(L(K.t))}<small>${esc(L('Glissez pour déplacer, pincez ou utilisez le curseur pour zoomer.'))}</small></b></div>
   <div class="pe-st"><canvas></canvas><div class="pe-grid"></div>${K.pv?`<div class="pe-band"><span>${esc(L('Visible sur ordinateur'))}</span></div><div class="pe-card"><span>${esc(L('Logo'))}</span></div>`:''}</div>
   <div class="pe-z"><span aria-hidden="true">−</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="${esc(L('Zoom'))}" data-pe="z"><span aria-hidden="true">＋</span></div>
+  ${fixed?`<div class="pe-af" role="group" aria-label="${esc(L('Correction automatique'))}"><button type="button" class="btn sm" data-pe="af" data-v="0">${esc(L('Originale'))}</button><button type="button" class="btn sm on" data-pe="af" data-v="1">✨ ${esc(L('Corrigée'))}</button></div>`:''}
   <div class="pe-r">${K.ratios.length>1?K.ratios.map((r,i)=>`<button type="button" class="btn sm${i?'':' on'}" data-pe="ratio" data-i="${i}">${esc(L(r[0]))}</button>`).join(''):''}<button type="button" class="btn sm" data-pe="rot">↻ ${esc(L('Tourner'))}</button><button type="button" class="btn sm" data-pe="reset">${esc(L('Recommencer'))}</button></div>
   ${K.pv?`<div class="pe-pv"><div><small>📱 ${esc(L('Sur téléphone'))}</small><canvas data-pv="1.86"></canvas></div><div><small>💻 ${esc(L('Sur ordinateur'))}</small><canvas data-pv="3.7"></canvas></div></div>`:''}
   <p class="pe-tip">${esc(L(K.tip))}</p>
@@ -5318,11 +5457,14 @@ function peUp(e){if(!PE)return;PE.ptr.delete(e.pointerId);PE.g=null;if(!PE.ptr.s
 function peClose(){const el=$('#pe');if(el){el.hidden=true;el.innerHTML=''}document.documentElement.style.overflow='';PE=null}
 function peOk(){const P=PE,K=P.K,R=peRatio(),vis=P.fw/(peBase()*P.z),vh=vis/R;/* pixels réels visibles : on n’agrandit pas une petite photo */
   let W,H;if(R>=1){W=Math.round(Math.min(K.w,Math.max(Math.min(K.w,320),vis)));H=Math.max(1,Math.round(W/R))}else{H=Math.round(Math.min(K.w,Math.max(Math.min(K.w,320),vh)));W=Math.max(1,Math.round(H*R))}
-  const c=document.createElement('canvas');c.width=W;c.height=H;pePaint(c.getContext('2d'),W,H);
-  let q=K.q,d=c.toDataURL('image/jpeg',q);if(K.max)while(d.length>K.max&&q>.4){q-=.1;d=c.toDataURL('image/jpeg',q)}
-  const cb=P.cb;peClose();cb(d,W,H)}
+  const c=document.createElement('canvas');c.width=W;c.height=H;pePaint(c.getContext('2d'),W,H);if(P.af&&W>=320)try{peSharpen(c,.45)}catch(e){}
+  let q=K.q,d=c.toDataURL('image/jpeg',q);if(K.max)while(d.length>K.max&&q>.4){q-=.06;d=c.toDataURL('image/jpeg',q)}
+  /* petite version pour les listes du Marché : chargement rapide, la grande sert à la fiche et au zoom */
+  let th='';if(K.th&&Math.max(W,H)>K.th*1.2){const k=K.th/Math.max(W,H),t=document.createElement('canvas');t.width=Math.round(W*k);t.height=Math.round(H*k);const tx=t.getContext('2d');tx.imageSmoothingQuality='high';tx.drawImage(c,0,0,t.width,t.height);th=t.toDataURL('image/jpeg',.8)}
+  const cb=P.cb;peClose();cb(d,W,H,th)}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-pe]');if(!b||!PE)return;const a=b.dataset.pe;
-  if(a==='rot'){PE.rot=(PE.rot+90)%360;PE.x=PE.y=0;if(!PE.K.ratios[PE.ri][1])peLayout();else peDraw()}
+  if(a==='af'){const on=b.dataset.v==='1';if(!PE.fixed)return;PE.af=on;PE.im=on?PE.fixed:PE.orig;$('#pe').querySelectorAll('[data-pe="af"]').forEach(x=>x.classList.toggle('on',x===b));peDraw()}
+  else if(a==='rot'){PE.rot=(PE.rot+90)%360;PE.x=PE.y=0;if(!PE.K.ratios[PE.ri][1])peLayout();else peDraw()}
   else if(a==='reset'){PE.rot=0;PE.z=1;PE.x=PE.y=0;peLayout()}
   else if(a==='ratio'){PE.ri=+b.dataset.i;PE.x=PE.y=0;PE.z=1;$('#pe').querySelectorAll('[data-pe="ratio"]').forEach(x=>x.classList.toggle('on',x===b));peLayout()}
   else if(a==='cancel'){const f=PE.onCancel;peClose();f&&f()}
@@ -5333,7 +5475,9 @@ window.addEventListener('resize',()=>{if(PE)peLayout()});
 function mkShrinkBig(file,max,cb){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);let q=.82,d=c.toDataURL('image/jpeg',q);while(d.length>420000&&q>.4){q-=.12;d=c.toDataURL('image/jpeg',q)}cb(d)};im.onerror=()=>toast(L('Image illisible.'));im.src=r.result};r.readAsDataURL(file)}
 async function mkImgCall(a,body){const r=await fetch('/api/market',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,k:shop.sk,...body})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j}
 document.addEventListener('change',e=>{const t=e.target;if(!t||!t.dataset||!t.dataset.mkimg||!t.files||!t.files[0]||!isAdm())return;const pid=t.dataset.mkimg,i=+t.dataset.i,n=pid==='_cover'?1:3;
-  const f=t.files[0];t.value='';photoEdit(f,pid==='_cover'?'cover':'item',async d=>{const box=t.closest('.mk-slot');if(box)box.innerHTML=`<small class="mute">${esc(L('Envoi…'))}</small>`;try{const j=await mkImgCall('imgput',{p:pid,i,data:d});MKI=MKI||{};MKI[pid]=j.list;audit('action',pid==='_cover'?'Photo de couverture de la boutique en ligne modifiée':'Photo ajoutée à la boutique en ligne');toast(L(pid==='_cover'?'Photo de couverture enregistrée.':'Photo ajoutée à la boutique en ligne.'))}catch(x){toast(L(x.code==='too_many'?'Trop de photos envoyées aujourd’hui.':'Envoi impossible : vérifiez internet et réessayez.'))}mkSlotsFill(pid,n)})});
+  const f=t.files[0];t.value='';photoEdit(f,pid==='_cover'?'cover':'item',(d,w,h,th)=>mkImgUp(pid,i,d,th,t.closest('.mk-slot')))});
+/* envoi d'une photo de la boutique en ligne (grande + petite pour les listes) */
+async function mkImgUp(pid,i,d,th,box){const n=pid==='_cover'?1:3;if(box)box.innerHTML=`<small class="mute">${esc(L('Envoi…'))}</small>`;try{const j=await mkImgCall('imgput',{p:pid,i,data:d,...(th?{th}:{})});MKI=MKI||{};MKI[pid]=j.list;audit('action',pid==='_cover'?'Photo de couverture de la boutique en ligne modifiée':'Photo ajoutée à la boutique en ligne');toast(L(pid==='_cover'?'Photo de couverture enregistrée.':'Photo ajoutée à la boutique en ligne.'))}catch(x){toast(L(x.code==='too_many'?'Trop de photos envoyées aujourd’hui.':x.code==='data'?'Photo trop lourde : recadrez-la un peu plus et réessayez.':'Envoi impossible : vérifiez internet et réessayez.'))}mkSlotsFill(pid,n)}
 /* -- vidéos du Marché : le commerçant filme ou choisit une vidéo, la relie à un article, voit ses statistiques et la met en avant -- */
 Object.assign(ICO,{film:'<rect x="3" y="5" width="13" height="14" rx="2.5"/><path d="m16 10 5-3v10l-5-3z"/>'});
 let MV=null,MVt=0,MVbusy=false;
@@ -5697,6 +5841,7 @@ document.addEventListener('click',e=>{
     case'mkgeo':{if(!navigator.geolocation){toast(L('Position indisponible sur cet appareil.'));break}toast(L('Recherche de la position…'));
       navigator.geolocation.getCurrentPosition(p=>{shop.mk={...mkCfg(),geo:{lat:Math.round(p.coords.latitude*1e4)/1e4,lng:Math.round(p.coords.longitude*1e4)/1e4}};save('cfg');audit('action','Position de la boutique en ligne enregistrée');render();rubGo('mk');toast(L('Position de la boutique enregistrée.'))},
         ()=>toast(L('Position refusée ou introuvable : autorisez la localisation et réessayez.')),{enableHighAccuracy:true,timeout:15000});break}
+    case'mkcam':{const pid=id,i=+v;if(!isAdm())break;camOpen({kind:pid==='_cover'?'cover':'item',cb:(d,w,h,th)=>mkImgUp(pid,i,d,th,document.querySelector(`.mk-slots[data-pid="${CSS.escape(pid)}"]`)?.children[i-1])});break}
     case'mkimgdel':{const pid=id,i=+v;confirmBtn(el,'Retirer ?',async()=>{try{const j=await mkImgCall('imgdel',{p:pid,i});MKI=MKI||{};MKI[pid]=j.list;toast(L('Photo retirée.'))}catch(x){toast(L('Impossible pour l’instant : vérifiez internet.'))}mkSlotsFill(pid,pid==='_cover'?1:3)});break}
     case'mknocode':{const o=mkOrder(id),w=String(($('#mkwhy')||{}).value||'').trim();if(!o||!isAdm())break;if(w.length<5){toast(L('Indiquez pourquoi (5 caractères au moins).'));break}mkGo(o,'sans code, accord de l’administrateur',w.slice(0,120));break}
     case'holdtake':holdTake(id);break;
