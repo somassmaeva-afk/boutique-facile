@@ -38,13 +38,13 @@ async function imgIdx(sid){const a=await L.kv1('HGETALL','bf:mkimgi:'+sid)||[],m
 /* prix promotionnel en ligne : plus bas que le prix normal, jusqu'à la date choisie (incluse) */
 const today=()=>new Date(Date.now()+0).toISOString().slice(0,10);
 const promoOf=p=>{const v=Math.round(+p.mpro||0);if(!(v>0)||!(v<+p.price))return 0;if(p.mpend&&/^\d{4}-\d{2}-\d{2}$/.test(p.mpend)&&p.mpend<today())return 0;return v};
-function pubItems(P,O,IX,sid){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>{const pr=promoOf(p);const main=typeof p.img==='string'&&IMG_RE.test(p.img)?imgUrl(sid,p.id,0,vOf(p.img)):'',ex=((IX&&IX[p.id])||[]).map((v,i)=>v?imgUrl(sid,p.id,i+1,v):'').filter(Boolean);
-  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:pr||+p.price,...(!pr&&negOf(p)?{neg:1}:{}),...(pr?{old:+p.price,pend:/^\d{4}-\d{2}-\d{2}$/.test(p.mpend||'')?p.mpend:''}:{}),t0:+p.t0||0,avail:availOf(p,res),img:ex[0]||main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600),car:carOf(p.mcar)}})}
+function pubItems(P,O,IX,sid){const res=reservedBy(O);return(P.list||[]).filter(p=>isO(p)&&p.pub&&+p.price>0).map(p=>{const pr=promoOf(p);const main=typeof p.img==='string'&&IMG_RE.test(p.img)?imgUrl(sid,p.id,0,vOf(p.img)):'',ex=((IX&&IX[p.id])||[]).map((v,i)=>v?imgUrl(sid,p.id,i+1,v):'').filter(Boolean);/* listes : petite version (repli sur la grande si elle n'existe pas) */
+  return{id:p.id,name:s(p.name,80),cat:s(p.cat,40),unit:s(p.unit,20),price:pr||+p.price,...(!pr&&negOf(p)?{neg:1}:{}),...(pr?{old:+p.price,pend:/^\d{4}-\d{2}-\d{2}$/.test(p.mpend||'')?p.mpend:''}:{}),t0:+p.t0||0,avail:availOf(p,res),img:ex[0]?ex[0]+'&s=t':main,photos:[...ex,main].filter(Boolean),desc:String(p.mdesc==null?'':p.mdesc).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,600),car:carOf(p.mcar)}})}
 /* caractéristiques saisies par le commerçant : « Poids : 5 kg », une par ligne */
 const carOf=t=>String(t||'').split(/\r?\n/).map(l=>l.replace(/[\u0000-\u001f]/g,' ').trim()).filter(Boolean).slice(0,12).map(l=>{const m=l.match(/^([^:]{1,40}?)\s*:\s*(.+)$/);return m?[m[1].trim().slice(0,40),m[2].trim().slice(0,80)]:['',l.slice(0,100)]});
 async function imgGet(q,res){const id=String(q.id||''),pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{4,40}$/.test(id)||!/^[\w-]{1,40}$/.test(pid)||i<0||i>3)return L.err(res,400,'img');
   let d='';if(i===0){const sd=await shopData(id);const p=sd&&(sd.P.list||[]).find(x=>isO(x)&&x.id===pid&&x.pub);d=p&&p.img||''}
-  else{const r=await L.getShop(id);if(r&&!L.isRO(r))d=await L.kv1('HGET','bf:mkimg:'+id,pid+':'+i)||''}
+  else{const r=await L.getShop(id);if(r&&!L.isRO(r)){if(q.s==='t')d=await L.kv1('HGET','bf:mkimg:'+id,pid+':'+i+':t')||'';if(!d)d=await L.kv1('HGET','bf:mkimg:'+id,pid+':'+i)||''}}
   const m=String(d).match(IMG_RE);if(!m)return L.err(res,404,'img');const buf=Buffer.from(m[2],'base64');
   res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, s-maxage=31536000, immutable');res.setHeader('Content-Length',buf.length);res.end(buf)}
 /* ajout ou retrait d'une photo par l'administrateur de la boutique (code administrateur) */
@@ -52,8 +52,10 @@ async function imgSet(q,res,del){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.te
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec||L.isRO(rec))return L.err(res,403,'shop');
   const pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{1,40}$/.test(pid)||i<1||i>3||(pid==='_cover'&&i!==1))return L.err(res,400,'img');
   const IK='bf:mkimgi:'+sid;let cur;try{cur=JSON.parse(await L.kv1('HGET',IK,pid)||'null')}catch(e){cur=null}cur=Array.isArray(cur)?cur.slice(0,3):[];while(cur.length<3)cur.push('');
-  if(del){await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i);cur[i-1]=''}
-  else{if(await L.limited('mkimg:'+sid,400,86400))return L.err(res,429,'too_many');const d=String(q.data||'');if(!IMG_RE.test(d)||d.length>450000)return L.err(res,400,'data');await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i,d);cur[i-1]=vOf(d)}
+  if(del){await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i,pid+':'+i+':t');cur[i-1]=''}
+  else{if(await L.limited('mkimg:'+sid,400,86400))return L.err(res,429,'too_many');const d=String(q.data||''),th=String(q.th||'');if(!IMG_RE.test(d)||d.length>1000000)return L.err(res,400,'data');if(th&&(!IMG_RE.test(th)||th.length>250000))return L.err(res,400,'data');
+    /* grande photo (jusqu'à 2048 px) + petite version pour les listes du Marché */
+    await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i,d);if(th)await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i+':t',th);else await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i+':t');cur[i-1]=vOf(d)}
   if(cur.some(Boolean))await L.kv1('HSET',IK,pid,JSON.stringify(cur));else await L.kv1('HDEL',IK,pid);
   return L.ok(res,{sid,list:cur.map((v,j)=>v?imgUrl(sid,pid,j+1,v):'')})}
 const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,...(isO(o.relay)?{relay:o.relay}:{}),...(isO(o.slot)?{slot:o.slot}:{}),...(isO(o.for)?{for:o.for}:{}),...(o.grp?{grp:1}:{}),items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,km:o.km,total:o.total,code:o.code,sale:o.sale||'',
