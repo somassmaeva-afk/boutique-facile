@@ -76,7 +76,7 @@ const D={"Payez par MTN MoMo, Moov Money, Celtiis Cash ou carte : votre portefeu
 'Dans le menu':'In the menu',', touchez':', tap','puis choisissez':'then choose','Chrome : menu':'Chrome: menu','Caster, enregistrer et partager':'Cast, save and share','Installer la page en tant qu’application':'Install page as app','Edge : menu':'Edge: menu','Applications':'Apps','Installer ce site en tant qu’application':'Install this site as an app','Si le navigateur propose':'If the browser offers','Ouvrir dans l’application':'Open in app','ou':'or','(ou':'(or',
 'au lieu d’Installer, c’est l’ancienne application Boutique Facile qui prend encore la place. Ouvrez-la une fois puis fermez-la : elle se met à jour toute seule (cela peut prendre jusqu’à une journée). Livreur pourra ensuite s’installer à part.':'instead of Install, the old Boutique Facile app is still taking its place. Open it once then close it: it updates by itself (this can take up to a day). Courier can then be installed separately.',
 'Si Livreur est déjà installé, il apparaît sur l’écran d’accueil (ou dans la liste des applications) : ouvrez-le depuis là.':'If Courier is already installed, it is on the home screen (or in the app list): open it from there.','J’ai compris':'Got it','🎉 L’application Livreur est installée !':'🎉 The Courier app is installed!',
-'Application Livreur':'Courier app','Recevez vos courses, suivez l’itinéraire, encaissez à la livraison.':'Get your deliveries, follow the route, collect payment on delivery.','Code livreur':'Courier code','Le code vous est envoyé par la boutique, avec le lien de l’application.':'The shop sends you the code, with the link to the app.','Entrer':'Enter','Mes boutiques':'My shops','Boutique':'Shop',
+'Application Livreur':'Courier app','Recevez vos courses, suivez l’itinéraire, encaissez à la livraison.':'Get your deliveries, follow the route, collect payment on delivery.','Code livreur':'Courier code','Le code vous est envoyé par la boutique, avec le lien de l’application.':'The shop sends you the code, with the link to the app.','Entrer':'Enter','📷 Scanner le QR code de la boutique':'📷 Scan the shop’s QR code','Placez le QR code de la boutique dans le cadre.':'Place the shop’s QR code in the frame.','Caméra indisponible : tapez le code.':'Camera unavailable: type the code.','Caméra non autorisée : tapez le code.':'Camera not allowed: type the code.','Ce QR code n’est pas un accès livreur. Scannez celui que la boutique vous montre.':'This QR code is not a courier access. Scan the one the shop shows you.','Mes boutiques':'My shops','Boutique':'Shop',
 'Ce code est personnel : ne le donnez à personne.':'This code is personal: do not give it to anyone.','Le code a 10 caractères (lettres et chiffres).':'The code has 10 characters (letters and digits).','Code inconnu ou retiré par la boutique. Demandez un nouveau code.':'Unknown code, or removed by the shop. Ask for a new code.','Trop d’essais : patientez 15 minutes.':'Too many tries: wait 15 minutes.',
 'Pas de connexion au serveur. Vérifiez internet et réessayez.':'No connection to the server. Check your internet and try again.','Votre code a été retiré par la boutique.':'Your code was removed by the shop.','Pas de connexion : nouvel essai dans un instant.':'No connection: trying again in a moment.',
 'Acceptée':'Accepted','Colis récupéré':'Parcel picked up','Arrivé':'Arrived','Remise':'Handed over','En préparation':'Being prepared','Prête : à récupérer':'Ready: to pick up','En route':'On the way','Remise ✓':'Handed over ✓','Encaissée ✓':'Cashed ✓','Commande':'Order','Adresse non précisée':'Address not given','Frais de livraison':'Delivery fee','Encaissé':'Collected','À encaisser à la livraison':'To collect on delivery','Espèces ou Mobile Money':'Cash or Mobile Money',
@@ -224,7 +224,8 @@ function shell(on){$('#bn').hidden=!on;$('#avb').hidden=!on;instBtns();if(!on){$
 function loginV(err=''){ME=null;shell(false);
   $('#v').innerHTML=`<div class="hero"><img src="/livreur-192.png" alt=""><div><h1>Application Livreur</h1><p>Recevez vos courses, suivez l’itinéraire, encaissez à la livraison.</p></div></div>${MKI.seg()}${instCard()}
   <form id="lf" class="card"><label for="lc" style="margin-top:0">Code livreur</label><input id="lc" name="c" autocomplete="off" autocapitalize="characters" placeholder="XXXXX-XXXXX" maxlength="14" required>
-  <small class="mute">Le code vous est envoyé par la boutique, avec le lien de l’application.</small><p class="err" id="err">${esc(err)}</p><button class="btn main wide big" id="go">Entrer</button></form>
+  <small class="mute">Le code vous est envoyé par la boutique, avec le lien de l’application.</small><p class="err" id="err">${esc(err)}</p><button class="btn main wide big" id="go">Entrer</button>
+  <button type="button" class="btn wide" data-act="lscan" style="margin-top:8px">📷 Scanner le QR code de la boutique</button><div id="lsc"></div></form>
   ${codes().length?`<h2>Mes boutiques</h2>${codes().map(x=>`<button type="button" class="card btn wide" style="justify-content:space-between;background:#fff;color:inherit" data-act="use" data-c="${esc(x.c)}"><span style="text-align:left"><b>${esc(x.shop||'Boutique')}</b><br><small class="mute">${esc(x.name||'')}</small></span><span>›</span></button>`).join('')}`:''}
   <footer>Ce code est personnel : ne le donnez à personne.</footer>`}
 async function enter(c,quiet){c=clean(c);if(c.length!==10){if(!quiet)loginV('Le code a 10 caractères (lettres et chiffres).');return}
@@ -306,9 +307,12 @@ function deliverV(o){payC='';sheet(`<h2 style="margin-top:0">Remettre la command
   <button type="button" class="btn main wide" data-act="scan">📷 Scanner le QR code du client</button><div id="sc"></div>
   <form id="df" data-id="${esc(o.id)}"><label for="dc">Code du client</label><input id="dc" name="code" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Ex. : 482913">
   <p class="err" id="derr"></p><button class="btn main wide big" id="dgo">Valider la remise</button></form><p style="text-align:center"><button type="button" class="btn ghost" data-act="close">Annuler</button></p>`)}
-async function scanStart(){const box=$('#sc');if(!box)return;if(!payC){$('#derr').textContent='Choisissez d’abord : espèces ou Mobile Money.';return}stopScan();
-  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){box.innerHTML='<p class="err">Caméra indisponible : saisissez le code.</p>';return}
-  box.innerHTML='<div class="scan"><video id="sv" playsinline muted></video></div><p class="mute" id="sm">Placez le QR code du client dans le cadre.</p>';
+/* caméra : lit un QR code dans la boîte donnée, puis appelle onCode avec son texte (remise au client, connexion avec le QR code de la boutique) */
+async function scanStart(){const box=$('#sc');if(!box)return;if(!payC){$('#derr').textContent='Choisissez d’abord : espèces ou Mobile Money.';return}
+  camScan(box,'Placez le QR code du client dans le cadre.','Caméra indisponible : saisissez le code.','Caméra non autorisée : saisissez le code du client.',c=>deliver($('#df').dataset.id,c))}
+async function camScan(box,hint,noCam,denied,onCode){stopScan();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){box.innerHTML=`<p class="err">${esc(noCam)}</p>`;return}
+  box.innerHTML=`<div class="scan"><video id="sv" playsinline muted></video></div><p class="mute" id="sm">${esc(hint)}</p>`;
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}});const v=$('#sv');if(!v){stopScan();return}v.srcObject=stream;await v.play();
     let det=null;try{if('BarcodeDetector' in window)det=new BarcodeDetector({formats:['qr_code']})}catch(e){}
     if(!det&&typeof ZXing==='undefined'){await new Promise((ok,ko)=>{const s=document.createElement('script');s.src='/zxing.js';s.onload=ok;s.onerror=ko;document.head.appendChild(s)}).catch(()=>{})}
@@ -317,8 +321,12 @@ async function scanStart(){const box=$('#sc');if(!box)return;if(!payC){$('#derr'
       if(det){const r=await det.detect(v);if(r[0])c=r[0].rawValue}
       else if(typeof ZXing!=='undefined'){const k=Math.min(1,800/v.videoWidth);cv.width=Math.round(v.videoWidth*k);cv.height=Math.round(v.videoHeight*k);cx.drawImage(v,0,0,cv.width,cv.height);
         if(!zx){zx=new ZXing.QRCodeReader()}try{c=zx.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(new ZXing.HTMLCanvasElementLuminanceSource(cv)))).getText()}catch(e){}finally{try{zx.reset()}catch(e){}}}
-      if(c){if(navigator.vibrate)navigator.vibrate(80);stopScan();box.innerHTML='';await deliver($('#df').dataset.id,c)}}catch(e){}b=false},det?300:350)}
-  catch(e){box.innerHTML='<p class="err">Caméra non autorisée : saisissez le code du client.</p>';stopScan()}}
+      if(c){if(navigator.vibrate)navigator.vibrate(80);stopScan();box.innerHTML='';await onCode(c)}}catch(e){}b=false},det?300:350)}
+  catch(e){box.innerHTML=`<p class="err">${esc(denied)}</p>`;stopScan()}}
+/* QR code d’accès donné par la boutique (dans Pro) : il contient le lien …/livreur#c=CODE, ou le code seul */
+const codeOfQr=t=>{t=String(t||'').trim();const m=t.match(/[#?&]c=([A-Za-z0-9-]{10,14})/);if(m)return clean(m[1]);const c=clean(t);return/^[A-Z0-9-]{10,14}$/i.test(t)&&c.length===10?c:''};
+function loginScan(){const box=$('#lsc');if(!box)return;const e=$('#err');if(e)e.textContent='';
+  camScan(box,'Placez le QR code de la boutique dans le cadre.','Caméra indisponible : tapez le code.','Caméra non autorisée : tapez le code.',c=>{const k=codeOfQr(c);if(!k){const x=$('#err');if(x)x.textContent='Ce QR code n’est pas un accès livreur. Scannez celui que la boutique vous montre.';return}const i=$('#lc');if(i)i.value=k;enter(k)})}
 async function deliver(id,code){const e=$('#derr'),g=$('#dgo');if(e)e.textContent='';if(!payC){if(e)e.textContent='Choisissez d’abord : espèces ou Mobile Money.';return}if(g)g.disabled=true;
   try{await api('deliver',{oid:id,code,pay:payC});closeOv();if(navigator.vibrate)navigator.vibrate([60,60,120]);toast('Remise confirmée ✓ La boutique et le client sont prévenus.');await load()}
   catch(x){const m={bad_code:'Code incorrect : vérifiez avec le client.',other:'Ce QR code est celui d’une autre commande.',too_many:'Trop d’essais : patientez 10 minutes ou appelez la boutique.',already:'Cette commande est déjà remise.',state:'Cette commande n’est plus en livraison : actualisez.',not_mine:'Cette course ne vous est plus confiée.',ro:'La boutique est en lecture seule : appelez-la.'}[x.code]||'Pas de connexion : réessayez.';
@@ -343,6 +351,7 @@ document.addEventListener('click',async e=>{const el=e.target.closest('[data-act
   if(a==='avail'){const on=ME.on===false;try{const j=await api('avail',{on});ME.on=j.me.on;draw();toast(on?'Vous êtes disponible ✓':'Vous êtes en pause.')}catch(x){toast('Pas de connexion : réessayez.')}return}
   if(a==='push'){el.disabled=true;const ok=await pushOn(true);toast(ok?'🔔 Alertes activées : une notification de test arrive.':Notification.permission==='denied'?'Alertes bloquées dans les réglages du téléphone.':'Impossible d’activer les alertes ici.');draw();return}
   if(a==='scan'){scanStart();return}
+  if(a==='lscan'){loginScan();return}
   if(a==='pay'){payC=el.dataset.v;document.querySelectorAll('.pay button').forEach(b=>b.setAttribute('aria-pressed',b===el));const d=$('#derr');if(d)d.textContent='';return}
   if(a==='why'){const i=$('#fw');if(i){i.value=el.dataset.v;i.focus()}return}
   if(!o)return;
