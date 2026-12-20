@@ -304,6 +304,9 @@ details.more{margin:4px 0 10px}details.more summary{cursor:pointer;color:var(--b
 .invl{max-height:52vh;overflow:auto}
 
 /* module D */
+.bl-h{font-size:15px;margin:16px 0 4px}.bl-ck{display:grid;gap:8px;margin:12px 0}.bl-ck .alert{margin:0;flex-wrap:wrap}.bl-ck .alert .grow{flex:1 1 220px;min-width:0}.bl-ck .alert .btn{flex:none;width:auto;margin-left:auto}.alert.ok-a{background:var(--tint)}.bl-act{justify-content:flex-start;flex-wrap:wrap;gap:8px;margin-top:14px}.bl-act .btn{flex:none;width:auto}
+.bl-pl .pl-r>b{display:block;text-align:right;margin-left:auto}
+.bl-cls{display:grid;gap:8px;max-height:56vh;overflow:auto}.bl-cl{display:grid;gap:6px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}.bl-cl small{display:block;color:var(--mute);font-size:12px}.bl-cl select{margin:0}
 .pl{display:grid;gap:0}.pl-r{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:9px 0;border-bottom:1px dashed var(--line)}.pl-r:last-child{border-bottom:0}
 .pl-r small{display:block;color:var(--mute);font-size:12px}.pl-r b{white-space:nowrap;color:var(--numc)}.pl-r b.pos{color:var(--gain)}.pl-r b.neg{color:var(--bad)}
 .pl-r.st{font-weight:750}.pl-r.st b{font-size:18px}
@@ -1680,7 +1683,7 @@ function revokedBanner(){if(!shop||!lsJ('bf:revoked:'+shop.id,0))return'';return
 const licK=()=>'bf:lic:'+shop.id;
 const lic=()=>shop?lsJ(licK(),null):null;
 const ro=()=>{const l=lic();return!!l&&(l.status==='blocked'||(!!l.exp&&Date.now()>l.exp&&!l.g))};
-const RO_ACTS=new Set(['mkimgdel','mknocode','mkacc','mkready','mkref','mkcash','mkpuball','holdtake','relance','xline','xauth','vendpw','apdel','dupadd','dupforce','mkpf','pf2sale','fset','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','neworder','deliver','cancelsale','retour','editbiz','editftr','addbiz','demo','editstamp','sortie','transfer','whdel','inventaire','imgdel','newexp','delexp','move','addvend','delvend','trform','checkout','askcheckout','add','addline','vaok','newcli','editcli','clipay','payin','syncset','preview']);
+const RO_ACTS=new Set(['bstart','bclose','bassetx','bassetdel','bloanpay','bloandel','bapport','bapdel','bclass','mkimgdel','mknocode','mkacc','mkready','mkref','mkcash','mkpuball','holdtake','relance','xline','xauth','vendpw','apdel','dupadd','dupforce','mkpf','pf2sale','fset','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','neworder','deliver','cancelsale','retour','editbiz','editftr','addbiz','demo','editstamp','sortie','transfer','whdel','inventaire','imgdel','newexp','delexp','move','addvend','delvend','trform','checkout','askcheckout','add','addline','vaok','newcli','editcli','clipay','payin','syncset','preview']);
 const roMsg=()=>{const l=lic()||{};return(l.status==='blocked'?'Boutique suspendue':'Abonnement expiré')+' : lecture seule. '+(l.contact?'Pour renouveler, contactez '+l.contact+'.':'Contactez votre fournisseur pour renouveler.')};
 function shopTok(){if(!shop.tok){shop.tok=[...crypto.getRandomValues(new Uint8Array(24))].map(x=>x.toString(16).padStart(2,'0')).join('');save('cfg')}return shop.tok}
 async function shopApi(a,extra={}){const r=await fetch('/api/shop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,id:shop.id,tok:shopTok(),...extra})});const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j}
@@ -2882,7 +2885,7 @@ function shClose(){if(!document.body.classList.contains('sh-on'))return;const wa
 addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('sh-on')&&!$('#modal').innerHTML)shClose()});
 function shCheck(){const B=document.body.classList;if(!B.contains('sh-on'))return;if(stage!=='app'||tab!=='caisse'||csub!=='vendre'||(B.contains('sh-pay')&&!cartIds().length)||(B.contains('sh-cli')&&!$('#cliCard')))B.remove('sh-on','sh-cli','sh-pay')}
 /* ---------- sauvegarde complète dans un fichier (clé USB, autre ordinateur) ---------- */
-const BK_BASE=['products','sup','clients','audit','proforma','notifs'];
+const BK_BASE=['products','sup','clients','audit','proforma','notifs','compta'];
 function bkKeys(sids){const ks=new Set(),pre=sids.map(s=>s+'_m');sids.forEach(sid=>BK_BASE.forEach(b=>ks.add(sid+'_'+b)));
   try{for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i)||'';if(k.startsWith('bf:off:'))k=k.slice(7);else if(k.startsWith('bf:'))k=k.slice(3);else continue;if(pre.some(p=>k.startsWith(p)))ks.add(k)}}catch(e){}
   Object.keys(cache).forEach(k=>{if(pre.some(p=>k.startsWith(p)))ks.add(k)});
@@ -2953,7 +2956,7 @@ setInterval(()=>{if(stage==='app'&&shop&&shop.mk&&shop.mk.on&&!modOn('multi')&&d
 
 /* ---------- droits : administrateur / vendeur délégué + journal des actions ---------- */
 const isAdm=()=>!user||user.role!=='vendeur';
-const ADM_ACTS=new Set(['bfpay','bfpayman','bfpaycheck','mkimgdel','mknocode','mkset','mkpuball','vkset','vkgo','akset','akgo','salescsv','modoff','dormlist','xauth','vendpw','bkquick','archpdf','bkdo','geoon','geohere','artmgr','apdel','alwayslogin','ntsale','dupadd','dupforce','pfdel','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','sup','neworder','deliver','cancelsale','retour','plans','plan','admin','editbiz','editftr','addbiz','wipe','demo','editstamp','pinrights','sortie','transfer','whs','whdel','inventaire','imgdel','newexp','delexp','move','team','audit','audcsv','addvend','delvend','fdep','fsub','trform','mvlog','waauto','syncset']);
+const ADM_ACTS=new Set(['bfpay','bfpayman','bfpaycheck','mkimgdel','mknocode','mkset','mkpuball','vkset','vkgo','akset','akgo','salescsv','modoff','dormlist','xauth','vendpw','bkquick','archpdf','bkdo','geoon','geohere','artmgr','apdel','alwayslogin','ntsale','dupadd','dupforce','pfdel','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','sup','neworder','deliver','cancelsale','retour','plans','plan','admin','editbiz','editftr','addbiz','wipe','demo','editstamp','pinrights','sortie','transfer','whs','whdel','inventaire','imgdel','newexp','delexp','move','team','audit','audcsv','addvend','delvend','fdep','fsub','trform','mvlog','waauto','syncset','bper','bstart','bclose','bassets','bassetx','bassetdel','bloans','bloanpay','bloandel','bapport','bapdel','bclass','bpdf','bshare']);
 const AUD_V={add:'Ajout d’un article à la facture',minus:'Quantité diminuée',clearcart:'Facture en cours vidée',delline:'Ligne supprimée',editline:'Ligne modifiée',addline:'Ajout d’une ligne',pickcli:'Client choisi',sendwa:'Envoi WhatsApp',share:'Partage de la facture',pdf:'PDF téléchargé',printinv:'Impression',copyrec:'Reçu copié',payin:'Encaissement client',clipay:'Paiement de dette client',newcli:'Nouveau client',editcli:'Client modifié',scan:'Scanner ouvert',askcheckout:'Validation demandée'};
 let AUD={list:[]};
 const ADM_L={xauth:'régler les articles non enregistrés',vendpw:'donner un nouveau code à un vendeur',newprod:'créer un article',editprod:'modifier un article',delprod:'supprimer un article',restock:'ajouter du stock',cancelsale:'annuler une vente',retour:'rembourser une vente',newexp:'enregistrer une dépense',delexp:'supprimer une dépense',editbiz:'modifier l’entreprise',wipe:'effacer les données',go:'ouvrir les finances',fsub:'ouvrir les finances',fdep:'voir les dépenses',sortie:'sortie de stock',transfer:'transfert de stock',inventaire:'inventaire',neworder:'commande fournisseur',newsup:'nouveau fournisseur'};
@@ -3104,10 +3107,10 @@ function logMv(pid,type,qty,note){P.mv=P.mv||[];P.mv.push({pid,type,qty,note:not
 async function openShop(id){
   if(VM.on&&shop&&shop.id!==id)vmStop(true);
   shop=myShops().find(s=>s.id===id)||myShops()[0];cfg.cur=shop.id;cart={};pfFrom=null;mkFrom=null;q='';sq='';cat='';sfilter='tous';
-  const n=new Date();[P,SUP,CL]=await Promise.all([load(K('products'),{list:[],mv:[]}),load(K('sup'),{list:[],moves:[]}),load(K('clients'),{list:[]}),load(K('audit'),{list:[]}).then(x=>{AUD=x}),load(K('proforma'),{list:[],seq:0}).then(x=>{PF=x;PF.list=PF.list||[]}),load(K('notifs'),{list:[]}).then(x=>{NT=x;NT.list=NT.list||[]}),load(K('orders'),{list:[],seq:0}).then(x=>{MK=x;MK.list=MK.list||[]}),month(n),month(new Date(n.getFullYear(),n.getMonth()-1,1))]);CL.list=CL.list||[];SUP.orders=SUP.orders||[];memo={};
+  const n=new Date();[P,SUP,CL]=await Promise.all([load(K('products'),{list:[],mv:[]}),load(K('sup'),{list:[],moves:[]}),load(K('clients'),{list:[]}),load(K('audit'),{list:[]}).then(x=>{AUD=x}),load(K('proforma'),{list:[],seq:0}).then(x=>{PF=x;PF.list=PF.list||[]}),load(K('notifs'),{list:[]}).then(x=>{NT=x;NT.list=NT.list||[]}),load(K('orders'),{list:[],seq:0}).then(x=>{MK=x;MK.list=MK.list||[]}),load(K('compta'),{}).then(x=>{CPT=cptNorm(x)}),month(n),month(new Date(n.getFullYear(),n.getMonth()-1,1))]);CL.list=CL.list||[];SUP.orders=SUP.orders||[];memo={};
   P.mv=P.mv||[];P.list.forEach(p=>{p.cat=p.cat||'Divers';p.unit=p.unit||'pièce'});
   if(demoPurge())setTimeout(()=>toast('Les produits d’exemple ont été retirés : votre catalogue est prêt pour vos propres produits.'),900);
-  setTimeout(licHello,700);
+  setTimeout(licHello,700);setTimeout(cptSnap,2500);bLoaded='';
   {const sid=shop.id;setTimeout(()=>{if(!shop||shop.id!==sid)return;const n2=new Date();ensureMonths(+new Date(n2.getFullYear(),n2.getMonth()-11,1),Date.now()).then(()=>{if(stage==='app'&&shop&&shop.id===sid&&(tab==='bord'||tab==='finance')&&!$('#modal').innerHTML&&!typing())render()}).catch(()=>{})},1500)}
 }
 async function enterApp(fromBoot){
@@ -4040,10 +4043,11 @@ function finResume(){const[a,b]=prange(dper,dcus),s=statsR(a,b),cr=credits(),crT
    <div class="actions"><button class="btn" data-act="trform">⇄ Transfert entre comptes</button><button class="btn" data-act="credits">Créances clients</button></div></div></div>
   <div class="note-fin">${ic('doc')}<p><b>Règles de calcul.</b> Une vente à crédit compte dans le chiffre d’affaires, mais pas dans les encaissements tant que le client n’a pas payé. Les transferts entre comptes (caisse, Mobile Money, banque) ne sont jamais comptés comme de nouveaux revenus. Les investissements et retraits personnels sont des sorties d’argent, mais pas des charges d’exploitation.</p></div>`}
 function vFinance(){
-  const head=`<h1><span class="step-n">5</span>Finance et rapports</h1><div class="seg fin-seg" role="group" aria-label="Finance"><button data-act="fsub" data-v="resume" aria-pressed="${fsub==='resume'}">Résultat et trésorerie</button><button data-act="fsub" data-v="depenses" aria-pressed="${fsub==='depenses'}">Dépenses</button><button data-act="fsub" data-v="clients" aria-pressed="${fsub==='clients'}">Clients</button><button data-act="fsub" data-v="fournisseurs" aria-pressed="${fsub==='fournisseurs'}">Fournisseurs</button></div><div class="actions" style="justify-content:flex-start;margin:4px 0 10px"><button type="button" class="btn main" data-act="report">${ic('doc')}Rapport PDF : fin de journée, semaine, mois</button><button type="button" class="btn" data-act="salescsv" title="Toutes les ventes et les retours de la période choisie, pour le comptable">${ic('doc')}Journal des ventes (tableur)</button></div>`;
+  const head=`<h1><span class="step-n">5</span>Finance et rapports</h1><div class="seg fin-seg" role="group" aria-label="Finance"><button data-act="fsub" data-v="resume" aria-pressed="${fsub==='resume'}">Résultat et trésorerie</button><button data-act="fsub" data-v="depenses" aria-pressed="${fsub==='depenses'}">Dépenses</button><button data-act="fsub" data-v="clients" aria-pressed="${fsub==='clients'}">Clients</button><button data-act="fsub" data-v="fournisseurs" aria-pressed="${fsub==='fournisseurs'}">Fournisseurs</button><button data-act="fsub" data-v="bilan" aria-pressed="${fsub==='bilan'}">Bilan</button></div><div class="actions" style="justify-content:flex-start;margin:4px 0 10px"><button type="button" class="btn main" data-act="report">${ic('doc')}Rapport PDF : fin de journée, semaine, mois</button><button type="button" class="btn" data-act="salescsv" title="Toutes les ventes et les retours de la période choisie, pour le comptable">${ic('doc')}Journal des ventes (tableur)</button></div>`;
   const per=`<div class="chips" role="group" aria-label="Période">${[['jour','Aujourd’hui'],['7j','7 jours'],['mois','Ce mois'],['prec','Mois dernier']].map(([v,l])=>`<button class="chip" data-act="period" data-v="${v}" aria-pressed="${period===v}">${l}</button>`).join('')}</div>`;
   const per2=perChips(),s=statsR(...prange(dper,dcus)),P2=perLabel().toLowerCase();
   if(fsub==='clients')return head+vClients();
+  if(fsub==='bilan')return head+vBilan();
   if(fsub==='fournisseurs'){const L=SUP.list.slice().sort((a,b)=>due(b.id)-due(a.id)),t=totalDue();
     return head+`<div class="card verdict"><small>Total que je dois aux fournisseurs</small><div class="big" style="color:${t>0?'#ff8f74':'#7fe0ad'};margin:8px 0">${fmt(t)}</div><small>${t>0?'Notez chaque paiement pour garder ce chiffre juste.':'Vous ne devez rien à vos fournisseurs.'}</small></div>
     <div class="bar" style="margin-top:12px"><button class="btn main" data-act="newsup">＋ Fournisseur</button></div>
@@ -4100,10 +4104,222 @@ function moveForm(s,type){
     v=>{const a=num(v.amount);if(!a)return false;SUP.moves.push({id:newId(),sid:s.id,type,amount:a,note:v.note.trim(),t:Date.now()});save(K('sup'));render();setTimeout(()=>supView(s))});
 }
 function expForm(){
-  modal('Nouvelle dépense',`<div class="chips">${['Loyer','Transport','Électricité','Salaire','Taxes','Eau'].map(x=>`<button type="button" class="chip" data-act="explabel" data-v="${x}">${x}</button>`).join('')}</div>`+field('label','Libellé','','text','required maxlength="80"')+field('amount','Montant ('+cur().s+')','','number','required')+`<label for="f_kind">Nature de la dépense</label><select id="f_kind" name="kind">${EXK.filter(x=>x[0]!=='transfert').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><p class="mute">Seules les charges d’exploitation sont retirées du résultat net.</p>`,
-    v=>{const a=num(v.amount);if(!a||!v.label.trim())return false;doExpense(v.label.trim(),a,v.kind).then(render)});
+  modal('Nouvelle dépense',`<div class="chips">${['Loyer','Transport','Électricité','Salaire','Taxes','Eau'].map(x=>`<button type="button" class="chip" data-act="explabel" data-v="${x}">${x}</button>`).join('')}</div>`+field('label','Libellé','','text','required maxlength="80"')+field('amount','Montant ('+cur().s+')','','number','required')+`<label for="f_kind">Nature de la dépense</label><select id="f_kind" name="kind">${EXK.filter(x=>x[0]!=='transfert').map(([k,l])=>`<option value="${k}">${l}</option>`).join('')}</select><p class="mute">Seules les charges d’exploitation sont retirées du résultat net.</p><label for="f_cpt">Rubrique du bilan</label><select id="f_cpt" name="cpt"><option value="">Choisie d’après le libellé</option>${CPTS.map(([k,l])=>`<option value="${k}">${esc(l)}</option>`).join('')}</select>`,
+    v=>{const a=num(v.amount);if(!a||!v.label.trim())return false;doExpense(v.label.trim(),a,v.kind,v.cpt&&v.kind==='exploitation'?{cpt:v.cpt}:null).then(render)});
 }
 
+
+/* ---------- bilan SYSCOHADA révisé, système minimal de trésorerie (SMT) : annuel et trimestriel ----------
+   Les situations sont calculées à une date : ce que l’entreprise possède (matériel, stock, clients, argent) moins ce qu’elle doit.
+   Le résultat vient des ventes, du coût des marchandises vendues, des charges classées par compte et de l’amortissement du matériel.
+   Les montants d’argent réellement disponibles (caisse, Mobile Money, banque) sont saisis à la clôture : l’application ne peut pas les deviner. */
+let CPT={},bper={y:new Date().getFullYear(),q:0},bLoaded='',bBusy=false;
+const cptNorm=x=>{x=x||{};x.assets=x.assets||[];x.loans=x.loans||[];x.apports=x.apports||[];x.close=x.close||{};x.snaps=x.snaps||{};return x};
+const cptSave=()=>save(K('compta'));
+/* valeur du stock relevée au premier passage de chaque mois : sert quand le journal des mouvements ne remonte plus assez loin */
+function cptSnap(){if(!shop||!isAdm()||!P||!P.list.length)return;const k=mkey(new Date());if(CPT.snaps[k])return;CPT.snaps[k]={t:Date.now(),v:Math.round(stockVal())};cptSave()}
+const OHADA_C=['Bénin','Burkina Faso','Côte d’Ivoire','Guinée-Bissau','Mali','Niger','Sénégal','Togo','Cameroun','Centrafrique','Congo','Gabon','Guinée équatoriale','Tchad','Guinée','RD Congo'];
+/* rubriques de charges, reliées aux comptes du plan SYSCOHADA révisé */
+const CPTS=[['60','Eau, électricité, carburant, fournitures, emballages','Autres achats (60)'],['61','Transport, livraison, déplacements','Transports (61)'],['62','Loyer, entretien, réparations, assurance','Services extérieurs : loyer, entretien, assurance (62)'],['63','Téléphone, internet, publicité, frais bancaires, honoraires','Services extérieurs : télécom, publicité, banque, honoraires (63)'],['64','Impôts et taxes (patente, TPS, taxes de marché…)','Impôts et taxes (64)'],['65','Autres charges','Autres charges (65)'],['66','Salaires et charges sociales','Charges de personnel (66)'],['67','Intérêts d’emprunt, agios','Frais financiers (67)'],['89','Impôt sur le bénéfice','Impôt sur le résultat (89)']];
+const CPT_RX=[['89',/imp[oô]t sur (le )?(b[eé]n[eé]fice|r[eé]sultat)|\bbic\b|\bi\.?s\.?\b/i],['67',/int[eé]r[eê]t|agio/i],['66',/salaire|paie|employ|personnel|cnss|prime|vendeu|gardien|manoeuvre|manœuvre/i],['64',/tax|imp[oô]t|\btps\b|\btpu\b|patente|mairie|douane|\btva\b|ticket de march/i],['61',/transport|taxi|zem|moto|livraison|fret|d[eé]placement|voyage|bus/i],['62',/loyer|bail|location|entretien|r[eé]par|assurance|nettoy|maintenance/i],['63',/t[eé]l[eé]phone|cr[eé]dit (de )?com|internet|forfait|wifi|publicit|\bpub\b|banque|bancaire|honoraire|comptable|commission|frais d.envoi|abonnement/i],['60',/[eé]lectric|courant|\bsbee\b|\bcie\b|eau|soneb|fourniture|emballage|sachet|carburant|essence|gasoil|gaz|papier|bureau/i]];
+const expCpt=e=>e.cpt||(CPT_RX.find(([,r])=>r.test(e.label||''))||['65'])[0];
+const cptLab=c=>(CPTS.find(x=>x[0]===c)||CPTS[5])[2];
+/* durées d’amortissement proposées (modifiables) */
+const ASSET_T=[['Matériel et équipement (congélateur, balance, caisse…)',5],['Matériel informatique et téléphone',3],['Mobilier et agencement',10],['Véhicule, moto, tricycle',4],['Bâtiment, construction',20],['Autre bien durable',5]];
+const startT=()=>CPT.start?+new Date(CPT.start.d+'T00:00'):0;
+const bRange=(y,q)=>q?[+new Date(y,(q-1)*3,1),+new Date(y,q*3,1)]:[+new Date(y,0,1),+new Date(y+1,0,1)];
+const bPrev=(y,q)=>q?(q>1?{y,q:q-1}:{y:y-1,q:4}):{y:y-1,q:0};
+const MOIS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const bLabel=(y,q)=>q?`${q}${q>1?'e':'er'} trimestre ${y} (${MOIS[(q-1)*3]} – ${MOIS[q*3-1]})`:'Exercice '+y;
+const dLong=t=>new Date(t).toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'});
+/* clé de la situation à la date T (T = début du jour qui suit la clôture ; pour une situation provisoire, la fin d’aujourd’hui) */
+const sitKey=T=>ymd(T-DAY);
+const sitDay=T=>T-DAY;
+/* amortissement linéaire, au jour près */
+const amortAt=(x,T)=>{const d=+new Date(x.d+'T00:00');if(!(T>d)||!x.cost||!x.years)return 0;return Math.min(x.cost,x.cost*(T-d)/(x.years*365.25*DAY))};
+/* stock à la date T : relevé de clôture, sinon reconstitué avec le journal des mouvements, sinon valeur relevée en début de mois */
+function stockAt(T){if(T>=Date.now())return{v:stockVal(),src:'stock actuel'};
+  const mv=P.mv||[];if(mv.length&&mv[0].t<=T){const after={};mv.forEach(m=>{if(m.t>=T&&typeof m.qty==='number'&&m.type!=='transfert')after[m.pid]=(after[m.pid]||0)+m.qty});
+    return{v:P.list.reduce((a,p)=>a+Math.max(0,r4(p.qty-(after[p.id]||0)))*(p.cost||0),0),src:'reconstitué avec les mouvements de stock'}}
+  const s=CPT.snaps[mkey(new Date(T))];if(s&&s.t-T<5*DAY)return{v:s.v,src:'relevé le '+new Date(s.t).toLocaleDateString(LOC())};
+  return null}
+function credAt(T){const L=[];sales().forEach(s=>{if(s.void||s.t>=T||s.pay!=='Crédit client'||(s.annul&&(!s.annul.t||s.annul.t<T)))return;const d=Math.max(0,s.total-(s.recu||0)-sum((s.pays||[]).filter(p=>p.t<T),'amount'));if(d>0)L.push({s,d})});return L}
+function supAt(T){const by={};SUP.moves.forEach(m=>{if(m.t<T)by[m.sid]=(by[m.sid]||0)+(m.type==='achat'?m.amount:-m.amount)});return Object.entries(by).map(([sid,v])=>({name:(supp(sid)||{}).name||'Fournisseur',v:Math.max(0,v)})).filter(x=>x.v>0)}
+const loanAt=(l,T)=>l.t<T?Math.max(0,l.amount-sum((l.pays||[]).filter(p=>p.t<T),'amount')):0;
+/* situation (bilan) à la date T */
+function sitAt(T){const k=sitKey(T),rec=CPT.close[k]||null,st=rec&&rec.stock!=null?{v:rec.stock,src:'inventaire saisi'}:stockAt(T);
+  const A=CPT.assets.filter(x=>+new Date(x.d+'T00:00')<T),brut=sum(A,'cost'),am=A.reduce((s,x)=>s+amortAt(x,T),0),cr=credAt(T),cli=cr.reduce((s,x)=>s+x.d,0),su=supAt(T),fo=su.reduce((s,x)=>s+x.v,0),ln=CPT.loans.reduce((s,l)=>s+loanAt(l,T),0);
+  const cash=rec&&rec.c!=null?{c:rec.c||0,m:rec.m||0,b:rec.b||0}:null,oc=rec?rec.oc||0:0,od=rec?rec.od||0:0,stock=st?st.v:0;
+  const actif=brut-am+stock+cli+oc+(cash?cash.c+cash.m+cash.b:0),dettes=ln+fo+od;
+  return{T,k,rec,brut,am,immo:brut-am,A,stock,stSrc:st?st.src:'',stOk:!!st,cr,cli,oc,cash,su,fo,ln,od,actif,dettes,sn:actif-dettes,ok:!!cash&&!!st}}
+/* compte de résultat de la période [a,b) */
+function crOf(a,b){const s0=startT();if(s0&&a<s0)a=s0;if(!(b>a))return null;const R=statsR(a,b),by={};CPTS.forEach(([c])=>by[c]=0);
+  R.E.filter(e=>!e.kind||e.kind==='exploitation').forEach(e=>{const c=expCpt(e);by[c]=(by[c]||0)+e.amount});
+  const dot=CPT.assets.reduce((s,x)=>s+amortAt(x,b)-amortAt(x,a),0),ch=Object.entries(by).filter(([c])=>c!=='89').reduce((s,[,v])=>s+v,0),avIs=R.ca-R.co-ch-dot;
+  return{a,b,ca:R.ca,co:R.co,marge:R.ca-R.co,by,dot,ch,avIs,is:by['89'],net:avIs-by['89'],E:R.E,inv:R.E.filter(e=>e.kind==='invest'),perso:sum(R.E.filter(e=>e.kind==='perso'),'amount'),apports:sum(CPT.apports.filter(x=>x.t>=a&&x.t<b),'amount')}}
+/* tout ce qu’il faut pour une période : situation de clôture, situation d’ouverture, résultat, contrôles */
+function bilanOf(y,q){const[a,b]=bRange(y,q),s0=startT(),now=Date.now(),prov=b>now,T=prov?day0(now)+DAY:b,a2=Math.max(a,s0);
+  if(!s0||T<=s0)return{y,q,a,b,none:true};if(a>now)return{y,q,a,b,none:true,future:true};
+  const cl=sitAt(T),op=sitAt(a2),cr=crOf(a2,T);
+  const linked=new Set(CPT.assets.map(x=>x.eid).filter(Boolean)),invOut=cr.inv.filter(e=>!linked.has(e.id));
+  const exp=op.ok?op.sn+cr.apports-cr.perso+cr.net:null,ecart=exp!=null&&cl.ok?Math.round(cl.sn-exp):null;
+  return{y,q,a,b,a2,T,prov,cl,op,cr,invOut,ecart,capital:cl.sn-cr.net}}
+async function bEnsure(){const[a,b]=bRange(bper.y,bper.q),s0=startT()||a,p=bPrev(bper.y,bper.q),[pa]=bRange(p.y,p.q),from=Math.min(a,s0,pa)-366*DAY,k=from+'_'+b;
+  if(bLoaded===k||bBusy)return;bBusy=true;try{await ensureMonths(from,Math.min(b,Date.now()+DAY))}finally{bBusy=false}bLoaded=k;if(tab==='finance'&&fsub==='bilan')render()}
+const isOhada=()=>OHADA_C.includes(shop.country)||!shop.country;
+const smtOver=B=>{if(!['XOF','XAF'].includes(shop.cur||'XOF'))return false;const[a,b]=bRange(B.y,0),c=crOf(a,Math.min(b,Date.now()+DAY));return c&&c.ca>60e6};
+function vBilan(){
+  const years=[];{const y0=CPT.start?new Date(startT()).getFullYear():new Date().getFullYear()-1;for(let y=Math.max(y0,new Date().getFullYear()-4);y<=new Date().getFullYear();y++)years.push(y)}if(!years.includes(bper.y))bper.y=years[years.length-1];
+  const chips=`<div class="chips" role="group" aria-label="Année">${years.map(y=>`<button class="chip" data-act="bper" data-v="y${y}" aria-pressed="${bper.y===y}">${y}</button>`).join('')}</div><div class="chips" role="group" aria-label="Période">${[[0,'Année entière'],[1,'1er trimestre'],[2,'2e trimestre'],[3,'3e trimestre'],[4,'4e trimestre']].map(([v,l])=>`<button class="chip" data-act="bper" data-v="q${v}" aria-pressed="${bper.q===v}">${l}</button>`).join('')}</div>`;
+  if(!CPT.start)return`<section class="hero"><small>Bilan SYSCOHADA révisé · système minimal de trésorerie</small><div class="big" style="margin:8px 0;font-size:26px">Votre bilan annuel et trimestriel</div><small>Ce que l’entreprise possède, ce qu’elle doit, et son résultat, présentés selon le système comptable OHADA, en PDF.</small></section>
+   <div class="card"><p><b>Pour commencer, une seule fois :</b> indiquez la date de début et ce que vous aviez ce jour-là (argent en caisse, sur Mobile Money et en banque, valeur du stock, dettes). Ensuite, ajoutez votre matériel et vos emprunts s’il y en a.</p><p class="mute">Les ventes, le coût des marchandises, les dépenses, les dettes des clients et ce que vous devez aux fournisseurs sont déjà dans l’application : ils sont repris tout seuls.</p>
+   <div class="actions"><button class="btn main wide" data-act="bstart">Démarrer mon exercice</button></div></div>`;
+  if(bLoaded.split('_')[1]!==String(bRange(bper.y,bper.q)[1])||!bLoaded){bEnsure();return chips+'<div class="card"><p class="mute">Chargement des ventes de la période…</p></div>'}
+  const B=bilanOf(bper.y,bper.q),R=(lab,val,cls,note,strong)=>`<div class="pl-r${strong?' st':''}"><div><span>${lab}</span>${note?`<small>${note}</small>`:''}</div><b class="${cls||''}">${val}</b></div>`;
+  if(B.future)return chips+`<div class="card"><p>Cette période n’a pas encore commencé.</p></div>`;
+  if(B.none)return chips+`<div class="card"><p>Cette période se termine avant le début de votre exercice (${esc(dLong(startT()))}). Choisissez une période plus récente, ou changez la date de début dans « Chiffres de départ ».</p><div class="actions" style="justify-content:flex-start"><button class="btn" data-act="bstart">Chiffres de départ</button></div></div>`;
+  const{cl,cr}=B,ck=[];
+  if(!cl.cash)ck.push(['!','Argent disponible à saisir',`Comptez la caisse et notez les soldes Mobile Money et banque au ${esc(dLong(sitDay(B.T)))} : sans eux le bilan ne peut pas être juste.`,'bclose','Saisir']);
+  if(!cl.stOk)ck.push(['!','Valeur du stock à saisir','Le stock de cette date ne peut plus être reconstitué : notez la valeur de votre inventaire.','bclose','Saisir']);
+  if(B.invOut.length)ck.push(['!',B.invOut.length+' investissement'+(B.invOut.length>1?'s':'')+' hors du registre du matériel',esc(B.invOut.slice(0,3).map(e=>e.label+' ('+fmt(e.amount)+')').join(', '))+' : ajoutez-les pour calculer leur amortissement.','bassets','Ajouter']);
+  if(B.ecart)ck.push(['?','Écart de '+fmt(Math.abs(B.ecart))+' à expliquer',`Le bilan de clôture ${B.ecart>0?'dépasse':'est inférieur à'} ce qu’annoncent l’ouverture, le résultat, les apports et les retraits. Causes fréquentes : achats payés comptant non notés, caisse mal comptée, dépense oubliée, apport non noté.`,'bloans','Apports et emprunts']);
+  if(!B.op.ok&&B.a2>startT())ck.push(['i','Pas de contrôle d’ouverture','Les montants d’argent au '+esc(dLong(B.a2-DAY))+' n’ont pas été saisis : l’équilibre avec la période précédente ne peut pas être vérifié.']);
+  if(smtOver(B))ck.push(['!','Plafond du système minimal dépassé','Votre chiffre d’affaires de l’année dépasse 60 millions FCFA : la loi OHADA demande alors une comptabilité normale, tenue avec un comptable agréé.']);
+  if(!isOhada())ck.push(['i','Présentation OHADA',`Ce bilan suit le système OHADA. La présentation propre à ${esc(shop.country)} viendra plus tard.`]);
+  const ckH=ck.length?ck.map(([i,t,d,act,bl])=>`<div class="alert"><span class="ko-i" aria-hidden="true">${i}</span><div class="grow"><b>${t}</b><small class="mute" style="display:block">${d}</small></div>${act?`<button class="btn" data-act="${act}">${bl}</button>`:''}</div>`).join(''):`<div class="alert ok-a"><span class="ko-i" aria-hidden="true">✓</span><div class="grow"><b>Bilan équilibré et complet</b><small class="mute" style="display:block">Actif = passif, et la situation d’ouverture, le résultat, les apports et les retraits concordent.</small></div></div>`;
+  const cash=cl.cash||{c:0,m:0,b:0},na=v=>cl.cash?fmt(v):'à saisir';
+  return chips+`<section class="hero"><small>Bilan SYSCOHADA · système minimal de trésorerie · ${esc(bLabel(B.y,B.q))}</small><div class="big ${cr.net<0?'neg':''}" style="margin:8px 0">${fmt(Math.abs(cr.net))}</div><small>${cr.net>=0?'Bénéfice':'Perte'} de la période · ${B.prov?'situation provisoire au '+esc(dLong(Date.now())):'situation au '+esc(dLong(B.T-DAY))}</small></section>
+  <div class="bl-ck">${ckH}</div>
+  <div class="two-col"><div><h2>Actif : ce que l’entreprise possède</h2><div class="card pl bl-pl">
+   ${R('Matériel et équipements',fmt(cl.immo),'',cl.A.length?'Valeur d’achat '+fmt(cl.brut)+' − amortissements '+fmt(cl.am):'Aucun matériel enregistré')}
+   ${R('Stock de marchandises',fmt(cl.stock),'',cl.stOk?'Au prix d’achat · '+esc(cl.stSrc):'à saisir')}
+   ${R('Créances clients',fmt(cl.cli),'',cl.cr.length+' vente(s) à crédit non payée(s)')}
+   ${cl.oc?R('Autres créances',fmt(cl.oc)):''}
+   ${R('Banque',na(cash.b))}${R('Mobile Money',na(cash.m))}${R('Caisse (espèces)',na(cash.c))}
+   ${R('Total actif',fmt(cl.actif),'','',1)}</div></div>
+  <div><h2>Passif : comment c’est financé</h2><div class="card pl bl-pl">
+   ${R('Capital et compte de l’exploitant',fmt(B.capital),B.capital<0?'neg':'','Apports, résultats passés, retraits')}
+   ${R('Résultat de la période',fmt(cr.net),cr.net<0?'neg':'pos')}
+   ${R('Emprunts',fmt(cl.ln),'',CPT.loans.length?'Reste à rembourser':'Aucun emprunt')}
+   ${R('Fournisseurs',fmt(cl.fo),'',cl.su.length?cl.su.length+' fournisseur(s) à payer':'Rien à payer')}
+   ${cl.od?R('Autres dettes',fmt(cl.od),'','Impôts, salaires ou autres sommes dues'):''}
+   ${R('Total passif',fmt(cl.sn+cl.dettes),'','',1)}</div></div></div>
+  <h2>Compte de résultat</h2><div class="card pl bl-pl">
+   ${R('Ventes de marchandises',fmt(cr.ca),'','Compte 70 · retours déduits')}
+   ${R('− Coût d’achat des marchandises vendues',fmt(cr.co),'','Comptes 60 et 603')}
+   ${R('= Marge commerciale',fmt(cr.marge),cr.marge<0?'neg':'pos','',1)}
+   ${CPTS.filter(([c])=>c!=='89'&&cr.by[c]).map(([c])=>R('− '+esc(cptLab(c)),fmt(cr.by[c]))).join('')}
+   ${cr.dot?R('− Dotations aux amortissements (68)',fmt(cr.dot),'','Usure du matériel sur la période'):''}
+   ${cr.is?R('= Résultat avant impôt',fmt(cr.avIs),cr.avIs<0?'neg':'','',1)+R('− Impôt sur le résultat (89)',fmt(cr.is)):''}
+   ${R('= Résultat net',fmt(cr.net),cr.net<0?'neg':'pos','',1)}</div>
+  <div class="actions bl-act"><button class="btn main" data-act="bpdf">${ic('doc')}Télécharger le bilan en PDF</button><button class="btn" data-act="bshare">Partager le PDF</button><button class="btn" data-act="bclose">Argent et stock de clôture</button><button class="btn" data-act="bassets">Matériel et amortissements</button><button class="btn" data-act="bloans">Emprunts et apports</button><button class="btn" data-act="bclass">Classer les dépenses</button><button class="btn" data-act="bstart">Chiffres de départ</button></div>
+  <div class="note-fin">${ic('doc')}<p><b>Comment c’est calculé.</b> L’actif réunit ce que l’entreprise possède à la fin de la période. Les capitaux propres sont ce qui reste une fois les dettes retirées. Le stock est compté au prix d’achat, le matériel perd sa valeur chaque jour sur sa durée d’utilisation (amortissement linéaire). Les investissements et les retraits personnels ne sont pas des charges. Ce document est établi à partir de vos données : il ne remplace pas un comptable agréé quand la loi en demande un.</p></div>`}
+/* ---------- formulaires ---------- */
+const nf=(n,l,v,x='')=>field(n,l+' ('+cur().s+')',v==null||v===''?'':String(Math.round(v)),'number',x);
+function bStartForm(){const s=CPT.start||{},d0=s.d||(new Date().getFullYear()+'-01-01'),T0=+new Date(d0+'T00:00'),r=CPT.close[ymd(T0-DAY)]||{},st=r.stock!=null?{v:r.stock}:stockAt(T0)||{v:stockVal()};
+  modal('Chiffres de départ',`<p class="mute">À remplir une seule fois : ce que l’entreprise avait le jour où vous commencez à suivre votre bilan. En général le 1er janvier.</p>${field('d','Date de début',d0,'date','required')}
+   <h3 class="bl-h">Argent disponible ce jour-là</h3><div class="two"><div>${nf('c','Caisse (espèces)',r.c)}</div><div>${nf('m','Mobile Money',r.m)}</div></div>${nf('b','Banque',r.b)}
+   <h3 class="bl-h">Stock et dettes ce jour-là</h3>${nf('stock','Valeur du stock au prix d’achat',st.v)}<p class="mute">Proposé d’après vos articles. Corrigez si besoin.</p>${nf('od','Autres dettes (impôts, salaires dus…)',r.od)}
+   <p class="lot-note">Les dettes des clients et ce que vous devez aux fournisseurs sont repris tout seuls. Le capital de départ est calculé : ce que vous possédez moins ce que vous devez. Ajoutez ensuite votre matériel et vos emprunts.</p>`,
+   v=>{if(!/^\d{4}-\d\d-\d\d$/.test(v.d||'')){toast('Choisissez une date de début.');return false}const T=+new Date(v.d+'T00:00');if(CPT.start&&CPT.start.d!==v.d){const ok=CPT.close[ymd(startT()-DAY)];if(ok&&!CPT.close[ymd(T-DAY)])delete CPT.close[ymd(startT()-DAY)]}
+     CPT.start={d:v.d,t:Date.now()};CPT.close[ymd(T-DAY)]={c:num(v.c),m:num(v.m),b:num(v.b),stock:num(v.stock),od:num(v.od),t:Date.now(),by:user?.name||''};cptSave();audit('action','Bilan : chiffres de départ au '+v.d);bper.y=Math.max(bper.y,new Date(T).getFullYear());bLoaded='';render();toast('Chiffres de départ enregistrés.')},'Enregistrer');}
+function bCloseForm(){const B=bilanOf(bper.y,bper.q);if(B.none){toast('Choisissez une période après le début de votre exercice.');return}const T=B.T,k=sitKey(T),r=CPT.close[k]||{},st=stockAt(T);
+  modal('Argent et stock de clôture',`<p class="mute">Situation au <b>${esc(dLong(sitDay(T)))}</b>${B.prov?' (période en cours : situation provisoire)':''}. Comptez la caisse et regardez vos soldes Mobile Money et banque à cette date.</p>
+   <div class="two"><div>${nf('c','Caisse (espèces)',r.c)}</div><div>${nf('m','Mobile Money',r.m)}</div></div>${nf('b','Banque',r.b)}
+   ${nf('stock','Stock au prix d’achat (inventaire)',r.stock!=null?r.stock:st?st.v:'')}<p class="mute">${r.stock!=null?'Valeur saisie.':st?'Proposé : '+esc(st.src)+'. Corrigez avec votre inventaire si besoin.':'Le stock de cette date ne peut plus être calculé : notez la valeur de votre inventaire.'}</p>
+   <div class="two"><div>${nf('oc','Autres créances',r.oc)}</div><div>${nf('od','Autres dettes (impôts, salaires dus…)',r.od)}</div></div>`,
+   v=>{if([v.c,v.m,v.b].every(x=>String(x).trim()==='')){toast('Notez au moins un montant d’argent, même 0.');return false}CPT.close[k]={c:num(v.c),m:num(v.m),b:num(v.b),stock:String(v.stock).trim()===''?null:num(v.stock),oc:num(v.oc),od:num(v.od),t:Date.now(),by:user?.name||''};if(CPT.close[k].stock==null)delete CPT.close[k].stock;cptSave();audit('action','Bilan : clôture au '+k);render();toast('Chiffres de clôture enregistrés.')})}
+function bAssets(pre){const T=Date.now(),B=bilanOf(bper.y,bper.q),linked=new Set(CPT.assets.map(x=>x.eid).filter(Boolean)),todo=exps().filter(e=>e.kind==='invest'&&!linked.has(e.id)&&(!startT()||e.t>=startT()-366*DAY)).sort((a,b)=>b.t-a.t).slice(0,12);
+  const L=CPT.assets.slice().sort((a,b)=>a.d.localeCompare(b.d)).map(x=>`<div class="row"><div class="grow"><b>${esc(x.name)}</b><small>Acheté le ${esc(new Date(x.d+'T00:00').toLocaleDateString(LOC()))} · ${fmt(x.cost)} · ${x.years} an${x.years>1?'s':''} · valeur aujourd’hui ${fmt(x.cost-amortAt(x,T))}</small></div><button type="button" class="btn" data-act="bassetdel" data-id="${esc(x.id)}">Retirer</button></div>`).join('')||'<p class="mute">Aucun matériel enregistré.</p>';
+  const p=pre||{};
+  modal('Matériel et amortissements',`<p class="mute">Le matériel qui sert plusieurs années (congélateur, moto, ordinateur, étagères…) n’est pas une charge : il perd sa valeur petit à petit. C’est l’amortissement, calculé tout seul.</p>${L}
+   ${todo.length?`<h3 class="bl-h">Investissements notés dans les dépenses</h3>${todo.map(e=>`<div class="row"><div class="grow"><b>${esc(e.label)}</b><small>${esc(new Date(e.t).toLocaleDateString(LOC()))} · ${fmt(e.amount)}</small></div><button type="button" class="btn" data-act="bassetx" data-id="${esc(e.id)}">Ajouter</button></div>`).join('')}`:''}
+   <h3 class="bl-h">Ajouter un bien</h3>${field('name','Désignation',p.name||'','text','required maxlength="80" placeholder="Ex. : congélateur 300 L"')}<div class="two"><div>${field('d','Date d’achat',p.d||ymd(Date.now()),'date','required')}</div><div>${nf('cost','Prix d’achat',p.cost,'required')}</div></div>
+   <label for="f_ty">Type de bien</label><select id="f_ty" name="ty">${ASSET_T.map(([l,y],i)=>`<option value="${i}">${esc(l)} · ${y} ans</option>`).join('')}</select>${field('years','Durée d’utilisation (années)',p.years||'','number','placeholder="Laisser vide : durée du type choisi"')}<input type="hidden" name="eid" value="${esc(p.eid||'')}">`,
+   v=>{const c=num(v.cost),y=Math.round(num(v.years))||ASSET_T[+v.ty||0][1];if(!v.name.trim()||!c||!/^\d{4}-\d\d-\d\d$/.test(v.d||'')){toast('Notez la désignation, la date et le prix.');return false}
+     CPT.assets.push({id:newId(),name:v.name.trim(),d:v.d,cost:c,years:Math.min(50,Math.max(1,y)),eid:v.eid||undefined,t:Date.now()});cptSave();audit('action','Bilan : matériel ajouté · '+v.name.trim()+' · '+fmt(c));render();setTimeout(()=>bAssets());return false},'Ajouter le bien',true);
+  if(p.name){const f=$('#modal form');if(f&&f.years)f.years.focus()}}
+function bLoans(){const T=Date.now();
+  const L=CPT.loans.slice().sort((a,b)=>a.t-b.t).map(l=>`<div class="row"><div class="grow"><b>${esc(l.name)}</b><small>Reçu le ${esc(new Date(l.t).toLocaleDateString(LOC()))} · ${fmt(l.amount)} · reste ${fmt(loanAt(l,T+1))}</small></div><button type="button" class="btn" data-act="bloanpay" data-id="${esc(l.id)}">Remboursement</button><button type="button" class="btn" data-act="bloandel" data-id="${esc(l.id)}">Retirer</button></div>`).join('')||'<p class="mute">Aucun emprunt.</p>';
+  const A=CPT.apports.slice().sort((a,b)=>b.t-a.t).map(x=>`<div class="row"><div class="grow"><b>${fmt(x.amount)}</b><small>${esc(new Date(x.t).toLocaleDateString(LOC()))}${x.note?' · '+esc(x.note):''}</small></div><button type="button" class="btn" data-act="bapdel" data-id="${esc(x.id)}">Retirer</button></div>`).join('')||'<p class="mute">Aucun apport noté.</p>';
+  modal('Emprunts et apports',`<h3 class="bl-h">Emprunts (banque, microfinance, tontine, famille…)</h3>${L}<h3 class="bl-h">Apports de l’exploitant</h3><p class="mute">Argent personnel mis dans la boutique. Les retraits se notent dans les dépenses, nature « Retrait personnel du gérant ».</p>${A}<div class="actions" style="justify-content:flex-start"><button type="button" class="btn" data-act="bapport">＋ Apport</button></div>
+   <h3 class="bl-h">Nouvel emprunt</h3>${field('name','Prêteur','','text','required maxlength="60" placeholder="Ex. : microfinance, banque"')}<div class="two"><div>${field('d','Date de réception',ymd(Date.now()),'date','required')}</div><div>${nf('amount','Montant reçu','','required')}</div></div>`,
+   v=>{const a=num(v.amount);if(!v.name.trim()||!a){toast('Notez le prêteur et le montant.');return false}CPT.loans.push({id:newId(),name:v.name.trim(),t:+new Date(v.d+'T12:00')||Date.now(),amount:a,pays:[]});cptSave();audit('action','Bilan : emprunt noté · '+v.name.trim()+' · '+fmt(a));render();setTimeout(bLoans);return false},'Ajouter l’emprunt',true)}
+function bLoanPay(l){modal('Remboursement · '+l.name,`<p class="mute">Reste à rembourser : ${fmt(loanAt(l,Date.now()+1))}.</p>${field('d','Date',ymd(Date.now()),'date','required')}${nf('amount','Capital remboursé','','required')}${nf('int','Dont intérêts et frais (en plus)','')}<p class="mute">Les intérêts sont notés comme charge (frais financiers). Le capital remboursé n’est pas une charge.</p>`,
+  v=>{const a=num(v.amount),i=num(v.int),t=+new Date(v.d+'T12:00')||Date.now();if(!a&&!i)return false;if(a){l.pays=l.pays||[];l.pays.push({t,amount:a})}cptSave();if(i)doExpense('Intérêts d’emprunt · '+l.name,i,'exploitation',{cpt:'67'}).then(render);audit('action','Bilan : remboursement · '+l.name+' · '+fmt(a)+(i?' + intérêts '+fmt(i):''));render();setTimeout(bLoans);return false})}
+function bApport(){modal('Apport de l’exploitant',`${field('d','Date',ymd(Date.now()),'date','required')}${nf('amount','Montant','','required')}${field('note','Note (facultatif)','','text','maxlength="80"')}`,
+  v=>{const a=num(v.amount);if(!a)return false;CPT.apports.push({id:newId(),t:+new Date(v.d+'T12:00')||Date.now(),amount:a,note:v.note.trim()});cptSave();audit('action','Bilan : apport · '+fmt(a));render();setTimeout(bLoans);return false})}
+function bClass(){const[a,b]=bRange(bper.y,bper.q),E=exps().filter(e=>e.t>=a&&e.t<b&&(!e.kind||e.kind==='exploitation')).sort((x,y)=>y.t-x.t);
+  if(!E.length){toast('Aucune charge sur cette période.');return}
+  const o=c=>CPTS.map(([k,l])=>`<option value="${k}" ${k===c?'selected':''}>${esc(l)}</option>`).join('');
+  modal('Classer les dépenses',`<p class="mute">${esc(bLabel(bper.y,bper.q))} · chaque charge est rangée dans un compte SYSCOHADA. Le choix proposé vient du libellé : corrigez si besoin.</p><div class="bl-cls">${E.slice(0,300).map(e=>`<div class="bl-cl"><div><b>${esc(e.label)}</b><small>${esc(new Date(e.t).toLocaleDateString(LOC()))} · ${fmt(e.amount)}</small></div><select name="c_${esc(e.id)}" aria-label="Compte pour ${esc(e.label)}">${o(expCpt(e))}</select></div>`).join('')}</div>`,
+  v=>{const ch=new Set();for(const[k,m]of months())(m&&m.exp||[]).forEach(e=>{const c=v['c_'+e.id];if(c&&c!==expCpt(e)){e.cpt=c;ch.add(k)}});ch.forEach(k=>save(k));if(ch.size)audit('action','Bilan : dépenses classées');render();toast(ch.size?'Classement enregistré.':'Aucun changement.')},'Enregistrer',true)}
+/* ---------- PDF ---------- */
+function pdfBilan(B){const{cl,cr}=B,P0=bPrev(B.y,B.q),Bp=bilanOf(P0.y,P0.q),hasP=!Bp.none,W=595,H=842,M=40,pages=[],LG=logoImg();let o='',y=0;
+  const INK='0.133 0.149 0.31',MUT='0.37 0.38 0.5',BL='0.357 0.431 0.878',B2='0.49 0.373 0.851',LAV='0.957 0.953 0.996',LINE='0.86 0.87 0.95',WH='1 1 1',GOOD='0.1 0.55 0.33',BAD='0.8 0.2 0.2';
+  const P2=n=>n.toFixed(1),fm=v=>{if(v==null)return'—';v=Math.round(v);return(v<0?'−':'')+Math.abs(v).toLocaleString(LOC())};
+  const T=(x,yy,t,sz=9,bo=false,col=INK,al='l')=>{t=L(String(t));const w=mw(t,sz,bo);if(al==='r')x-=w;else if(al==='c')x-=w/2;o+=`BT /F${bo?2:1} ${sz} Tf ${col} rg ${P2(x)} ${P2(yy)} Td (${pdfEnc(t)}) Tj ET\n`};
+  const Rc=(x,yy,w,h,col)=>{o+=`${col} rg ${P2(x)} ${P2(yy)} ${P2(w)} ${P2(h)} re f\n`};
+  const Ln=(x1,y1,x2,y2,col=LINE,wd=.6)=>{o+=`${col} RG ${wd} w ${P2(x1)} ${P2(y1)} m ${P2(x2)} ${P2(y2)} l S\n`};
+  const lab=bLabel(B.y,B.q),dEnd=B.prov?dLong(Date.now()):dLong(B.T-DAY);
+  const foot=()=>{T(M,22,fitTxt(shop.name+' · Bilan SYSCOHADA (SMT) · '+lab,7,false,400),7,false,MUT);T(W-M,22,L('Page')+' '+(pages.length+1),7,false,MUT,'r')};
+  const newPage=()=>{if(o){foot();pages.push(o)}o='';Rc(0,H-6,W,6,BL);y=H-36};
+  newPage();
+  if(LG){const k=Math.min(46/LG.w,46/LG.h),w=LG.w*k,h=LG.h*k;o+=`q ${P2(w)} 0 0 ${P2(h)} ${P2(M)} ${P2(y-h+10)} cm /Im0 Do Q\n`}else{Rc(M,y-36,46,46,BL);T(M+23,y-18,initials(shop.name),14,true,WH,'c')}
+  const hx=M+58;T(hx,y-2,fitTxt(shop.name.toUpperCase(),14,true,250),14,true,INK);T(hx,y-16,fitTxt([shopPlace(shop),fullTel(shop)].filter(Boolean).join(' · '),8,false,250),8,false,MUT);if(shop.ifu||shop.rccm)T(hx,y-27,fitTxt([shop.rccm?'RCCM : '+shop.rccm:'',shop.ifu?'IFU / NIF : '+shop.ifu:''].filter(Boolean).join(' · '),7.5,false,250),7.5,false,MUT);
+  T(W-M,y-2,B.prov?'SITUATION PROVISOIRE':'ÉTATS FINANCIERS',12,true,B2,'r');T(W-M,y-16,fitTxt(lab,9,true,240),9,true,INK,'r');T(W-M,y-28,fitTxt('SYSCOHADA révisé · système minimal de trésorerie',7.5,false,240),7.5,false,MUT,'r');
+  y-=50;Ln(M,y,W-M,y,BL,1.2);y-=14;
+  T(M,y,fitTxt(`Période du ${new Date(B.a2).toLocaleDateString(LOC())} au ${new Date(sitDay(B.T)).toLocaleDateString(LOC())} · montants en ${cur().l} · comparaison : ${hasP?bLabel(P0.y,P0.q):'aucune'}`,8,false,W-2*M),8,false,MUT);y-=18;
+  const cN=W-M-6,cP=W-M-96,cC=M+300;
+  const sec=(title)=>{if(y<150)newPage();T(M,y,title,11,true,B2);y-=8;Rc(M,y-16,W-2*M,16,LAV);T(M+6,y-11,'RUBRIQUE',7.2,true,BL);T(cC,y-11,'COMPTES',7.2,true,BL);T(cP,y-11,hasP?'PÉRIODE PRÉC.':'',7.2,true,BL,'r');T(cN,y-11,'PÉRIODE',7.2,true,BL,'r');y-=18};
+  const row=(l,acc,v,vp,bold,k)=>{if(y<70)newPage();if(bold){Rc(M,y-14,W-2*M,14,'0.97 0.97 1')}else if(k%2)Rc(M,y-14,W-2*M,14,'0.985 0.985 1');T(M+6,y-10,fitTxt(l,8,!!bold,cC-M-14),8,!!bold);T(cC,y-10,acc||'',7.5,false,MUT);if(hasP)T(cP,y-10,fm(vp),8,!!bold,INK,'r');T(cN,y-10,fm(v),8,!!bold,v<0?BAD:INK,'r');y-=14};
+  const end=()=>{Ln(M,y,W-M,y,BL,.8);y-=22};
+  const pc=Bp.none?null:Bp.cl,pr=Bp.none?null:Bp.cr,pcash=pc&&pc.cash,cs=cl.cash;
+  sec('BILAN · ACTIF');let k=0;
+  row('Matériel et équipements (valeur d’achat)','21 à 24',cl.brut,pc&&pc.brut,0,k++);row('Amortissements cumulés','28',cl.am?-cl.am:0,pc&&(pc.am?-pc.am:0),0,k++);row('Actif immobilisé net','',cl.immo,pc&&pc.immo,1,k++);
+  row('Stock de marchandises','31',cl.stOk?cl.stock:null,pc&&(pc.stOk?pc.stock:null),0,k++);row('Créances clients','411',cl.cli,pc&&pc.cli,0,k++);if(cl.oc||(pc&&pc.oc))row('Autres créances','47',cl.oc,pc&&pc.oc,0,k++);
+  row('Banque','52',cs?cs.b:null,pcash?pcash.b:null,0,k++);row('Monnaie électronique (Mobile Money)','55',cs?cs.m:null,pcash?pcash.m:null,0,k++);row('Caisse','57',cs?cs.c:null,pcash?pcash.c:null,0,k++);
+  row('TOTAL ACTIF','',cl.actif,pc&&(pc.ok?pc.actif:null),1,k++);end();
+  sec('BILAN · PASSIF');k=0;
+  row('Capital et compte de l’exploitant','10, 101',B.capital,Bp.none?null:Bp.capital,0,k++);row('Résultat net de la période','13',cr.net,pr&&pr.net,0,k++);row('Capitaux propres','',cl.sn,pc&&(pc.ok?pc.sn:null),1,k++);
+  row('Emprunts','16',cl.ln,pc&&pc.ln,0,k++);row('Fournisseurs','401',cl.fo,pc&&pc.fo,0,k++);if(cl.od||(pc&&pc.od))row('Autres dettes (fiscales, sociales…)','42 à 47',cl.od,pc&&pc.od,0,k++);
+  row('TOTAL PASSIF','',cl.sn+cl.dettes,pc&&(pc.ok?pc.sn+pc.dettes:null),1,k++);end();
+  sec('COMPTE DE RÉSULTAT');k=0;
+  row('Ventes de marchandises','70',cr.ca,pr&&pr.ca,0,k++);row('Coût d’achat des marchandises vendues','60, 603',cr.co?-cr.co:0,pr&&(pr.co?-pr.co:0),0,k++);row('MARGE COMMERCIALE','',cr.marge,pr&&pr.marge,1,k++);
+  CPTS.filter(([c])=>c!=='89'&&(cr.by[c]||(pr&&pr.by[c]))).forEach(([c])=>row(cptLab(c).replace(/\s*\(\d+\)$/,''),c,-cr.by[c]||0,pr&&(-pr.by[c]||0),0,k++));
+  if(cr.dot||(pr&&pr.dot))row('Dotations aux amortissements','68',-cr.dot||0,pr&&(-pr.dot||0),0,k++);
+  row('RÉSULTAT AVANT IMPÔT','',cr.avIs,pr&&pr.avIs,1,k++);if(cr.is||(pr&&pr.is))row('Impôt sur le résultat','89',-cr.is||0,pr&&(-pr.is||0),0,k++);row('RÉSULTAT NET','13',cr.net,pr&&pr.net,1,k++);end();
+  /* notes annexes */
+  const table=(title,cols,rows,empty,tot)=>{if(y<130)newPage();T(M,y,title,10,true,B2);y-=8;
+    const head=()=>{Rc(M,y-16,W-2*M,16,LAV);cols.forEach(c=>T(c.x,y-11,c.h,7.2,true,BL,c.al||'l'));y-=18};head();
+    if(!rows.length){T(M+6,y-10,empty||'Néant.',8,false,MUT);y-=26;return}
+    rows.forEach((r,j)=>{if(y<64){newPage();head()}if(j%2)Rc(M,y-14,W-2*M,14,'0.985 0.985 1');cols.forEach((c,i)=>{const t=String(r[i]??'');T(c.x,y-10,c.w?fitTxt(t,8,false,c.w):t,8,false,INK,c.al||'l')});y-=14});
+    Ln(M,y,W-M,y,BL,.8);if(tot){y-=12;cols.forEach((c,i)=>{if(tot[i]!=null)T(c.x,y,String(tot[i]),8.2,true,INK,c.al||'l')})}y-=22};
+  const para=(t,sz=8.2)=>{wrapTxt(L(t),sz,false,W-2*M-12).forEach(l=>{if(y<60)newPage();T(M+6,y,l,sz,false,INK);y-=sz+3.5});y-=6};
+  newPage();T(M,y,'NOTES ANNEXES',12,true,B2);y-=20;
+  T(M,y,'1. Règles et méthodes',10,true,B2);y-=14;
+  para('États établis selon le système minimal de trésorerie (SMT) du SYSCOHADA révisé (Acte uniforme OHADA relatif au droit comptable et à l’information financière), à partir des données enregistrées dans Boutique Facile. Monnaie : '+cur().l+'.');
+  para('Ventes : factures et ventes au comptant ou à crédit, retours déduits. Stock : au coût d’achat ('+(cl.stSrc||'non disponible')+'). Matériel : coût d’achat, amortissement linéaire au jour près sur la durée d’utilisation. Créances clients : ventes à crédit non payées à la date de clôture. Fournisseurs : achats à crédit non payés. Argent disponible : soldes de caisse, Mobile Money et banque relevés à la clôture.');
+  para('Les investissements et les retraits personnels de l’exploitant ne sont pas des charges. Les capitaux propres égalent l’actif moins les dettes.');
+  table('2. Matériel et amortissements',[{h:'DÉSIGNATION',x:M+6,w:150},{h:'ACQUIS LE',x:M+162,w:60},{h:'DURÉE',x:M+230,w:40},{h:'VALEUR D’ACHAT',x:M+340,al:'r'},{h:'AMORT. CUMULÉS',x:M+425,al:'r'},{h:'VALEUR NETTE',x:W-M-6,al:'r'}],
+    cl.A.map(x=>{const a=amortAt(x,B.T);return[x.name,new Date(x.d+'T00:00').toLocaleDateString(LOC()),x.years+' an'+(x.years>1?'s':''),fm(x.cost),fm(a),fm(x.cost-a)]}),'Aucun matériel enregistré.',cl.A.length?['Total',null,null,fm(cl.brut),fm(cl.am),fm(cl.immo)]:null);
+  table('3. Emprunts',[{h:'PRÊTEUR',x:M+6,w:200},{h:'REÇU LE',x:M+212,w:70},{h:'MONTANT REÇU',x:M+390,al:'r'},{h:'RESTE DÛ',x:W-M-6,al:'r'}],CPT.loans.filter(l=>l.t<B.T).map(l=>[l.name,new Date(l.t).toLocaleDateString(LOC()),fm(l.amount),fm(loanAt(l,B.T))]),'Aucun emprunt.',CPT.loans.length?['Total',null,null,fm(cl.ln)]:null);
+  const byC={};cl.cr.forEach(({s,d})=>{const n=cName(s)||'Client sans nom';byC[n]=(byC[n]||0)+d});
+  table('4. Créances clients',[{h:'CLIENT',x:M+6,w:300},{h:'RESTE DÛ',x:W-M-6,al:'r'}],Object.entries(byC).sort((a,b)=>b[1]-a[1]).map(([n,v])=>[n,fm(v)]),'Aucune créance client.',cl.cr.length?['Total',fm(cl.cli)]:null);
+  table('5. Dettes fournisseurs',[{h:'FOURNISSEUR',x:M+6,w:300},{h:'RESTE À PAYER',x:W-M-6,al:'r'}],cl.su.sort((a,b)=>b.v-a.v).map(x=>[x.name,fm(x.v)]),'Aucune dette fournisseur.',cl.su.length?['Total',fm(cl.fo)]:null);
+  table('6. Variation des capitaux propres',[{h:'ÉLÉMENT',x:M+6,w:330},{h:'MONTANT',x:W-M-6,al:'r'}],[['Capitaux propres d’ouverture ('+new Date(B.a2-DAY).toLocaleDateString(LOC())+')',B.op.ok?fm(B.op.sn):'non disponible'],['+ Apports de l’exploitant',fm(cr.apports)],['− Retraits personnels de l’exploitant',fm(-cr.perso)],['+ Résultat net de la période',fm(cr.net)],['= Capitaux propres attendus',B.op.ok?fm(B.op.sn+cr.apports-cr.perso+cr.net):'—'],['Capitaux propres au bilan de clôture',cl.ok?fm(cl.sn):'—'],['Écart à expliquer',B.ecart!=null?fm(B.ecart):'—']]);
+  if(!cl.ok||B.ecart){if(y<90)newPage();T(M,y,'Points à vérifier',10,true,BAD);y-=14;if(!cl.cash)para('L’argent disponible à la clôture n’a pas été saisi : la trésorerie figure pour 0.');if(!cl.stOk)para('La valeur du stock à la clôture n’a pas pu être établie.');if(B.ecart)para('Écart de '+fmt(Math.abs(B.ecart))+' entre les capitaux propres attendus et le bilan de clôture : achats payés comptant non notés, caisse mal comptée, dépense ou apport oublié.')}
+  if(y<150)newPage();y-=6;para('Document établi à partir des données enregistrées dans Boutique Facile. Il ne remplace pas la signature d’un comptable agréé lorsque la loi l’exige (système normal, déclaration statistique et fiscale).',7.6);
+  y-=4;T(M,y,L('Arrêté le')+' '+new Date().toLocaleDateString(LOC())+(user?' · '+user.name:''),8.5,false,MUT);T(W-M,y,'Signature',8.5,false,MUT,'r');
+  if(autoSig()){o+=`0.09 0.125 0.369 RG 1.1 w 1 J 1 j\n`;user.sig.forEach(l=>{o+=l.map((p,i)=>`${P2(W-M-170+p[0]*168)} ${P2(y-66+(1-p[1])*56)} ${i?'l':'m'}`).join(' ')+' S\n'})}
+  Ln(W-M-170,y-70,W-M,y-70);
+  foot();pages.push(o);return makePdf(pages,LG?[LG]:[])}
+async function bPdf(share){const P0=bPrev(bper.y,bper.q),[pa]=bRange(P0.y,P0.q);await ensureMonths(Math.min(pa,startT()||pa)-366*DAY,Math.min(bRange(bper.y,bper.q)[1],Date.now()+DAY));
+  const B=bilanOf(bper.y,bper.q);if(B.none){toast('Cette période est avant le début de votre exercice.');return}
+  if(!B.cl.cash){toast('Notez d’abord l’argent disponible à la clôture.');bCloseForm();return}
+  let bytes;try{bytes=pdfBilan(B)}catch(e){console.warn(e);toast('Le bilan n’a pas pu être créé.');return}
+  const name='Bilan-'+(B.q?B.y+'-T'+B.q:B.y)+(B.prov?'-provisoire':'')+'.pdf';audit('action','Bilan PDF · '+bLabel(B.y,B.q));
+  if(share&&await shareBytes(bytes,name))return;await dlBytes(bytes,name)}
 
 /* ---------- module A : tableau de bord ---------- */
 function day0(t){const d=new Date(t);d.setHours(0,0,0,0);return+d}
@@ -6078,6 +6294,20 @@ document.addEventListener('click',e=>{
     case'editcli':cliForm(id);break;
     case'clipay':cliPay(id);break;
     case'newexp':expForm();break;
+    case'bper':{if(v[0]==='y')bper.y=+v.slice(1);else bper.q=+v.slice(1);render();break}
+    case'bstart':bStartForm();break;
+    case'bclose':bCloseForm();break;
+    case'bassets':bAssets();break;
+    case'bassetx':{const e=exps().find(x=>x.id===id);if(e)bAssets({name:e.label,d:ymd(e.t),cost:e.amount,eid:e.id});break}
+    case'bassetdel':confirmBtn(el,'Retirer ?',()=>{const x=CPT.assets.find(a=>a.id===id);CPT.assets=CPT.assets.filter(a=>a.id!==id);cptSave();if(x)audit('suppression','Bilan : matériel retiré · '+x.name);render();bAssets()});break;
+    case'bloans':bLoans();break;
+    case'bloanpay':{const l=CPT.loans.find(x=>x.id===id);if(l)bLoanPay(l);break}
+    case'bloandel':confirmBtn(el,'Retirer ?',()=>{const x=CPT.loans.find(a=>a.id===id);CPT.loans=CPT.loans.filter(a=>a.id!==id);cptSave();if(x)audit('suppression','Bilan : emprunt retiré · '+x.name);render();bLoans()});break;
+    case'bapport':bApport();break;
+    case'bapdel':confirmBtn(el,'Retirer ?',()=>{CPT.apports=CPT.apports.filter(a=>a.id!==id);cptSave();audit('suppression','Bilan : apport retiré');render();bLoans()});break;
+    case'bclass':bClass();break;
+    case'bpdf':bPdf(false);break;
+    case'bshare':bPdf(true);break;
     case'explabel':{const f=$('#modal form');if(f){f.label.value=v;f.amount.focus()}break}
     case'delexp':confirmBtn(el,'Supprimer ?',()=>{for(const[k,m]of months()){const x=m.exp.find(e=>e.id===id&&!e.del);if(x){x.del={t:Date.now(),by:user?.name||''};save(k);audit('suppression','Dépense supprimée (gardée dans l’historique) : '+(x.label||'')+' · '+fmt(x.amount)+' du '+dstr(x.t))}}render()});break;
     case'cancelsale':cancelForm(id);break;
