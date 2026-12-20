@@ -431,9 +431,10 @@ async function mediaDash(){const C=await cfg(),V=(await allVids()).filter(v=>!v.
   if(tr.blob>.8*BLOB_FREE.tr)al.push('Vercel Blob : environ '+pc(tr.blob,BLOB_FREE.tr)+' % de la lecture gratuite du mois (10 Go) utilisée.');
   if(kvP>.8*KV_FREE)al.push('Base Upstash : environ '+Math.round(kvP/1000)+' 000 opérations prévues ce mois, pour 500 000 gratuites. Passez-la en paiement à l’usage avec un plafond.');
   if(!MD.on()&&V.length)al.push('Cloudflare R2 n’est pas encore relié : les nouvelles vidéos vont encore chez Vercel Blob.');
+  const cs=MD.on()?await MD.corsState(L):'';
   const MU=await L.kv1('HGETALL','bf:mused')||[],top=[];for(let i=0;i<MU.length;i+=2)top.push({sid:MU[i],b:+MU[i+1]||0});top.sort((x,y)=>y.b-x.b);
   const CR=await crAll();for(const t of top.slice(0,15)){if(isCr(t.sid)){const c=CR[t.sid];t.name=c?c.name||'Créateur':'Créateur';t.lim=spaceOf({cr:1},C)}else{const r=await L.getShop(t.sid);t.name=r?r.name||'':'';t.plan=r?L.effPlan(r):'';t.lim=r?spaceOf(r,C):0}}
-  return{r2:MD.on(),pub:MD.on()?MD.pub():'',blob:blobOk(),st,img,tr,views,kv:{today:kvT,month:kvM,proj:kvP,free:KV_FREE},free:{blobSt:BLOB_FREE.st,blobTr:BLOB_FREE.tr},cost,alerts:al,top:top.slice(0,15),sq:C.sq,left:await migLeft()}}
+  return{r2:MD.on(),cors:cs,pub:MD.on()?MD.pub():'',blob:blobOk(),st,img,tr,views,kv:{today:kvT,month:kvM,proj:kvP,free:KV_FREE},free:{blobSt:BLOB_FREE.st,blobTr:BLOB_FREE.tr},cost,alerts:al,top:top.slice(0,15),sq:C.sq,left:await migLeft()}}
 /* fichiers encore hors de R2 : vidéos chez Vercel Blob, miniatures et photos dans la base */
 async function migLeft(){const V=(await allVids()).filter(v=>!v.cf&&!v.r2&&!v.mige&&v.url&&urlOk(v.url));const p=+(await L.kv1('HLEN','bf:vidp').catch(()=>0))||0;const c=JSON.parse(await L.kv1('GET','bf:mmig')||'{}');return{vids:V.length,posters:p,shops:c.done?0:1}}
 async function migrateOne(){
