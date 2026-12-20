@@ -1401,10 +1401,11 @@ function vSlide(v,k){const lk=VLK().includes(v.id),sh=v.shop,I=vIts(v),lg=(v.b||
     <button type="button" class="vab a3" data-act="vshare" data-k="${k}" aria-label="Partager">${ico('share')}</button>
     <button type="button" class="vab a4 vsnd2" data-act="vsnd" aria-label="Son">${ico(VMUTE?'mute':'vol')}</button>
     <button type="button" class="vab a5 vrp" data-act="vrep" data-k="${k}" aria-label="Signaler la vidéo">${VRPI}</button></div>
-   <div class="vtxt"><div class="vchip"><button type="button" class="vchip-b" data-act="vshop" data-k="${k}" aria-label="Voir la boutique ${esc(sh.name)}"><span class="vring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100"/><circle class="rf" cx="22" cy="22" r="20" pathLength="100"/></svg><span class="vlg">${sh.logo?`<img src="${esc(sh.logo)}" alt="">`:esc(ini(sh.name))}</span></span><span class="vnm"><b>${sh.cr?'🎥 ':''}${esc(sh.name)}${sh.vf?' <span class="vfb" title="Vendeur vérifié par Boutique Facile">✔</span>':''}</b>${sh.city?`<small>${esc(sh.city.split(',').pop().trim())}</small>`:''}</span></button>${fol?'':`<button type="button" class="vfol" data-act="vfol" data-k="${k}" aria-label="S’abonner à ${esc(sh.name)}">＋</button>`}</div>${v.sp||(v.cat&&v.cat!=='pub')?`<span class="vtags">${v.sp?'<span class="vsp">Sponsorisé</span>':''}${v.cat&&v.cat!=='pub'?`<span class="vcat">${VCATN[v.cat]}</span>`:''}</span>`:''}${v.ttl?`<b class="vttl">${esc(v.ttl)}</b>`:''}${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:''}</div>
+   <div class="vtxt">${v.ttl?`<b class="vttl">${esc(v.ttl)}</b>`:''}${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:''}</div>
    <div class="vcpt"><span class="vcpt-h" aria-hidden="true"></span>
     ${I.length?`<div class="vcpt-t"><b>Sur le comptoir · ${I.length} ${I.length>1?'articles':'article'}</b></div><div class="vcds">${I.map((i,j)=>vCardH(v,k,i,j)).join('')}${I.length>2?`<button type="button" class="vcpt-all" data-act="vall" data-k="${k}">${ico('list')}Tout voir</button>`:''}</div>`
     :`<div class="vbtn">${v.wa?`<button type="button" class="btn main vgo-wa" data-act="vcontact" data-k="${k}">💬 Contacter</button>`:''}${sh.cr?(VOWN?'':`<button type="button" class="btn ${v.wa?'lt':'main'} vgo-sh" data-act="vshop" data-k="${k}">▶ Ses vidéos</button>`):`<button type="button" class="btn ${v.wa?'lt':'main'} vgo-sh" data-act="vshop" data-k="${k}">${ico('bag')}Voir la boutique</button>`}</div>`}</div>
+   <div class="vfoot"><div class="vchip"><button type="button" class="vchip-b" data-act="vshop" data-k="${k}" aria-label="Voir la boutique ${esc(sh.name)}"><span class="vring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100"/><circle class="rf" cx="22" cy="22" r="20" pathLength="100"/></svg><span class="vlg">${sh.logo?`<img src="${esc(sh.logo)}" alt="">`:esc(ini(sh.name))}</span></span><span class="vnm"><b>${sh.cr?'🎥 ':''}${esc(sh.name)}${sh.vf?' <span class="vfb" title="Vendeur vérifié par Boutique Facile">✔</span>':''}</b>${sh.city?`<small>${esc(sh.city.split(',').pop().trim())}</small>`:''}</span></button>${fol?'':`<button type="button" class="vfol" data-act="vfol" data-k="${k}" aria-label="S’abonner à ${esc(sh.name)}">＋</button>`}</div>${v.sp||(v.cat&&v.cat!=='pub')?`<span class="vtags">${v.sp?'<span class="vsp">Sponsorisé</span>':''}${v.cat&&v.cat!=='pub'?`<span class="vcat">${VCATN[v.cat]}</span>`:''}</span>`:''}</div>
    ${I.length?`<div class="vbuyw">${vBuyH(v,k,0)}</div>`:''}
    ${lg?'<span class="vtm">0:00</span>':''}<div class="vprog" data-act="vseek" data-k="${k}"><i></i></div></div></section>`}
 const vT=s=>{s=Math.max(0,Math.floor(+s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
@@ -2043,6 +2044,18 @@ addEventListener('popstate',onPop);route()}
 .vs.cpt .varc:not(:has(.a2)) .a4{right:18px;bottom:92px}.vs.cpt .varc:not(:has(.a2)) .a5{right:36px;bottom:132px}
 .vs.cpt.vlong .vtm{top:auto;bottom:calc(var(--cph) + 4px + env(safe-area-inset-bottom));right:12px}
 @media(min-width:900px){#vf .vf-cats{left:calc(50% - 50dvh * 9 / 16 + 46px);right:auto;max-width:calc(100dvh * 9 / 16 - 130px)}}
+.vs.cpt{--cph:110px}.vs.cpt.noit{--cph:96px}
+.vs.cpt .vcpt{bottom:calc(46px + env(safe-area-inset-bottom));padding:0}
+.vs.cpt .vcpt .vbtn{justify-content:center}
+.vs.cpt .vfoot{position:absolute;left:12px;right:12px;bottom:calc(8px + env(safe-area-inset-bottom));z-index:4;display:flex;align-items:center;gap:8px;min-width:0;text-shadow:0 1px 4px rgba(0,0,0,.55)}
+.vs.cpt .vfoot .vchip{position:static;margin:0;min-width:0}.vs.cpt .vfoot .vchip-b{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;padding:0;gap:7px}
+.vs.cpt .vfoot .vnm b{font-size:13px;font-weight:600}.vs.cpt .vfoot .vnm small{font-size:10.5px}
+.vs.cpt .vfoot .vchip .vfol{width:auto;height:22px;line-height:20px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:600;background:none;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.75)}.vs.cpt .vfoot .vchip .vfol::after{content:' Suivre';font-size:11px}
+.vs.cpt .vfoot .vtags{display:flex;gap:5px;flex:none}.vs.cpt .vfoot .vsp{position:static;display:inline-flex;align-items:center;line-height:1.3;font-size:9.5px;font-weight:600;letter-spacing:.05em;padding:2px 7px;border-radius:999px;text-transform:uppercase;background:rgba(239,90,54,.85);text-shadow:none}
+.vs.cpt .vfoot .vcat{margin:0;font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:999px;background:rgba(14,15,30,.38);text-shadow:none}
+/* boutons sans article (Ses vidéos, Contacter, Voir la boutique) : centrés, fins, en verre */
+.vs.cpt .vcpt .vbtn .btn{height:38px;padding:0 18px;font-size:12.5px;font-weight:600;letter-spacing:.02em;border-radius:999px;gap:7px}
+.vs.cpt .vcpt .vbtn .btn.main{background:linear-gradient(135deg,rgba(255,255,255,.96),rgba(240,236,255,.9));color:#171a2e;box-shadow:0 8px 22px -10px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.6)}
 @media(prefers-reduced-motion:reduce){.vs.cpt .vab,.vs.cpt .vcpt,.vs.cpt .vbuyw.sw{animation:none}.vs.cpt .vring .rf{transition:none}}
 </style>
 </body></html>
