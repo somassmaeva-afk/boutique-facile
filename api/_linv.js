@@ -19,8 +19,19 @@ function lotTake(p,q){if(!Array.isArray(p.lots)||!p.lots.length)return;let left=
 /* prix d'achat moyen des premiers lots (comme fifoCost de la caisse) */
 function fifo(p,q){const L2=Array.isArray(p.lots)?p.lots:[];if(!L2.length)return+p.cost||0;let left=q,c=0;for(const l of L2){if(left<=0)break;const t=Math.min(Math.max(0,+l.qty||0),left);c+=t*(+l.cost||0);left=r4(left-t)}
   if(left>0)c+=left*(+L2[L2.length-1].cost||+p.cost||0);return q?Math.round(c/q*100)/100:+p.cost||0}
+/* cachet de la boutique : le même que celui des factures de la caisse (rubrique Cachet de Pro), titre par défaut */
+const FEM=new Set('jacqueline marie fatou fatoumata aicha aissatou awa adjoa akossiwa afi afiavi ami amina aminata mariam mariama fatima rose grace esther ruth sarah nadia olga judith bernadette abla ablavi ayaba edwige gisele josiane pelagie florence christelle chantal brigitte sylvie sandrine nathalie celine pauline claudine viviane yvonne yvette odile odette elise eugenie henriette therese irene ines laure laurence lucie madeleine martine monique nicole simone solange suzanne valerie victoire vivienne carine clarisse clementine colette denise diane dorothee emilie estelle flora francine gloria helene huguette jeanne josephine julienne justine larissa leontine lydie mireille nadege noelie octavie prisca prudence rachelle reine rosine sabine sonia stephanie tatiana ursule veronique zenabou zita hortense blandine berthe albertine adele agathe alice anne annette antoinette bella benedicte carole catherine cecile charlotte delphine eleonore elodie emma evelyne felicite germaine honorine isabelle jocelyne joelle juliette lea marguerite marthe micheline nana oceane perpetue regine roseline seraphine sophie therese'.split(' '));
+const nrm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function guessGenre(n){const w=nrm(n).split(/[\s-]+/).filter(Boolean);if(w.some(x=>x==='mme'||x==='madame'||x==='mlle'||FEM.has(x)||/(ine|ette|elle|ienne|iane|ise|ette)$/.test(x)))return'f';return'm'}
+async function stampOf(ns){try{const T=JSON.parse(await L.kv1('HGET',ns+':d','team')||'null'),b=T&&T.shop;if(!isO(b))return null;const st=isO(b.stamp)?b.stamp:{};
+  const own=(Array.isArray(T.users)?T.users:[]).find(u=>isO(u)&&u.id===b.uid),g=st.genre||guessGenre(own&&own.name),def=st.def||'gerant';
+  const role=def==='directrice'?(g==='f'?'La directrice':'Le directeur'):(g==='f'?'La gérante':'Le gérant');
+  const tel=b.tel?((b.telCode&&!/^\+/.test(b.tel)?'+'+b.telCode+' ':'')+b.tel):'';
+  return{name:s(st.name||b.name,40).toUpperCase(),band:s(st.band||b.act||(Array.isArray(b.acts2)&&b.acts2[0])||'Vente et Prestations de Services',60),tel1:s(st.tel1||tel,30),tel2:s(st.tel2,30),role}}catch(e){return null}}
+/* signature tracée au doigt : des traits de points [x,y] entre 0 et 1 ; au plus 60 traits, 2 000 points en tout */
+function sigOk(v){if(!Array.isArray(v))return[];const out=[];let n=0;for(const l of v.slice(0,60)){if(!Array.isArray(l))continue;const t=[];for(const p of l.slice(0,400)){if(!Array.isArray(p)||n>=2000)break;const x=+p[0],y=+p[1];if(!(x>=0&&x<=1&&y>=0&&y<=1))continue;t.push([Math.round(x*1e3)/1e3,Math.round(y*1e3)/1e3]);n++}if(t.length)out.push(t)}return out}
 /* crée la facture d'une commande remise ; renvoie {no} ou null (déjà faite, rien à faire, erreur) */
-async function make(ns,sid,o,C){if(!on()||!isO(o)||isO(o.lsale)||isO(o.esc))return null;
+async function make(ns,sid,o,C,sg){if(!on()||!isO(o)||isO(o.lsale)||isO(o.esc))return null;
   const n=+(await L.kv1('INCR','bf:lseq:'+sid)),no='L-'+String(n).padStart(4,'0'),now=Date.now(),pay=o.rem&&o.rem.pay==='mobile'?'Mobile Money':'Espèces';
   const by=s(C.name,50)+' (livreur)';
   /* 1. stock : quantité, mouvement « vente », lots ; prix d'achat repris pour le bénéfice */
@@ -37,12 +48,13 @@ async function make(ns,sid,o,C){if(!on()||!isO(o)||isO(o.lsale)||isO(o.esc))retu
   const sale={id:rid(),no,t:now,items,desc:('Commande en ligne '+(o.no||'')+' · livrée par '+s(C.name,50)).slice(0,240),sub,disc:Math.max(0,Math.round(sub-(+o.total||sub))),total:Math.round(+o.total||sub),
     cost:items.reduce((a,i)=>a+i.qty*(+i.cost||0),0),pay,client:{name:s(c.name,60),tel:s(c.tel,30),adr:s(c.adr,160),mail:'',ifu:''},recu:0,by,
     liv:{cid:C.cid,name:s(C.name,60),oid:o.id,st:'att'},mk:o.id};
+  const stamp=await stampOf(ns),sig={client:sigOk(sg&&sg.client),seller:sigOk(sg&&sg.seller)};if(stamp)sale.stamp=stamp;if(sig.client.length||sig.seller.length)sale.sig=sig;
   const okM=await L.update(ns+':d',ns+':r',sid+'_m'+mkey(now),raw=>{let M;try{M=JSON.parse(raw||'null')}catch(e){M=null}if(!isO(M))M={sales:[],exp:[],seq:0};M.sales=Array.isArray(M.sales)?M.sales:[];
     if(M.sales.some(x=>isO(x)&&x.no===no))return;M.sales.push(sale);return JSON.stringify(M)});
   if(!okM)return null;
   /* 3. la commande garde le lien vers sa facture */
-  const lsale={no,t:now,m:mkey(now),pay,by:s(C.name,60)};
+  const lsale={no,t:now,m:mkey(now),pay,by:s(C.name,60),...(stamp?{stamp}:{}),...(sale.sig?{sg:1}:{})};
   await L.update(ns+':d',ns+':r',sid+'_orders',raw=>{let O;try{O=JSON.parse(raw||'null')}catch(e){O=null}const x=O&&Array.isArray(O.list)&&O.list.find(z=>isO(z)&&z.id===o.id);if(!x||isO(x.lsale))return;
     x.lsale=lsale;x.h=[...(Array.isArray(x.h)?x.h:[]),{st:'facture',t:now,by,n:'Facture '+no}].slice(-40);return JSON.stringify(O)});
   return{no,sale}}
-module.exports={on,make,mkey};
+module.exports={on,make,mkey,sigOk,stampOf};
