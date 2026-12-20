@@ -1395,13 +1395,13 @@ function vBuyH(v,k,j){const i=vIts(v)[j]||v.item;if(!i)return'';const inCart=vIn
 function vCardH(v,k,i,j){const sh=v.shop;return`<button type="button" class="vcd${j===0?' on':''}${i.avail>0?'':' out'}" data-act="vitem" data-k="${k}" data-j="${j}"><span class="vcd-im">${i.img?`<img src="${esc(i.img)}" alt="" loading="lazy">`:esc(ini(i.name))}</span><span class="vcd-x"><b>${esc(i.name)}</b><span class="vcd-p">${vfmt(i.price,sh.cur)}${i.old?`<s>${vfmt(i.old,sh.cur)}</s>`:''}</span></span></button>`}
 function vSlide(v,k){const lk=VLK().includes(v.id),sh=v.shop,I=vIts(v),lg=(v.b||v.dur)-(v.a||0)>90,fol=FOL().includes(sh.id);
   return`<section class="vs cpt paused${lg?' vlong':''}${I.length?'':' noit'}" data-k="${k}" data-id="${esc(v.id)}"><div class="vw">${v.poster?`<div class="vbg" style="background-image:url('${esc(v.poster)}')"></div>`:''}<video playsinline webkit-playsinline loop muted preload="none" ${v.poster?`poster="${esc(v.poster)}"`:''} data-src="${esc(v.hls&&VHLS()?v.hls:v.url)}"></video>
-   <div class="vgr"></div><span class="vpl">${ico('play')}</span><span class="vbig">❤️</span><span class="vld" aria-hidden="true"></span>${v.sp?'<span class="vsp">Sponsorisé</span>':''}
-   <div class="vchip"><button type="button" class="vchip-b" data-act="vshop" data-k="${k}" aria-label="Voir la boutique ${esc(sh.name)}"><span class="vring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100"/><circle class="rf" cx="22" cy="22" r="20" pathLength="100"/></svg><span class="vlg">${sh.logo?`<img src="${esc(sh.logo)}" alt="">`:esc(ini(sh.name))}</span></span><span class="vnm"><b>${sh.cr?'🎥 ':''}${esc(sh.name)}${sh.vf?' <span class="vfb" title="Vendeur vérifié par Boutique Facile">✔</span>':''}</b>${sh.city?`<small>${esc(sh.city.split(',').pop().trim())}</small>`:''}</span></button>${fol?'':`<button type="button" class="vfol" data-act="vfol" data-k="${k}" aria-label="S’abonner à ${esc(sh.name)}">＋</button>`}</div>
+   <div class="vgr"></div><span class="vpl">${ico('play')}</span><span class="vbig">❤️</span><span class="vld" aria-hidden="true"></span>
    <div class="varc"><button type="button" class="vab a1 vlk${lk?' on':''}" data-act="vlike" data-k="${k}" aria-label="J’aime">${ico('heart')}<span>${kfmt(v.l)}</span></button>
     ${v.nocm?'':`<button type="button" class="vab a2 vcmb" data-act="vcm" data-k="${k}" aria-label="Commentaires">${VCMI}<span>${kfmt(v.m||0)}</span></button>`}
     <button type="button" class="vab a3" data-act="vshare" data-k="${k}" aria-label="Partager">${ico('share')}</button>
-    <button type="button" class="vab a4 vrp" data-act="vrep" data-k="${k}" aria-label="Signaler la vidéo">${VRPI}</button></div>
-   <div class="vtxt">${v.cat&&v.cat!=='pub'?`<span class="vcat">${VCATN[v.cat]}</span>`:''}${v.ttl?`<b class="vttl">${esc(v.ttl)}</b>`:''}${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:''}</div>
+    <button type="button" class="vab a4 vsnd2" data-act="vsnd" aria-label="Son">${ico(VMUTE?'mute':'vol')}</button>
+    <button type="button" class="vab a5 vrp" data-act="vrep" data-k="${k}" aria-label="Signaler la vidéo">${VRPI}</button></div>
+   <div class="vtxt"><div class="vchip"><button type="button" class="vchip-b" data-act="vshop" data-k="${k}" aria-label="Voir la boutique ${esc(sh.name)}"><span class="vring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="20" pathLength="100"/><circle class="rf" cx="22" cy="22" r="20" pathLength="100"/></svg><span class="vlg">${sh.logo?`<img src="${esc(sh.logo)}" alt="">`:esc(ini(sh.name))}</span></span><span class="vnm"><b>${sh.cr?'🎥 ':''}${esc(sh.name)}${sh.vf?' <span class="vfb" title="Vendeur vérifié par Boutique Facile">✔</span>':''}</b>${sh.city?`<small>${esc(sh.city.split(',').pop().trim())}</small>`:''}</span></button>${fol?'':`<button type="button" class="vfol" data-act="vfol" data-k="${k}" aria-label="S’abonner à ${esc(sh.name)}">＋</button>`}</div>${v.sp||(v.cat&&v.cat!=='pub')?`<span class="vtags">${v.sp?'<span class="vsp">Sponsorisé</span>':''}${v.cat&&v.cat!=='pub'?`<span class="vcat">${VCATN[v.cat]}</span>`:''}</span>`:''}${v.ttl?`<b class="vttl">${esc(v.ttl)}</b>`:''}${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:''}</div>
    <div class="vcpt"><span class="vcpt-h" aria-hidden="true"></span>
     ${I.length?`<div class="vcpt-t"><b>Sur le comptoir · ${I.length} ${I.length>1?'articles':'article'}</b></div><div class="vcds">${I.map((i,j)=>vCardH(v,k,i,j)).join('')}${I.length>2?`<button type="button" class="vcpt-all" data-act="vall" data-k="${k}">${ico('list')}Tout voir</button>`:''}</div>`
     :`<div class="vbtn">${v.wa?`<button type="button" class="btn main vgo-wa" data-act="vcontact" data-k="${k}">💬 Contacter</button>`:''}${sh.cr?(VOWN?'':`<button type="button" class="btn ${v.wa?'lt':'main'} vgo-sh" data-act="vshop" data-k="${k}">▶ Ses vidéos</button>`):`<button type="button" class="btn ${v.wa?'lt':'main'} vgo-sh" data-act="vshop" data-k="${k}">${ico('bag')}Voir la boutique</button>`}</div>`}</div>
@@ -1444,7 +1444,7 @@ function vWatch(s,v){const vd=s.querySelector('video'),rf=s.querySelector('.vrin
   let last=0,tm=null;vd.parentNode.addEventListener('click',e=>{if(e.target.closest('[data-act]'))return;const now=Date.now();
     if(now-last<300){clearTimeout(tm);last=0;const b=s.querySelector('.vbig');b.classList.remove('go');void b.offsetWidth;b.classList.add('go');if(!VLK().includes(v.id))vLike(+s.dataset.k,true);return}
     last=now;tm=setTimeout(()=>{if(vd.paused){vd.muted=VMUTE;vd.play().catch(()=>{})}else if(VMUTE){VMUTE=false;vSnd();toast('🔊 Son activé')}else vd.pause()},280)})}
-function vSnd(){const b=$('#vf .vsnd');if(b)b.innerHTML=ico(VMUTE?'mute':'vol')+(VMUTE?'Activer le son':'Son activé');document.querySelectorAll('#vf video').forEach(x=>x.muted=VMUTE)}
+function vSnd(){const b=$('#vf .vsnd');if(b)b.innerHTML=ico(VMUTE?'mute':'vol')+(VMUTE?'Activer le son':'Son activé');document.querySelectorAll('#vf .vsnd2').forEach(x=>{x.innerHTML=ico(VMUTE?'mute':'vol');x.classList.toggle('on',!VMUTE)});document.querySelectorAll('#vf video').forEach(x=>x.muted=VMUTE)}
 function vLike(k,force){const v=(VF||[])[k];if(!v)return;const L0=VLK(),on=force||!L0.includes(v.id);const n=L0.filter(x=>x!==v.id);if(on)n.push(v.id);lsS('mk:vlk',n.slice(-500));
   v.l=Math.max(0,(v.l||0)+(on?1:-1));const b=document.querySelector(`.vs[data-k="${k}"] .vlk`);if(b){b.classList.toggle('on',on);b.classList.remove('pop');void b.offsetWidth;b.classList.add('pop');b.querySelector('span').textContent=kfmt(v.l)}
   if(navigator.vibrate)navigator.vibrate(12);vapi('like',{id:v.id,d:DID(),on:on?1:0},true).then(j=>{v.l=j.l;if(b)b.querySelector('span').textContent=kfmt(j.l)}).catch(()=>{})}
@@ -2020,6 +2020,29 @@ addEventListener('popstate',onPop);route()}
 #vf .vf-top .vpub{height:36px;padding:0 12px;font-size:12px;font-weight:600}
 #vf .vf-cats{top:calc(52px + env(safe-area-inset-top));gap:6px;padding:0 10px}#vf .vf-cats button{font-size:12px;font-weight:600;padding:6px 11px;background:rgba(14,15,30,.3);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}#vf .vf-cats button.on{background:rgba(255,255,255,.92);color:#171a2e}
 @media(max-width:440px){#vf .vf-top .vsnd{font-size:0;gap:0;width:36px;padding:0;justify-content:center}#vf .vf-top .vpub{width:36px;height:36px;padding:0;font-size:19px}}
+/* ---------- écran vidéo, version épurée : une seule ligne fine en haut, la boutique descend avec le texte ---------- */
+#vf .vf-top{padding:calc(6px + env(safe-area-inset-top)) 8px 0;gap:6px;height:calc(42px + env(safe-area-inset-top));box-sizing:border-box;background:linear-gradient(to bottom,rgba(0,0,0,.32),transparent);align-items:center}
+#vf .vf-top .vf-ttl,#vf .vf-top .vsnd{display:none}#vf .vf-top .sp{flex:1}
+#vf .vf-top .vx,#vf .vf-top .vsrb,#vf .vf-top .vpub{width:34px;height:34px;padding:0;border-radius:50%;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;display:grid;place-items:center;filter:drop-shadow(0 1px 3px rgba(0,0,0,.55))}
+#vf .vf-top .vx svg,#vf .vf-top .vsrb svg{width:20px;height:20px;stroke-width:1.8}
+#vf .vf-top .vpub{font-size:0;color:#fff;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.9);width:30px;height:30px;margin-left:2px}#vf .vf-top .vpub::before{content:'';width:12px;height:12px;background:linear-gradient(#fff,#fff) center/12px 1.8px no-repeat,linear-gradient(#fff,#fff) center/1.8px 12px no-repeat}#vf .vf-top .vpub span{display:none}
+#vf .vf-cats{top:calc(6px + env(safe-area-inset-top));left:46px;right:84px;height:34px;align-items:center;gap:2px;padding:0;-webkit-mask-image:linear-gradient(to right,#000 88%,transparent);mask-image:linear-gradient(to right,#000 88%,transparent)}
+#vf .vf-cats button{background:none!important;backdrop-filter:none;-webkit-backdrop-filter:none;color:rgba(255,255,255,.72);font-size:13px;font-weight:500;letter-spacing:.01em;padding:6px 8px;border-radius:0;text-shadow:0 1px 3px rgba(0,0,0,.6);position:relative;box-shadow:none;border:0}
+#vf .vf-cats button.on{color:#fff!important;font-weight:700}#vf .vf-cats button.on::after{content:'';position:absolute;left:50%;bottom:1px;width:14px;height:2px;margin-left:-7px;border-radius:2px;background:#fff}
+#vf .vf-cats .vlchip{background:#e5384f!important;color:#fff;border-radius:999px;padding:3px 8px;font-size:11px;font-weight:700;text-shadow:none}
+#vf .vf-cats .vsubme{border-radius:999px;padding:4px 10px;font-size:11.5px}
+.vs.cpt .vgr{background:linear-gradient(to bottom,rgba(0,0,0,.28) 0,transparent 10%,transparent 66%,rgba(0,0,0,.5) 100%)}
+.vs.cpt .vtxt .vchip{position:static;max-width:100%;margin-bottom:3px}
+.vs.cpt .vtxt .vchip-b{background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;padding:0;gap:7px}
+.vs.cpt .vtxt .vnm b{font-size:13px;font-weight:600}.vs.cpt .vtxt .vnm small{font-size:10.5px}
+.vs.cpt .vtxt .vchip .vfol{width:auto;height:22px;line-height:20px;padding:0 9px;border-radius:999px;font-size:11px;font-weight:600;background:none;color:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.75)}.vs.cpt .vtxt .vchip .vfol::after{content:' Suivre';font-size:11px}
+.vs.cpt .vtags{display:flex;gap:5px}.vs.cpt .vtxt .vsp{position:static;font-size:9.5px;font-weight:600;letter-spacing:.05em;padding:2px 7px;border-radius:999px;text-transform:uppercase;background:rgba(239,90,54,.85)}
+.vs.cpt .varc{height:214px;bottom:calc(var(--cph) + 64px + env(safe-area-inset-bottom))}
+.vs.cpt .a4{right:36px;bottom:136px;width:36px;height:36px}.vs.cpt .a4 svg{width:17px;height:17px}.vs.cpt .a4.on{color:#fff}
+.vs.cpt .a5{right:62px;bottom:174px;width:30px;height:30px;animation-delay:.16s}.vs.cpt .a5 svg{width:14px;height:14px}
+.vs.cpt .varc:not(:has(.a2)) .a4{right:18px;bottom:92px}.vs.cpt .varc:not(:has(.a2)) .a5{right:36px;bottom:132px}
+.vs.cpt.vlong .vtm{top:auto;bottom:calc(var(--cph) + 4px + env(safe-area-inset-bottom));right:12px}
+@media(min-width:900px){#vf .vf-cats{left:calc(50% - 50dvh * 9 / 16 + 46px);right:auto;max-width:calc(100dvh * 9 / 16 - 130px)}}
 @media(prefers-reduced-motion:reduce){.vs.cpt .vab,.vs.cpt .vcpt,.vs.cpt .vbuyw.sw{animation:none}.vs.cpt .vring .rf{transition:none}}
 </style>
 </body></html>
