@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Boutique Facile</title><script src="/carte.js?v=2" defer></script><script src="/live.js?v=2" defer></script><script src="/videos.js?v=1" defer></script>
+<title>Boutique Facile</title><script src="/carte.js?v=2" defer></script><script src="/live.js?v=2" defer></script><script src="/videos.js?v=1" defer></script><script src="/hd.js?v=1" defer></script>
 <meta name="theme-color" content="#5b6ee0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Boutique Facile">
 <script>/* ancienne icône Boutique Facile (ouverte sur « / ») : on passe sur /pro, pour qu'elle se mette à jour et ne prenne plus la place de Marché et Livreur */if(location.pathname==='/'&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true))location.replace('/pro'+(location.search?location.search+'&':'?')+'app=1'+location.hash);</script>
 <script>/* application installable (hors de l'aperçu Claude) */if((location.protocol==='https:'||location.hostname==='localhost')&&window.top===window&&!/claude\.ai|claudeusercontent/.test(location.hostname)){document.write('<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="icon" href="/icon-192.png">');if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}</script>
@@ -5488,7 +5488,12 @@ async function mvSend(){if(MVbusy||!ED)return;const E=ED,ttl=$('#mve_ttl').value
       audit('action','Longue vidéo publiée sur le Marché ('+(ttl||prod(pid)?.name||pid||mvCatN(cat))+')');ED=null;closeM();mvPaint();toast(L('🎬 Vidéo envoyée : elle apparaît sur le Marché dès qu’elle est prête.'));return}
     let blob=E.file,a=E.a,b=E.b,dur=E.d,its=items;const okType=/^video\/(mp4|webm|quicktime)$/.test(blob.type),bps=E.d?blob.size*8/E.d:0;
     const big=blob.size>115*1048576||(E.src!=='cam'&&(blob.size>8*1048576&&bps>1800000||Math.max(E.w,E.h)>1280||!okType));
-    if(big){msg.textContent=L('Préparation de la vidéo… gardez l’écran allumé.')+(keep>90?' '+L('Cela prend environ')+' '+mvMin(keep)+'.':'');
+    /* HD légère : MP4 1080p (720p sur les petits téléphones), sommaire au début, plus rapide que la lecture ; sinon l'ancienne méthode */
+    const hdW=window.BFHD&&BFHD.can()&&(blob.size>6*1048576||Math.max(E.w,E.h)>1920||!/mp4/.test(blob.type)||bps>5000000);let hdOk=false;
+    if(hdW){msg.textContent=L('Préparation de la vidéo en HD… gardez l’écran allumé.');
+      try{blob=await BFHD.hd(E.file,{a:E.a,b:E.b||0,onP:P0});hdOk=true;its=items.map(o=>({p:o.p,t:Math.max(0,Math.round((o.t-E.a)*10)/10)}));if(fx&&E.a){const sh=z=>({...z,a:Math.max(0,Math.round((z.a-E.a)*10)/10),b:z.b>z.a?Math.max(0,Math.round((z.b-E.a)*10)/10):z.b});fx={...fx,...(fx.tx?{tx:fx.tx.map(z=>z.b>z.a?sh(z):z)}:{}),...(fx.sb?{sb:fx.sb.map(sh).filter(z=>z.b>z.a)}:{})}}a=0;b=0;dur=keep}
+      catch(x){blob=E.file}}
+    if(big&&!hdOk){msg.textContent=L('Préparation de la vidéo… gardez l’écran allumé.')+(keep>90?' '+L('Cela prend environ')+' '+mvMin(keep)+'.':'');
       try{blob=await mvShrink(E,P0,{a:E.a,b:E.b||E.d});its=items.map(o=>({p:o.p,t:Math.max(0,Math.round((o.t-E.a)*10)/10)}));if(fx&&E.a){const sh=z=>({...z,a:Math.max(0,Math.round((z.a-E.a)*10)/10),b:z.b>z.a?Math.max(0,Math.round((z.b-E.a)*10)/10):z.b});fx={...fx,...(fx.tx?{tx:fx.tx.map(z=>z.b>z.a?sh(z):z)}:{}),...(fx.sb?{sb:fx.sb.map(sh).filter(z=>z.b>z.a)}:{})}}a=0;b=0;dur=keep}
       catch(x){if(!okType||blob.size>115*1048576)throw Object.assign(new Error('big'),{code:'big'});blob=E.file}}
     const type=/webm/.test(blob.type)?'video/webm':/quicktime/.test(blob.type)?'video/quicktime':'video/mp4';
