@@ -43,10 +43,17 @@ async function head(key){try{const r=await req('HEAD',key);if(!r.ok)return null;
 async function put(key,buf,type){const r=await req('PUT',key,{body:buf,type,extra:{'cache-control':'public, max-age=31536000, immutable'}});if(!r.ok)throw new Error('r2 put '+r.status);return urlOf(key)}
 async function del(keys){for(const k of(Array.isArray(keys)?keys:[keys]).filter(Boolean)){try{await req('DELETE',k)}catch(e){}}}
 /* autorisation des envois depuis le navigateur (CORS) : posée une fois, refaite si les réglages changent */
-async function cors(L){if(!on())return false;const tag=L.sha(ACC()+'|'+BK()).slice(0,12);if(await L.kv1('GET','bf:r2cors')===tag)return true;
+/* autorisation des envois depuis le navigateur (CORS) : on vérifie d'abord si une règle existe (posée ici ou à la main dans Cloudflare),
+   sinon on la pose ; si Cloudflare refuse (jeton sans le droit « Admin »), on réessaie au plus toutes les 10 minutes */
+async function preflight(){try{const r=await fetch('https://'+HOST()+pathOf('v/essai.mp4'),{method:'OPTIONS',headers:{origin:'https://boutique-facile.vercel.app','access-control-request-method':'PUT','access-control-request-headers':'content-type'}});
+  return r.ok&&!!r.headers.get('access-control-allow-origin')}catch(e){return false}}
+async function cors(L){if(!on())return false;const tag=L.sha(ACC()+'|'+BK()).slice(0,12),[cur,ko]=await L.pipe([['GET','bf:r2cors'],['GET','bf:r2corsko']]);if(cur===tag)return true;
+  const done=async()=>{await L.pipe([['SET','bf:r2cors',tag,'EX','86400'],['DEL','bf:r2corsko']]);return true};if(await preflight())return done();if(ko)return false;
   const xml='<?xml version="1.0" encoding="UTF-8"?><CORSConfiguration><CORSRule><AllowedOrigin>*</AllowedOrigin><AllowedMethod>PUT</AllowedMethod><AllowedMethod>GET</AllowedMethod><AllowedMethod>HEAD</AllowedMethod><AllowedHeader>*</AllowedHeader><ExposeHeader>ETag</ExposeHeader><MaxAgeSeconds>86400</MaxAgeSeconds></CORSRule></CORSConfiguration>';
   try{const r=await req('PUT',null,{body:xml,type:'application/xml',query:{cors:''},extra:{'content-md5':crypto.createHash('md5').update(xml).digest('base64')}});
-    if(r.ok){await L.kv1('SET','bf:r2cors',tag,'EX','2592000');return true}console.error('r2 cors',r.status,(await r.text()).slice(0,200))}catch(e){console.error('r2 cors',e&&e.message)}return false}
+    if(r.ok)return done();console.error('r2 cors',r.status,(await r.text()).slice(0,200))}catch(e){console.error('r2 cors',e&&e.message)}await L.kv1('SET','bf:r2corsko','1','EX','600').catch(()=>{});return false}
+/* état pour le tableau de bord : 'ok' ou 'ko' (les téléphones ne peuvent pas encore envoyer chez R2) */
+const corsState=async L=>(await cors(L))?'ok':'ko';
 /* image en base64 (data:image/…) → fichier R2, renvoie l'adresse publique */
 const DATA_RE=/^data:image\/(jpeg|png|webp|gif);base64,([A-Za-z0-9+/=]+)$/;
 async function putData(key,data){const m=String(data||'').match(DATA_RE);if(!m)return'';const ext=m[1]==='jpeg'?'jpg':m[1];return put(key+'.'+ext,Buffer.from(m[2],'base64'),'image/'+m[1])}
@@ -54,4 +61,4 @@ const R2_REF=/^r2:/;
 /* ---------- comptes : espace vidéo pris par boutique ou créateur (vidéos et miniatures), total des photos chez R2 ---------- */
 async function used(L,sid){return Math.max(0,+(await L.kv1('HGET','bf:mused',sid))||0)}
 async function addUsed(L,sid,bytes,where){const n=Math.round(+bytes||0);if(!n)return;const P=[['HINCRBY','bf:mtot',where||'r2',String(n)]];if(sid)P.push(['HINCRBY','bf:mused',sid,String(n)]);await L.pipe(P).catch(()=>{})}
-module.exports={on,presignPut,urlOf,keyOfUrl,head,put,putData,del,cors,used,addUsed,R2_REF,DATA_RE,pub:PUB};
+module.exports={on,presignPut,urlOf,keyOfUrl,head,put,putData,del,cors,corsState,used,addUsed,R2_REF,DATA_RE,pub:PUB};
