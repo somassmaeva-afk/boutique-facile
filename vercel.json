@@ -72,6 +72,10 @@
   {
    "source": "/s/pro",
    "destination": "/api/og?k=pro"
+  },
+  {
+   "source": "/.well-known/assetlinks.json",
+   "destination": "/api/og?k=al"
   }
  ],
  "crons": [

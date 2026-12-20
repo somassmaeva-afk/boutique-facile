@@ -20,7 +20,7 @@ const IP=req=>String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'
 const VID_RE=/^v[0-9a-f]{12}$/,DID_RE=/^[0-9a-f]{16,40}$/;
 /* genre de la vidéo : publicité, animation, comédie, information (onglet « Actualités » du fil) ;
    aucune n'a besoin d'article : une publicité sans article montre « Contacter » (WhatsApp) ou « Voir la boutique » */
-const CATS=['pub','anim','comedie','info'],catOf=x=>CATS.includes(String(x))?String(x):'pub',needIt=()=>false;
+const CATS=['pub','anim','comedie','info','cuisine','mode','musique','sport','astuce','educ','foi'],catOf=x=>CATS.includes(String(x))?String(x):'pub',needIt=()=>false;
 /* numéro WhatsApp à contacter (publicité libre) : chiffres seulement, indicatif du pays compris */
 const waOf=x=>{const d=String(x==null?'':x).replace(/\D/g,'').replace(/^00/,'');return d.length>=8&&d.length<=15?d:''};
 /* ---------- créateurs : clients du Marché (compte par téléphone ou e-mail) qui publient des vidéos libres, sans boutique ----------

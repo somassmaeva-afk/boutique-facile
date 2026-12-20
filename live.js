@@ -8,7 +8,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const ini=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
 const tm=s=>{s=Math.max(0,Math.floor(+s||0));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')};
 const kf=n=>n>=1e6?(Math.round(n/1e5)/10+'M').replace('.',','):n>=1e3?(Math.round(n/100)/10+'k').replace('.',','):String(n||0);
-const CATS=[['info','📰 Actualité, information'],['comedie','😂 Comédie'],['anim','✨ Animation'],['pub','📣 Publicité']];
+const CATS=[['info','📰 Actualité, information'],['comedie','😂 Comédie'],['anim','✨ Animation'],['pub','📣 Publicité'],['cuisine','🍲 Cuisine'],['mode','👗 Mode et beauté'],['musique','🎵 Musique'],['sport','⚽ Football et sport'],['astuce','💡 Astuces'],['educ','📚 Éducation'],['foi','🙏 Foi et religion']];
 const REP=[['faux','📰 Fausse information'],['choc','⚠️ Violent ou choquant'],['haine','🚫 Haine ou harcèlement'],['sexe','🔞 Contenu pour adultes'],['arnaque','💸 Arnaque'],['autre','✋ Autre raison']];
 const ICE=[{urls:'stun:stun.cloudflare.com:3478'}];
 let TR=x=>x;const T=x=>{try{return TR(x)}catch(e){return x}};
