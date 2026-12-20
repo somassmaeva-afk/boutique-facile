@@ -48,7 +48,9 @@ function diff(before,after){const B=new Map(((isO(before)&&before.list)||[]).fil
   return ev}
 /* ---------- livreur : nouvelle course (une seule alerte par course et par livreur, que la demande vienne de l'enregistrement ou de la boutique) ---------- */
 async function courNew(ns,sid,o,sh){if(!isO(o)||!isO(o.cour)||!/^c[0-9a-f]{12}$/.test(String(o.cour.id||'')))return 0;const cid=o.cour.id;
-  if(!+(await L.kv1('HEXISTS',ns+':cour',cid)))return 0;
+  const craw=await L.kv1('HGET',ns+':cour',cid);if(!craw)return 0;
+  /* portefeuille du livreur trop bas pour cette course : pas d'alerte (il ne peut pas l'accepter) ; -3 le dit à la boutique */
+  try{const CW=require('./_cw.js');if(CW.cfg().on){const c=JSON.parse(craw);if(c&&!(await CW.canTake(CW.widOf(c),o)))return -3}}catch(e){}
   if(!(await L.kv1('SET','bf:cnew:'+sid+'|'+o.id+'|'+cid,'1','NX','EX','86400')))return -1;
   sh=sh||await shopInfo(ns);
   const n=await PU.pushTo(cid,{kind:'cour',title:'🛵 Nouvelle course '+(o.no||''),body:[sh.name,s(o.client&&o.client.adr,120),'À encaisser : '+money(o.total,sh.cur)].filter(Boolean).join(' · '),url:'/livreur',tag:'c-'+o.id,ttl:6*3600}).catch(()=>0);
@@ -85,7 +87,9 @@ async function tick(force){await L.money().catch(()=>{});
   let sent=0;await Promise.all(go.slice(0,60).map(async g=>{const o=g.o,cl=s(o.client&&o.client.name,60),sh=names[g.x.ns]||{name:'',cur:'XOF'};
     if(g.k==='new')sent+=await toShop(g.x.id,{title:'🔔 Commande '+o.no+' en attente',body:cl+' attend votre réponse depuis '+dur(g.age)+' · '+money(o.total,sh.cur)+'\nTouchez pour accepter ou refuser.',tag:'o-'+o.id});
     else if(g.k==='late')sent+=await toShop(g.x.id,{title:'⏰ Commande '+o.no+' en retard',body:(ST[o.st]||o.st)+' depuis '+dur(g.age)+' · '+cl,tag:'l-'+o.id});
-    else sent+=await PU.pushTo(o.cour.id,{kind:'cour',title:'🛵 Course '+o.no+' à accepter',body:(sh.name||'La boutique')+' attend votre réponse depuis '+dur(g.age)+'.\n'+s(o.client&&o.client.adr,120),url:'/livreur',tag:'c-'+o.id}).catch(()=>0)}));
+    else{/* portefeuille du livreur trop bas pour cette course : pas de rappel (il ne peut pas l'accepter) */
+      try{const CW=require('./_cw.js');if(CW.cfg().on){const c=JSON.parse(await L.kv1('HGET',g.x.ns+':cour',o.cour.id)||'null');if(c&&!(await CW.canTake(CW.widOf(c),o)))return}}catch(e){}
+      sent+=await PU.pushTo(o.cour.id,{kind:'cour',title:'🛵 Course '+o.no+' à accepter',body:(sh.name||'La boutique')+' attend votre réponse depuis '+dur(g.age)+'.\n'+s(o.client&&o.client.adr,120),url:'/livreur',tag:'c-'+o.id}).catch(()=>0)}}));
   await L.pipe(go.slice(0,60).map(g=>['SET',g.key,JSON.stringify({n:g.n+1,t:now}),'EX',String(3*86400)]));
   return{shops:shops.length,sent,due:go.length}}
 module.exports={newOrder,toShop,toClient,diff,clientEvents,courNew,tick,shopInfo,money};
