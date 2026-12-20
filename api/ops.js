@@ -29,7 +29,7 @@ async function shopName(ns,sid){try{const T=JSON.parse(await L.kv1('HGET',ns+':d
 /* ce que voit le livreur d'une commande : jamais le code du client */
 const courOrder=o=>({need:(()=>{try{const x=['acceptee','prete','livraison'].includes(o.st)?CW.cut(o):null;return x?x.amt:0}catch(e){return 0}})(),id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
   items:(o.items||[]).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price})),sub:o.sub,fee:o.fee,km:o.km,pos:isO(o.cpos)?{lat:+o.cpos.lat,lng:+o.cpos.lng}:null,total:o.total,h:(o.h||[]).slice(-12),rem:o.rem||null,
-  ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,lsale:isO(o.lsale)?{no:s(o.lsale.no,20),t:+o.lsale.t||0}:null,cw:isO(o.cw)?{amt:+o.cw.amt||0,ca:+o.cw.ca||0,da:+o.cw.da||0,keep:o.cw.keep?1:0}:null,arr:o.arr||0,cash:o.cash||null,done:o.done||0,ready:+o.ready||0,vers:isO(o.vers)?{t:+o.vers.t||0,ref:s(o.vers.ref,40)}:null,relay:isO(o.relay)?o.relay:null,slot:isO(o.slot)?o.slot:null,for:isO(o.for)?o.for:null,grp:o.grp||'',rep:isO(o.rep)?{a:o.rep.a?1:0,p:o.rep.p?1:0}:null});
+  ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,lsale:isO(o.lsale)?{no:s(o.lsale.no,20),t:+o.lsale.t||0,...(isO(o.lsale.stamp)?{stamp:o.lsale.stamp}:{}),...(o.lsale.sg?{sg:1}:{})}:null,cw:isO(o.cw)?{amt:+o.cw.amt||0,ca:+o.cw.ca||0,da:+o.cw.da||0,keep:o.cw.keep?1:0}:null,arr:o.arr||0,cash:o.cash||null,done:o.done||0,ready:+o.ready||0,vers:isO(o.vers)?{t:+o.vers.t||0,ref:s(o.vers.ref,40)}:null,relay:isO(o.relay)?o.relay:null,slot:isO(o.slot)?o.slot:null,for:isO(o.for)?o.for:null,grp:o.grp||'',rep:isO(o.rep)?{a:o.rep.a?1:0,p:o.rep.p?1:0}:null});
 const MINE_ST=['acceptee','prete','livraison','remise'];
 /* état du livreur : disponible ou en pause (bf:cst), dernière connexion (bf:cseen), dernière position pendant une livraison (bf:cpos) */
 const POS_FRESH=15*6e4;
@@ -93,11 +93,11 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const code=newCode(),kh=cKey(code),old=x.kh;x.kh=kh;await L.pipe([['HDEL','bf:cour',old],['HSET','bf:cour',kh,JSON.stringify(x)],['HSET',S.ns+':cour',x.cid,JSON.stringify(x)]]);return L.ok(res,{cour:pubCour(x),code})}
     /* ---------- livreur ---------- */
     if(a==='vapid'){const V=await PU.vapid();return L.ok(res,{key:V.pub})}
-    if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep','prof','vers','grp','cw','cwtop','cwpay'].includes(a)){
+    if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep','prof','vers','grp','cw','cwtop','cwpay','csig','linv'].includes(a)){
       if(await L.limited('cl:'+ip,120,900))return L.err(res,429,'too_many');
       const C=await courOf(b.c);if(!C){await L.limited('clbad:'+ip,30,900);return L.err(res,403,'code')}
       const r=await L.getShop(C.sid);if(!r||r.ns!==C.ns)return L.err(res,403,'code');const sh=await shopName(C.ns,C.sid);
-      const me={id:C.cid,name:C.name,tel:C.tel||'',shop:sh.name,stel:sh.tel,sid:C.sid,cur:sh.cur,pl:C.pl||'',ph:phUrl(C),cmax:sh.cmax,rt:(await rates([C.cid]))[C.cid]||null},W=CW.widOf(C);
+      const me={id:C.cid,name:C.name,tel:C.tel||'',shop:sh.name,stel:sh.tel,sid:C.sid,cur:sh.cur,pl:C.pl||'',ph:phUrl(C),cmax:sh.cmax,rt:(await rates([C.cid]))[C.cid]||null,...(require('./_linv.js').on()?{linv:1}:{}),...(C.sgv?{sg:{v:C.sgv,auto:C.sga?1:0}}:{})},W=CW.widOf(C);
       /* portefeuille (seulement s'il est allumé par le super administrateur) */
       if(['login','list','cw','cwtop','cwpay','take','ok'].includes(a))try{me.cw=await CW.pub(W);if(me.cw&&(a==='login'||a==='list'))await CW.seen(W,C,sh.name)}catch(e){me.cw=null}
       if(a==='login'){const st=await cState([C.cid]);me.on=st[C.cid].on;return L.ok(res,{me})}
@@ -124,6 +124,16 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(a==='orep'){const oid=String(b.oid||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');const O=await orders(C.ns,C.sid),o=(O.list||[]).find(x=>isO(x)&&x.id===oid);
         if(!o||!isO(o.cour)||o.cour.id!==C.cid)return L.err(res,403,'not_mine');const rp=await require('./_plus.js').repGet(C.sid,oid);if(!rp)return L.err(res,404,'rep');return L.ok(res,{rep:rp})}
       /* profil du livreur : photo et plaque de la moto, montrées au client pour qu'il sache qui arrive */
+      /* signature du livreur : enregistrée une fois dans l'application (pré-signature), ajoutée toute seule à ses factures si « auto » */
+      if(a==='csig'){if(await L.limited('csg:'+C.cid,30,86400))return L.err(res,429,'too_many');const LV=require('./_linv.js'),x={...C};
+        if(b.get){const v=JSON.parse(await L.kv1('GET','bf:csig:'+C.cid)||'[]');return L.ok(res,{sig:v})}
+        if(b.sig!==undefined){const v=LV.sigOk(b.sig);if(v.length){await L.kv1('SET','bf:csig:'+C.cid,JSON.stringify(v));x.sgv=L.sha(JSON.stringify(v)).slice(0,10);x.sga=1}else{await L.kv1('DEL','bf:csig:'+C.cid);delete x.sgv;delete x.sga}}
+        if(b.auto!==undefined&&x.sgv)x.sga=b.auto?1:0;
+        await L.pipe([['HSET','bf:cour',x.kh,JSON.stringify(x)],['HSET',x.ns+':cour',x.cid,JSON.stringify(x)]]);return L.ok(res,{sg:x.sgv?{v:x.sgv,auto:x.sga?1:0}:null})}
+      /* signatures de la facture faite à la remise (gardées avec la vente, pas dans la commande) */
+      if(a==='linv'){const oid=String(b.oid||''),O=await orders(C.ns,C.sid),o=(O.list||[]).find(x=>isO(x)&&x.id===oid);if(!o||!isO(o.lsale)||!isO(o.rem)||o.rem.cid!==C.cid)return L.err(res,404,'order');
+        let sig=null;try{const M=JSON.parse(await L.kv1('HGET',C.ns+':d',C.sid+'_m'+String(o.lsale.m||''))||'null'),x=M&&Array.isArray(M.sales)&&M.sales.find(z=>isO(z)&&z.no===o.lsale.no);if(x&&isO(x.sig))sig=x.sig}catch(e){}
+        return L.ok(res,{sig})}
       if(a==='prof'){if(await L.limited('cpf:'+C.cid,30,86400))return L.err(res,429,'too_many');const x={...C};
         if(b.pl!==undefined)x.pl=s(b.pl,20).toUpperCase();
         if(b.photo!==undefined){const d=String(b.photo||'');if(d){if(!IMG_RE.test(d)||d.length>220000)return L.err(res,400,'photo');await L.kv1('SET','bf:cph:'+C.cid,d);x.phv=L.sha(d).slice(0,10)}else{await L.kv1('DEL','bf:cph:'+C.cid);delete x.phv}}
@@ -166,7 +176,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(a==='deliver'||a==='fail'||a==='no')await L.kv1('HDEL','bf:cpos',C.cid);
       if(a==='deliver'&&cwx){try{await CW.take(W,cwx,out.no,sh.name)}catch(e){}}
       /* facture faite par le livreur : la vente est enregistrée tout de suite, l'administrateur est prévenu */
-      if(a==='deliver'){try{const x=await require('./_linv.js').make(C.ns,C.sid,out,C);if(x){out.lsale={no:x.no,t:x.sale.t};
+      if(a==='deliver'){try{const LV=require('./_linv.js');let seller=LV.sigOk(b.sig);if(!seller.length&&C.sgv&&C.sga){try{seller=LV.sigOk(JSON.parse(await L.kv1('GET','bf:csig:'+C.cid)||'[]'))}catch(e){}}
+        const x=await LV.make(C.ns,C.sid,out,C,{seller,client:b.csig});if(x){out.lsale={no:x.no,t:x.sale.t};
         await AL.toShop(C.sid,{title:'🧾 Facture '+x.no+' · '+out.no,body:C.name+' a remis la commande à '+s(out.client&&out.client.name,60)+' : '+AL.money(x.sale.total,sh.cur)+', '+(x.sale.pay==='Mobile Money'?'payé par Mobile Money':'en espèces, argent chez le livreur')+'.\nVente enregistrée et stock mis à jour.',tag:'f-'+out.id})}}catch(e){}}
       /* alertes : au client (livreur trouvé, en route, arrivé, remise) et à la boutique (course refusée) */
       try{const ev={ok:'cacc',take:'livraison',arrive:'arrive',deliver:'remise',fail:'echec'}[a];
