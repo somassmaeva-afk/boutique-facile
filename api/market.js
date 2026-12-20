@@ -20,14 +20,16 @@ const placeOf=m=>{const p=isO(m.place)?m.place:null;if(!p)return{mkt:'',stall:''
 const kindOf=h=>{const k=isO(h.mk)?String(h.mk.kind||''):'';if(k==='super'||k==='grand'||k==='mobile')return k;if(k==='boutique')return'';return h.btype==='super'?'super':''};
 /* tarif de livraison : prix fixe, ou selon la distance (prix de base jusqu'à i km, puis k par km entamé, distance maximale x,
    livraison offerte dès f d'achat). La distance en ligne droite est multipliée par r (1,3 par défaut) pour approcher le trajet par la route. */
-const dkOf=m=>{const n=(x,a,b)=>Math.min(b,Math.max(a,+x||0)),r=+m.fr;return{m:m.fm==='km'?'km':'fixe',b:Math.round(n(m.fb,0,1e7)),i:Math.round(n(m.fi,0,100)*10)/10,k:Math.round(n(m.fk,0,1e6)),x:Math.round(n(m.fx,0,500)*10)/10,f:Math.round(n(m.ff,0,1e9)),r:r>=1&&r<=2?Math.round(r*100)/100:1.3}};
+/* le tarif fixé par le Super admin pour la monnaie de la boutique passe avant tout ; sinon, les anciens réglages de la boutique */
+const dkOf=(m,cur)=>L.lvFor(cur)||dkOld(m);
+const dkOld=m=>{const n=(x,a,b)=>Math.min(b,Math.max(a,+x||0)),r=+m.fr;return{m:m.fm==='km'?'km':'fixe',b:Math.round(n(m.fb,0,1e7)),i:Math.round(n(m.fi,0,100)*10)/10,k:Math.round(n(m.fk,0,1e6)),x:Math.round(n(m.fx,0,500)*10)/10,f:Math.round(n(m.ff,0,1e9)),r:r>=1&&r<=2?Math.round(r*100)/100:1.3}};
 function dFee(sh,sub,pos){const d=sh.dk||dkOf({}),km=pos&&sh.geo?Math.round(KM(sh.geo,pos)*d.r*10)/10:null;
   if(d.m==='km'&&km!=null&&d.x>0&&km>d.x)return{fee:null,km,far:1};
   if(d.f>0&&sub>=d.f)return{fee:0,km,free:1};
   if(d.m!=='km')return{fee:sh.fee,km};if(km==null)return{fee:d.b,km};
   return{fee:Math.round(d.b+Math.max(0,Math.ceil(km-d.i-1e-9))*d.k),km}}
 function pubShop(T,IX){const h=T.shop,m=h.mk,kd=kindOf(h);return{kind:kd,open:openOf(m),geo:kd==='mobile'?null:geoOf(m.geo),cover:IX&&IX._cover&&IX._cover[0]?imgUrl(h.id,'_cover',1,IX._cover[0]):'',id:h.id,name:s(h.name,80),city:s([h.quart,h.commune,h.city].filter(Boolean).join(', '),120),country:s(h.country,40),cur:s(h.cur||'XOF',4),tel:m.tel===false?'':s(h.tel?((h.telCode||'')+' '+h.tel).trim():'',30),
-  desc:s(m.desc,300),hours:s(m.hours,120),retrait:m.retrait!==false,livraison:!!m.livraison,fee:Math.max(0,Math.round(+m.fee||0)),dk:dkOf(m),zone:s(m.zone,160),...placeOf(m),...(()=>{const sl=V3.slotsOf(m),rl=V3.relaysOf(m);return{...(sl?{slots:sl}:{}),...(rl.length?{relays:rl}:{})}})(),logo:typeof h.logo==='string'&&h.logo.length<60000&&/^data:image\//.test(h.logo)?h.logo:''}}
+  desc:s(m.desc,300),hours:s(m.hours,120),retrait:m.retrait!==false,livraison:!!m.livraison,fee:Math.max(0,Math.round(+m.fee||0)),dk:dkOf(m,h.cur),zone:s(m.zone,160),...placeOf(m),...(()=>{const sl=V3.slotsOf(m),rl=V3.relaysOf(m);return{...(sl?{slots:sl}:{}),...(rl.length?{relays:rl}:{})}})(),logo:typeof h.logo==='string'&&h.logo.length<60000&&/^data:image\//.test(h.logo)?h.logo:''}}
 function reservedBy(O){const m={};(O.list||[]).filter(holds).forEach(o=>(o.items||[]).forEach(i=>{m[i.pid]=(m[i.pid]||0)+(+i.qty||0)}));return m}
 const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((a,b)=>a+(+b||0),0)-(res[p.id]||0));
 /* photos de la vitrine : servies comme de vraies images (mises en cache), gardées hors des données synchronisées */

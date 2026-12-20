@@ -57,9 +57,12 @@ const PLAN_IDS=['gratuit','starter','pro','business'];
 const AI_MODELS=['claude-haiku-5-5','claude-sonnet-5-5','claude-opus-5-5'];
 const MDEF=()=>({launch:false,subs:{on:false,plans:{gratuit:{p:0,prod:100,vend:1},starter:{p:2000,prod:0,vend:3},pro:{p:5000,prod:0,vend:10},business:{p:15000,prod:0,vend:0}}},
   found:{on:false,pct:50,until:0},com:{on:false,pct:3},dlv:{on:false,pct:10},momo:{on:false,name:'',num:'',holder:''},fpay:{on:false},
-  ai:{on:false,who:'list',list:[],day:40,max:500,model:'claude-haiku-5-5'},esc:{on:false,days:15},kyc:{on:false},cw:{on:false,ca:true,da:true,keep:true,min:0}});
+  ai:{on:false,who:'list',list:[],day:40,max:500,model:'claude-haiku-5-5'},esc:{on:false,days:15},kyc:{on:false},cw:{on:false,ca:true,da:true,keep:true,min:0},
+  /* tarif de livraison fixé par le Super admin pour toutes les boutiques : par monnaie, prix de base b jusqu'à i km, puis k par km entamé,
+     distance maximale x (0 = sans limite) ; la ligne droite est multipliée par r pour approcher le trajet par la route */
+  lv:{r:1.3,t:{CFA:{b:500,i:2,k:150,x:0}}}});
 let MONEY=null,MONEY_T=0;
-function moneyFix(o){const d=MDEF(),x=o&&typeof o==='object'?o:{};const M={...d,...x,subs:{...d.subs,...(x.subs||{}),plans:{}},found:{...d.found,...(x.found||{})},com:{...d.com,...(x.com||{})},dlv:{...d.dlv,...(x.dlv||{})},momo:{...d.momo,...(x.momo||{})},fpay:{...d.fpay,...(x.fpay||{})},ai:{...d.ai,...(x.ai||{})},esc:{...d.esc,...(x.esc||{})},kyc:{...d.kyc,...(x.kyc||{})},cw:{...d.cw,...(x.cw||{})}};
+function moneyFix(o){const d=MDEF(),x=o&&typeof o==='object'?o:{};const M={...d,...x,subs:{...d.subs,...(x.subs||{}),plans:{}},found:{...d.found,...(x.found||{})},com:{...d.com,...(x.com||{})},dlv:{...d.dlv,...(x.dlv||{})},momo:{...d.momo,...(x.momo||{})},fpay:{...d.fpay,...(x.fpay||{})},ai:{...d.ai,...(x.ai||{})},esc:{...d.esc,...(x.esc||{})},kyc:{...d.kyc,...(x.kyc||{})},cw:{...d.cw,...(x.cw||{})},lv:{...d.lv,...(x.lv||{}),t:x.lv&&x.lv.t&&typeof x.lv.t==='object'?x.lv.t:d.lv.t}};
   if(!Array.isArray(M.ai.list))M.ai.list=[];if(!AI_MODELS.includes(M.ai.model))M.ai.model=d.ai.model;
   for(const k of PLAN_IDS)M.subs.plans[k]={...d.subs.plans[k],...(((x.subs||{}).plans||{})[k]||{})};return M}
 async function money(fresh){if(!fresh&&MONEY&&Date.now()-MONEY_T<60000)return MONEY;let v=null;try{v=JSON.parse(await kv1('GET','bf:money')||'null')}catch(e){}MONEY=moneyFix(v);MONEY_T=Date.now();return MONEY}
@@ -79,12 +82,17 @@ const founder=r=>{const F=moneyNow().found;return!!(F.on&&r&&r.created&&(!F.unti
    sans rien allumer dans les réglages partagés avec l'application en ligne */
 const fpTry=()=>process.env.VERCEL_ENV==='preview'&&/^sk_sandbox_/.test(String(process.env.FEDAPAY_SECRET_KEY||'').trim());
 const fpOn=()=>{const M=moneyNow();return!!String(process.env.FEDAPAY_SECRET_KEY||'').trim()&&((M.subs.on&&M.fpay.on)||fpTry())};
+const LV_CURS=['CFA','NGN','GHS','GNF','CDF','MAD','EUR','USD'];
+const lvKey=c=>{c=String(c||'XOF').toUpperCase();return c==='XOF'||c==='XAF'?'CFA':c};
+/* tarif de livraison d'une monnaie, ou null s'il n'est pas encore fixé (la boutique garde alors ses anciens frais) */
+function lvFor(cur){const M=moneyNow(),T=(M.lv.t||{})[lvKey(cur)];if(!T||!(+T.b>0||+T.k>0))return null;const n=(v,a,b)=>Math.min(b,Math.max(a,+v||0)),r=+M.lv.r;
+  return{m:'km',b:Math.round(n(T.b,0,1e7)),i:Math.round(n(T.i,0,100)*10)/10,k:Math.round(n(T.k,0,1e6)),x:Math.round(n(T.x,0,500)*10)/10,f:0,r:r>=1&&r<=2?Math.round(r*100)/100:1.3,sa:1}}
 function mPub(r){const M=moneyNow(),o={};if(M.subs.on||fpTry())o.subs={plans:M.subs.plans,...(founder(r)?{fd:M.found.pct}:{})};if(M.com.on)o.com=M.com.pct;if(M.dlv.on)o.dlv=M.dlv.pct;
-  if(M.momo.on&&M.momo.num)o.momo={name:M.momo.name,num:M.momo.num,holder:M.momo.holder};if(fpOn())o.fpay=1;if(aiFor(r))o.ai=1;return o}
+  if(M.momo.on&&M.momo.num)o.momo={name:M.momo.name,num:M.momo.num,holder:M.momo.holder};if(fpOn())o.fpay=1;if(aiFor(r))o.ai=1;o.lv=M.lv;return o}
 const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),g:grace()?1:0,ep:effPlan(r),m:mPub(r),fp:(r.fp||[]).slice(-24),tfa:!!r.tfaOn,contact:(S&&S.contact)||'',payUrl:(S&&S.payUrl)||'',al:(S&&S.al)||AL,sup:(r.sup||[]).filter(x=>x&&Date.now()-x.t<60*DAY).slice(-5),now:Date.now()});
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
 /* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
    bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
 async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a'}}
-module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,ok,err,hotp,b32dec};
+module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,lvFor,lvKey,LV_CURS,ok,err,hotp,b32dec};

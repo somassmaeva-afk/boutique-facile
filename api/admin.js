@@ -67,6 +67,11 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
           if(Array.isArray(c.ai.list))A.list=[...new Set(c.ai.list.map(String).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,500);
           if(c.ai.day!=null)A.day=n(c.ai.day,1,1000,40);if(c.ai.max!=null)A.max=n(c.ai.max,1,100000,500);if(L.AI_MODELS.includes(c.ai.model))A.model=c.ai.model}
         if(c.cw){const W=X.cw;for(const k of['on','ca','da','keep'])if(c.cw[k]!=null)W[k]=!!c.cw[k];if(c.cw.min!=null)W.min=Math.max(-1e7,Math.min(1e7,Math.round(+c.cw.min||0)))}
+        /* tarif de livraison pour toutes les boutiques (par monnaie) */
+        if(c.lv&&typeof c.lv==='object'){const f=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.round((+String(v==null?'':v).replace(',','.')||0)*10)/10));
+          if(c.lv.r!=null){const r=f(c.lv.r,0,2);X.lv.r=r>=1?r:1.3}
+          if(c.lv.t&&typeof c.lv.t==='object'){const t={};for(const k of L.LV_CURS){const T=c.lv.t[k];if(!T||typeof T!=='object')continue;const o={b:Math.round(f(T.b,0,1e7)),i:f(T.i,0,100),k:Math.round(f(T.k,0,1e6)),x:f(T.x,0,500)};if(o.b>0||o.k>0)t[k]=o}
+            if(!t.CFA)return L.err(res,400,'lv');X.lv.t=t}}
         if(X.momo.on&&!X.momo.num)return L.err(res,400,'momo');
         await L.kv1('SET','bf:money',JSON.stringify(X));await L.money(true);await L.kv1('DEL','bf:mk:feed4').catch(()=>{});return L.ok(res,{cfg:X})}
       if(a==='m_get'){const shops=await shopsAll(),now=Date.now(),plans={},fees={};let est=0;
