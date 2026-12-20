@@ -12,4 +12,5 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Envoyer les rappels
-        run: curl -fsS --max-time 60 -X POST -H 'Content-Type: application/json' -d '{"a":"tick"}' https://boutique-facile.vercel.app/api/ops || true
+        run: |
+          curl -fsS --max-time 60 -X POST -H 'Content-Type: application/json' -d '{"a":"tick"}' https://boutique-facile.vercel.app/api/ops || true
