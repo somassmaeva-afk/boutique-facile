@@ -42,9 +42,20 @@ function diff(before,after){const B=new Map(((isO(before)&&before.list)||[]).fil
   for(const o of(isO(after)&&after.list)||[]){if(!isO(o))continue;const b=B.get(o.id);if(!b)continue;
     if(b.st!==o.st&&['acceptee','prete','livraison','remise','livree','refusee'].includes(o.st))ev.push({o,ev:o.st});
     else if(o.st==='livraison'&&o.arr&&!b.arr)ev.push({o,ev:'arrive'});
-    else if(o.st==='nouvelle'&&isO(o.prop)&&(!isO(b.prop)||b.prop.t!==o.prop.t))ev.push({o,ev:'prop'})}
+    else if(o.st==='nouvelle'&&isO(o.prop)&&(!isO(b.prop)||b.prop.t!==o.prop.t))ev.push({o,ev:'prop'});
+    /* course confiée à un livreur (ou à un autre livreur) : son téléphone sonne dès l'enregistrement, sans attendre l'application de la boutique */
+    if(isO(o.cour)&&o.cour.id&&!o.cour.ok&&['acceptee','prete','livraison'].includes(o.st)&&(!isO(b.cour)||b.cour.id!==o.cour.id))ev.push({o,ev:'cour'})}
   return ev}
-async function clientEvents(ns,sid,ev){if(!ev.length)return;const has=await L.kv1('HMGET','bf:opush',...ev.map(e=>sid+'|'+e.o.id))||[];const go=ev.filter((e,i)=>has[i]);if(!go.length)return;
+/* ---------- livreur : nouvelle course (une seule alerte par course et par livreur, que la demande vienne de l'enregistrement ou de la boutique) ---------- */
+async function courNew(ns,sid,o,sh){if(!isO(o)||!isO(o.cour)||!/^c[0-9a-f]{12}$/.test(String(o.cour.id||'')))return 0;const cid=o.cour.id;
+  if(!+(await L.kv1('HEXISTS',ns+':cour',cid)))return 0;
+  if(!(await L.kv1('SET','bf:cnew:'+sid+'|'+o.id+'|'+cid,'1','NX','EX','86400')))return -1;
+  sh=sh||await shopInfo(ns);
+  const n=await PU.pushTo(cid,{kind:'cour',title:'🛵 Nouvelle course '+(o.no||''),body:[sh.name,s(o.client&&o.client.adr,120),'À encaisser : '+money(o.total,sh.cur)].filter(Boolean).join(' · '),url:'/livreur',tag:'c-'+o.id,ttl:6*3600}).catch(()=>0);
+  if(!n)await L.kv1('DEL','bf:cnew:'+sid+'|'+o.id+'|'+cid).catch(()=>{});return n}
+async function clientEvents(ns,sid,ev){const cr=ev.filter(e=>e.ev==='cour');ev=ev.filter(e=>e.ev!=='cour');
+  if(cr.length){const sh=await shopInfo(ns);await Promise.all(cr.slice(0,20).map(e=>courNew(ns,sid,e.o,sh).catch(()=>0)))}
+  if(!ev.length)return;const has=await L.kv1('HMGET','bf:opush',...ev.map(e=>sid+'|'+e.o.id))||[];const go=ev.filter((e,i)=>has[i]);if(!go.length)return;
   const sh=await shopInfo(ns);await Promise.all(go.slice(0,20).map(e=>toClient(sid,e.o,e.ev,sh.name)))}
 /* ---------- rappels (toutes les 5 minutes) ---------- */
 const since=o=>{const h=(Array.isArray(o.h)?o.h:[]).filter(x=>x&&x.st===o.st);return h.length?h[h.length-1].t:o.t};
@@ -77,4 +88,4 @@ async function tick(force){await L.money().catch(()=>{});
     else sent+=await PU.pushTo(o.cour.id,{kind:'cour',title:'🛵 Course '+o.no+' à accepter',body:(sh.name||'La boutique')+' attend votre réponse depuis '+dur(g.age)+'.\n'+s(o.client&&o.client.adr,120),url:'/livreur',tag:'c-'+o.id}).catch(()=>0)}));
   await L.pipe(go.slice(0,60).map(g=>['SET',g.key,JSON.stringify({n:g.n+1,t:now}),'EX',String(3*86400)]));
   return{shops:shops.length,sent,due:go.length}}
-module.exports={newOrder,toShop,toClient,diff,clientEvents,tick,shopInfo,money};
+module.exports={newOrder,toShop,toClient,diff,clientEvents,courNew,tick,shopInfo,money};
