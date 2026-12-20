@@ -2071,6 +2071,10 @@ addEventListener('popstate',onPop);route()}
 .vs.cpt .vcol .vab span{font-size:9.5px;font-weight:600;letter-spacing:.02em;opacity:.85;margin:0}
 .vs.cpt .vcol .vab:active{transform:scale(.9)}
 .vs.cpt .vcol .vab.vlk.on{color:#ff5c7a}.vs.cpt .vcol .vab.vlk.on svg{filter:drop-shadow(0 0 6px rgba(255,92,122,.7))}
+/* onglets (Pour vous, Abonnements, Tendances, Actualité, Publicité, Animation, Comédie…) : rangée à part, bien visible sous la barre du haut */
+#vf .vf-cats{top:calc(44px + env(safe-area-inset-top));left:0;right:0;max-width:none;height:32px;gap:4px;padding:0 10px;-webkit-mask-image:linear-gradient(to right,#000 92%,transparent);mask-image:linear-gradient(to right,#000 92%,transparent)}
+#vf .vf-cats button{font-size:12.5px;padding:6px 9px;color:rgba(255,255,255,.82)}
+@media(min-width:900px){#vf .vf-cats{left:calc(50% - 50dvh * 9 / 16);right:auto;width:calc(100dvh * 9 / 16);max-width:none}}
 @media(prefers-reduced-motion:reduce){.vs.cpt .vab,.vs.cpt .vcol,.vs.cpt .vcpt,.vs.cpt .vbuyw.sw{animation:none}.vs.cpt .vring .rf{transition:none}}
 </style>
 </body></html>
