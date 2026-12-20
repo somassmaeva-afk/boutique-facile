@@ -27,7 +27,7 @@ async function cList(ns){const all=await L.kv1('HGETALL',ns+':cour')||[],out=[];
 async function orders(ns,sid){const v=await L.kv1('HGET',ns+':d',sid+'_orders');try{return JSON.parse(v||'null')||{list:[]}}catch(e){return{list:[]}}}
 async function shopName(ns,sid){try{const T=JSON.parse(await L.kv1('HGET',ns+':d','team')||'null');const h=T&&T.shop;return{name:s(h&&h.name,80),tel:h&&h.tel?s(((h.telCode||'')+' '+h.tel).trim(),30):'',cur:s(h&&h.cur||'XOF',4),cmax:Math.max(0,Math.round(+(h&&isO(h.mk)&&h.mk.cmax)||0))}}catch(e){return{name:'',tel:'',cur:'XOF',cmax:0}}}
 /* ce que voit le livreur d'une commande : jamais le code du client */
-const courOrder=o=>({need:(()=>{try{const x=['acceptee','prete'].includes(o.st)?CW.cut(o):null;return x?x.amt:0}catch(e){return 0}})(),id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
+const courOrder=o=>({need:(()=>{try{const x=['acceptee','prete','livraison'].includes(o.st)?CW.cut(o):null;return x?x.amt:0}catch(e){return 0}})(),id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
   items:(o.items||[]).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price})),sub:o.sub,fee:o.fee,km:o.km,pos:isO(o.cpos)?{lat:+o.cpos.lat,lng:+o.cpos.lng}:null,total:o.total,h:(o.h||[]).slice(-12),rem:o.rem||null,
   ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,lsale:isO(o.lsale)?{no:s(o.lsale.no,20),t:+o.lsale.t||0}:null,cw:isO(o.cw)?{amt:+o.cw.amt||0,ca:+o.cw.ca||0,da:+o.cw.da||0,keep:o.cw.keep?1:0}:null,arr:o.arr||0,cash:o.cash||null,done:o.done||0,ready:+o.ready||0,vers:isO(o.vers)?{t:+o.vers.t||0,ref:s(o.vers.ref,40)}:null,relay:isO(o.relay)?o.relay:null,slot:isO(o.slot)?o.slot:null,for:isO(o.for)?o.for:null,grp:o.grp||'',rep:isO(o.rep)?{a:o.rep.a?1:0,p:o.rep.p?1:0}:null});
 const MINE_ST=['acceptee','prete','livraison','remise'];
@@ -139,8 +139,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(L.isRO(r))return L.err(res,403,'ro');
       const oid=String(b.oid||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');
       if(a==='deliver'&&await L.limited('cdv:'+C.sid+':'+oid,6,600))return L.err(res,429,'too_many');
-      /* portefeuille trop bas : ni accepter, ni partir, ni remettre une course qui n'est pas encore partie (une course déjà en route se termine toujours) */
-      if((a==='take'||a==='ok'||a==='deliver')&&CW.cfg().on){const O0=await orders(C.ns,C.sid),o0=(O0.list||[]).find(x=>isO(x)&&x.id===oid);if(o0&&['acceptee','prete'].includes(o0.st)&&!(await CW.canTake(W,o0)))return L.err(res,409,'cw_low')}
+      /* portefeuille trop bas : ni accepter, ni partir, ni remettre la commande au client (même une course déjà en route : le livreur recharge d'abord) */
+      if((a==='take'||a==='ok'||a==='deliver')&&CW.cfg().on){const O0=await orders(C.ns,C.sid),o0=(O0.list||[]).find(x=>isO(x)&&x.id===oid);if(o0&&(['acceptee','prete'].includes(o0.st)||(a==='deliver'&&o0.st==='livraison'))&&!(await CW.canTake(W,o0)))return L.err(res,409,'cw_low')}
       let why='',out=null,cwx=null;
       const done=await L.update(C.ns+':d',C.ns+':r',C.sid+'_orders',raw=>{cwx=null;why='';let O;try{O=JSON.parse(raw||'null')}catch(e){O=null}if(!O||!Array.isArray(O.list)){why='order';return}
         const o=O.list.find(x=>isO(x)&&x.id===oid);if(!o){why='order';return}if(!isO(o.cour)||o.cour.id!==C.cid){why='not_mine';return}

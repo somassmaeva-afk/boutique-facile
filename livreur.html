@@ -460,8 +460,9 @@ const _draw=draw;draw=function(){if(tab==='wal'&&!(ME&&ME.cw))tab='run';_draw();
 const lowNote=()=>`<div class="note x4low">💳 <b>Solde du portefeuille insuffisant</b> : ${fmt(ME.cw.b)} (minimum ${fmt(ME.cw.min)}). Rechargez pour prendre une nouvelle course.<div class="acts" style="margin-top:8px"><button class="btn main" data-act="x4top">Recharger</button></div></div>`;
 const _run=runV;runV=function(){const h=_run();return ME&&ME.cw&&low()?lowNote()+h:h};
 const okB=(b,need)=>{const m=+((ME.cw&&ME.cw.min)||0);return b-need>=m&&!(m>=0&&b<=0)};
-const blocked=o=>!!(ME&&ME.cw&&['acceptee','prete'].includes(o.st)&&!okB(+ME.cw.b||0,+o.need||0));
+const blocked=o=>!!(ME&&ME.cw&&['acceptee','prete','livraison'].includes(o.st)&&!okB(+ME.cw.b||0,+o.need||0));
 const _card5=card;card=function(o){const h=_card5(o);if(!blocked(o))return h;
+  if(o.st==='livraison'){const n=`<div class="note x4low">💳 <b>Portefeuille insuffisant</b>${o.need?` : Boutique Facile retiendra <b>${fmt(o.need)}</b> sur cette course`:''}. Solde : <b>${fmt(ME.cw.b)}</b>. Rechargez pour pouvoir remettre la commande au client.<div class="acts" style="margin-top:8px"><button class="btn main" data-act="x4top">Recharger</button></div></div>`;return n+h}
   const w=`<div class="note x4low">💳 <b>Portefeuille insuffisant</b> pour cette course${o.need?` : Boutique Facile retiendra <b>${fmt(o.need)}</b>`:''}. Solde : <b>${fmt(ME.cw.b)}</b>. Rechargez pour pouvoir l’accepter.<div class="acts" style="margin-top:8px"><button class="btn main" data-act="x4top">Recharger</button>${isNew(o)?`<button class="btn ghost" data-act="no" data-id="${esc(o.id)}">Refuser</button>`:''}</div></div>`;
   return h.replace(/<div class="acts"><button class="btn main big" data-act="(ok|take)"[\s\S]*?<\/div>/,w)};
 const _card4=card;card=function(o){const h=_card4(o);if(!o.cw||!o.cw.amt)return h;
@@ -498,7 +499,7 @@ const TE={amt:'Montant trop petit (100 au moins).',ref:'Indiquez la référence 
 async function topGo(el){const amt=Math.round(+String(($('#x4a')||{}).value||'').replace(/\D/g,'')),ref=String(($('#x4r')||{}).value||'').trim(),e=$('#x4e');
   if(!(amt>=100)){e.textContent=TE.amt;return}if(ref.length<4){e.textContent=TE.ref;return}el.disabled=true;
   try{await api('cwtop',{amt,ref});closeOv();toast('Recharge envoyée : Boutique Facile va vérifier.');W=null;tab='wal';draw()}catch(x){el.disabled=false;e.textContent=TE[x.code]||'Pas de connexion : réessayez.'}}
-ERR.cw_low='Portefeuille insuffisant : rechargez avant d’accepter ou de prendre une course.';ERR.net='Pas de connexion : réessayez.';
+ERR.cw_low='Portefeuille insuffisant : rechargez votre portefeuille (onglet Portefeuille) pour accepter, prendre ou remettre une course.';ERR.net='Pas de connexion : réessayez.';
 document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act;
   if(a==='tab'&&el.dataset.v==='wal'){W=null;return}
   if(!a.startsWith('x4'))return;e.preventDefault();e.stopPropagation();if(a==='x4top')topV();else if(a==='x4go')topGo(el);else if(a==='x4fp')fpGo(el);else if(a==='x4amt'){const i=$('#x4f');if(i)i.value=el.dataset.v}},true);
