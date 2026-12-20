@@ -1,5 +1,5 @@
 /* Boutique Facile · Marché en ligne : boutiques et articles publiés, commandes des clients · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),RF=require('./_ref.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js'),PX=require('./_plus.js'),V3=require('./_v3.js'),WA=require('./_wa.js');
+const MD=require('./_media.js'),L=require('./_lib.js'),RF=require('./_ref.js'),AL=require('./_alerts.js'),PU=require('./_push.js'),PL=require('./_places.js'),PX=require('./_plus.js'),V3=require('./_v3.js'),WA=require('./_wa.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
@@ -45,6 +45,8 @@ const carOf=t=>String(t||'').split(/\r?\n/).map(l=>l.replace(/[\u0000-\u001f]/g,
 async function imgGet(q,res){const id=String(q.id||''),pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{4,40}$/.test(id)||!/^[\w-]{1,40}$/.test(pid)||i<0||i>3)return L.err(res,400,'img');
   let d='';if(i===0){const sd=await shopData(id);const p=sd&&(sd.P.list||[]).find(x=>isO(x)&&x.id===pid&&x.pub);d=p&&p.img||''}
   else{const r=await L.getShop(id);if(r&&!L.isRO(r)){if(q.s==='t')d=await L.kv1('HGET','bf:mkimg:'+id,pid+':'+i+':t')||'';if(!d)d=await L.kv1('HGET','bf:mkimg:'+id,pid+':'+i)||''}}
+  /* photo rangée chez Cloudflare R2 : renvoi vers son adresse, gardé en cache (le serveur et la base ne sont presque plus sollicités) */
+  if(MD.R2_REF.test(d)){res.statusCode=302;res.setHeader('Location',String(d).slice(3));res.setHeader('Cache-Control','public, max-age=31536000, s-maxage=31536000, immutable');return res.end()}
   const m=String(d).match(IMG_RE);if(!m)return L.err(res,404,'img');const buf=Buffer.from(m[2],'base64');
   res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, s-maxage=31536000, immutable');res.setHeader('Content-Length',buf.length);res.end(buf)}
 /* ajout ou retrait d'une photo par l'administrateur de la boutique (code administrateur) */
@@ -52,10 +54,13 @@ async function imgSet(q,res,del){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.te
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns),rec=sid&&await L.getShop(sid);if(!rec||L.isRO(rec))return L.err(res,403,'shop');
   const pid=String(q.p||''),i=Math.round(+q.i||0);if(!/^[\w-]{1,40}$/.test(pid)||i<1||i>3||(pid==='_cover'&&i!==1))return L.err(res,400,'img');
   const IK='bf:mkimgi:'+sid;let cur;try{cur=JSON.parse(await L.kv1('HGET',IK,pid)||'null')}catch(e){cur=null}cur=Array.isArray(cur)?cur.slice(0,3):[];while(cur.length<3)cur.push('');
-  if(del){await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i,pid+':'+i+':t');cur[i-1]=''}
+  /* anciennes photos chez R2 : retirées du compartiment, la place de la boutique est rendue */
+  const old=await L.pipe([['HGET','bf:mkimg:'+sid,pid+':'+i],['HGET','bf:mkimg:'+sid,pid+':'+i+':t']]).catch(()=>[]),drop=async(keep=[])=>{for(const o of old||[])if(MD.R2_REF.test(String(o||''))&&!keep.includes(o)){const k=MD.keyOfUrl(String(o).slice(3));if(k){const h=await MD.head(k);await MD.del(k);if(h)await MD.addUsed(L,null,-h.size,'img')}}};
+  if(del){await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i,pid+':'+i+':t');await drop();cur[i-1]=''}
   else{if(await L.limited('mkimg:'+sid,400,86400))return L.err(res,429,'too_many');const d=String(q.data||''),th=String(q.th||'');if(!IMG_RE.test(d)||d.length>1000000)return L.err(res,400,'data');if(th&&(!IMG_RE.test(th)||th.length>250000))return L.err(res,400,'data');
     /* grande photo (jusqu'à 2048 px) + petite version pour les listes du Marché */
-    await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i,d);if(th)await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i+':t',th);else await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i+':t');cur[i-1]=vOf(d)}
+    let D=d,T=th;if(MD.on()){try{const base='i/'+sid+'/'+pid+'-'+i+'-'+vOf(d);D='r2:'+await MD.putData(base,d);if(th)T='r2:'+await MD.putData(base+'-t',th)}catch(e){console.error('img r2',e&&e.message);D=d;T=th}}
+    await drop([D,T]);{const add=[[D,d],[T,th]].filter(([x,raw])=>raw&&MD.R2_REF.test(x)&&!(old||[]).includes(x)).reduce((n,[,raw])=>n+Math.round(raw.length*.75),0);if(add)await MD.addUsed(L,null,add,'img')}await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i,D);if(T)await L.kv1('HSET','bf:mkimg:'+sid,pid+':'+i+':t',T);else await L.kv1('HDEL','bf:mkimg:'+sid,pid+':'+i+':t');cur[i-1]=vOf(d)}
   if(cur.some(Boolean))await L.kv1('HSET',IK,pid,JSON.stringify(cur));else await L.kv1('HDEL',IK,pid);
   return L.ok(res,{sid,list:cur.map((v,j)=>v?imgUrl(sid,pid,j+1,v):'')})}
 const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,...(isO(o.relay)?{relay:o.relay}:{}),...(isO(o.slot)?{slot:o.slot}:{}),...(isO(o.for)?{for:o.for}:{}),...(o.grp?{grp:1}:{}),items:o.items.map(i=>({name:i.name,qty:i.qty,price:i.price,unit:i.unit})),sub:o.sub,fee:o.fee,km:o.km,total:o.total,code:o.code,sale:o.sale||'',
