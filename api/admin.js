@@ -66,6 +66,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         if(c.ai){const A=X.ai;if(c.ai.on!=null)A.on=!!c.ai.on;if(['list','paid','all'].includes(c.ai.who))A.who=c.ai.who;
           if(Array.isArray(c.ai.list))A.list=[...new Set(c.ai.list.map(String).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,500);
           if(c.ai.day!=null)A.day=n(c.ai.day,1,1000,40);if(c.ai.max!=null)A.max=n(c.ai.max,1,100000,500);if(L.AI_MODELS.includes(c.ai.model))A.model=c.ai.model}
+        if(c.cw){const W=X.cw;for(const k of['on','ca','da','keep'])if(c.cw[k]!=null)W[k]=!!c.cw[k];if(c.cw.min!=null)W.min=Math.max(-1e7,Math.min(1e7,Math.round(+c.cw.min||0)))}
         if(X.momo.on&&!X.momo.num)return L.err(res,400,'momo');
         await L.kv1('SET','bf:money',JSON.stringify(X));await L.money(true);await L.kv1('DEL','bf:mk:feed4').catch(()=>{});return L.ok(res,{cfg:X})}
       if(a==='m_get'){const shops=await shopsAll(),now=Date.now(),plans={},fees={};let est=0;
@@ -75,16 +76,27 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         for(let i=0;i<withNs.length;i+=40){const part=withNs.slice(i,i+40),vals=await L.pipe(part.map(r=>['HGET',r.ns+':d',r.id+'_orders']));
           part.forEach((r,j)=>{let O;try{O=JSON.parse(vals[j]||'null')}catch(e){O=null}for(const o of(O&&Array.isArray(O.list)?O.list:[])){if(!o||!o.bf||typeof o.bf!=='object')continue;
             const mon=new Date(o.done||o.t||0).toISOString().slice(0,7),F=fees[r.id]=fees[r.id]||{sid:r.id,shop:r.name||'',tel:r.tel||'',fp:r.fp||[],m:{}},x=F.m[mon]=F.m[mon]||{n:0,ca:0,da:0,wait:0};
-            if(o.st==='livree'){x.n++;x.ca+=+o.bf.ca||0;x.da+=+o.bf.da||0}else if(o.st!=='refusee')x.wait++}})}
+            if(o.st==='livree'){const w=o.cw&&typeof o.cw==='object'?o.cw:{};x.n++;x.ca+=(+o.bf.ca||0)-(+w.ca||0);x.da+=(+o.bf.da||0)-(+w.da||0);if(w.amt)x.cw=(x.cw||0)+(+w.amt||0)}else if(o.st!=='refusee')x.wait++}})}
         /* commissions des créateurs (affiliation) dues par les boutiques, ajoutées aux frais du mois */
         try{const CRE=require('./_crea.js');await CRE.settle().catch(()=>{});const n0=new Date(),mons=[0,1,2,3,4,5].map(i=>new Date(Date.UTC(n0.getUTCFullYear(),n0.getUTCMonth()-i,15)).toISOString().slice(0,7)),AD=await CRE.dues(mons);
           for(const sid in AD){const r=shops.find(x=>x.id===sid)||{};const F=fees[sid]=fees[sid]||{sid,shop:r.name||'',tel:r.tel||'',fp:r.fp||[],m:{}};for(const mon in AD[sid]){const x=F.m[mon]=F.m[mon]||{n:0,ca:0,da:0,wait:0};x.af=(x.af||0)+AD[sid][mon]}}}catch(e){}
         const ra=await L.kv1('HGETALL','bf:payreq')||[],reqs=[];for(let i=0;i<ra.length;i+=2){try{reqs.push(JSON.parse(ra[i+1]))}catch(e){}}reqs.sort((x,y)=>(x.st==='att'?0:1)-(y.st==='att'?0:1)||y.t-x.t);
         return L.ok(res,{cfg:M,plans,est,paying:shops.filter(r=>r.status==='active'&&!(r.exp&&now>r.exp)&&r.plan&&!['gratuit','essai'].includes(r.plan)).length,shops:shops.length,
-          founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),fp:require('./_fedapay.js').status(),vcfg:await require('./video.js').vcfg(),ai:await require('./ai.js').usage(),now})}
+          founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),fp:require('./_fedapay.js').status(),vcfg:await require('./video.js').vcfg(),cw:await require('./_cw.js').list().catch(()=>[]),ai:await require('./ai.js').usage(),now})}
       if(a==='m_fee'){const r=await L.getShop(String(b.sid||''));if(!r)return L.err(res,404,'shop');const mons=(Array.isArray(b.mons)?b.mons:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x))).slice(0,24);if(!mons.length)return L.err(res,400,'mons');
         await markPaid(r,mons,'Frais de service réglés : '+mons.join(', ')+(b.amt?' · '+n(b.amt,0,1e9,0):''));return L.ok(res,{ok:true,fp:r.fp})}
+      /* correction à la main du portefeuille d'un livreur (motif obligatoire, gardé dans son historique) */
+      if(a==='m_cwadj'){const CW=require('./_cw.js'),w=String(b.w||'');if(!CW.WID_RE.test(w))return L.err(res,400,'wid');const amt=Math.round(+b.amt||0);if(!amt||Math.abs(amt)>1e7)return L.err(res,400,'amt');
+        const why=t80(b.why,120);if(why.length<3)return L.err(res,400,'why');await CW.credit(w,amt,'adj','Correction par Boutique Facile : '+why);return L.ok(res,{bal:await CW.bal(w)})}
       if(a==='m_req'){const id=String(b.id||''),raw=await L.kv1('HGET','bf:payreq',id);if(!raw)return L.err(res,404,'req');const q=JSON.parse(raw);if(q.st!=='att')return L.err(res,409,'done');
+        /* recharge du portefeuille d'un livreur : validée, le solde est crédité ; refusée, rien ne bouge */
+        if(q.kind==='cw'){const CW=require('./_cw.js');if(!CW.WID_RE.test(String(q.wid||'')))return L.err(res,400,'wid');
+          if(b.op==='ok'){q.st='ok';await L.kv1('HSET','bf:payreq',id,JSON.stringify({...q,rt:Date.now()}));await CW.credit(q.wid,q.amt,'top','Recharge Mobile Money validée',q.ref)}
+          else if(b.op==='no'){q.st='no';q.why=t80(b.why,160);await L.pipe([['RPUSH','bf:cwh:'+q.wid,JSON.stringify({t:Date.now(),k:'no',amt:0,note:'Recharge de '+q.amt+' refusée'+(q.why?' : '+q.why:''),ref:q.ref})],['LTRIM','bf:cwh:'+q.wid,'-300','-1']])}
+          else return L.err(res,400,'op');
+          q.rt=Date.now();await L.kv1('HSET','bf:payreq',id,JSON.stringify(q));
+          try{await require('./_push.js').pushTo(q.cid,{title:q.st==='ok'?'💳 Portefeuille rechargé':'⚠️ Recharge refusée',body:q.st==='ok'?'+'+q.amt+' sur votre portefeuille Boutique Facile.':'Recharge de '+q.amt+' non retrouvée'+(q.why?' : '+q.why:'.'),url:'/livreur',tag:'cw'})}catch(e){}
+          return L.ok(res,{req:q})}
         const r=await L.getShop(q.sid);if(!r)return L.err(res,404,'shop');const now=Date.now();
         if(b.op==='ok'){if(q.kind==='abo'){const m=n(b.months||q.months,1,36,1),plan=L.PLAN_IDS.includes(b.plan||q.plan)&&(b.plan||q.plan)!=='gratuit'?(b.plan||q.plan):'starter';
             r.plan=plan;r.status='active';r.exp=Math.max(now,r.exp||0)+m*30*L.DAY;r.log=[...(r.log||[]),{t:now,m:`Paiement reçu (${q.amt}${q.ref?' · réf. '+q.ref:''}) : abonnement ${PLANS[plan]} activé pour ${m} mois`}].slice(-30);await L.putShop(r)}
