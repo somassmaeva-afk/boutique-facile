@@ -1,5 +1,5 @@
 /* Boutique Facile · Vidéos du Marché : fil « Découvrir », publication par les commerçants, mises en avant, statistiques · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),SX=require('./_social.js'),CRE=()=>require('./_crea.js'),DF=()=>require('./_defi.js');
+const L=require('./_lib.js'),SX=require('./_social.js'),CRE=()=>require('./_crea.js'),DM=()=>require('./_dm.js'),DF=()=>require('./_defi.js');
 let _so=null;const SO=()=>_so||(_so=SX({getVid,putVid,getCr,putCr,isCr,crIdOf,sesUser,cfg,stats,FEED_C,merchant,IP,shIdx}));
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
@@ -98,7 +98,7 @@ async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'
   /* gains des créateurs : éteints par défaut ; prix payé pour 1 000 vues, part des cadeaux reçus en live, minimum d'un versement, cadeaux proposés */
   C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...EDEF,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];
   /* toutes les vidéos par Cloudflare Stream (qualité qui s'adapte au réseau) : éteint tant que le super administrateur ne l'allume pas (payant) */
-  C.cfs={on:false,...(isO(c.cfs)?c.cfs:{})};return CRE().fix(SX.fix(C,c),c)}
+  C.cfs={on:false,...(isO(c.cfs)?c.cfs:{})};return DM().fix(CRE().fix(SX.fix(C,c),c),c)}
 const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(rec.cr?+C.cr.dur||180:+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
 /* Cloudflare Stream pour toutes les vidéos : allumé par le super administrateur et compte Cloudflare relié */
 const cfsOf=C=>!!(C.cfs&&C.cfs.on&&cfOk());
@@ -299,7 +299,7 @@ async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.er
     let w=q.items;if(typeof w==='string'){try{w=JSON.parse(w)}catch(x){w=null}}w=(Array.isArray(w)?w:[]).filter(isO).slice(0,3);const F=await require('./market.js').buildAll(),IT={};(F.items||[]).forEach(i=>IT[i.s+'|'+i.id]=i);const out=[];
     for(const o of w){const sid=s(o.s,40),p=s(o.p,40);if(!/^[\w-]{1,40}$/.test(sid)||!/^[\w-]{1,40}$/.test(p)||!IT[sid+'|'+p]||out.some(x=>x.s===sid&&x.p===p))continue;if(!(await CRE().pctOf(sid)>0))return L.err(res,400,'aff');out.push({s:sid,p,t:0})}
     v.pids=out;delete v.pid;await putVid(v);await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1,n:out.length})}
-  if(a==='crme')return L.ok(res,{on:!!C.cr.on,earn:C.earn.on?1:0,aff:C.aff.on?1:0,...(c?{pal:(await CRE().palOf([c.id]))[c.id]||0,free:await CRE().freeOf(c.id)}:{}),cr:c?pubCr(c):null,quota:Math.max(1,Math.round(+C.cr.quota||3)),dur:Math.round(+C.cr.dur||180),rev:Math.max(0,+C.cr.rev||0),reps:REP});
+  if(a==='crme')return L.ok(res,{on:!!C.cr.on,earn:C.earn.on?1:0,aff:C.aff.on?1:0,memb:C.memb.on&&fpOk()?1:0,...(c?{pal:(await CRE().palOf([c.id]))[c.id]||0,free:await CRE().freeOf(c.id)}:{}),cr:c?pubCr(c):null,quota:Math.max(1,Math.round(+C.cr.quota||3)),dur:Math.round(+C.cr.dur||180),rev:Math.max(0,+C.cr.rev||0),reps:REP});
   if(req.method!=='POST')return L.err(res,405,'method');if(c&&c.ban)return L.err(res,403,'ban');
   const name=s(q.name,40);if(name.length<2)return L.err(res,400,'name');if(!c&&!C.cr.on)return L.err(res,403,'off');if(await L.limited('crj:'+id,20,86400))return L.err(res,429,'too_many');
   {const why=SO().checkText(C,name,q.bio);if(why)return L.err(res,400,why)}c=c||{id,e,t:Date.now(),ok:0};c.name=name;c.bio=s(q.bio,150);c.wa=waOf(q.wa);if(/^tel:/.test(e))c.tel='+'+e.slice(4);await putCr(c);await L.kv1('DEL',FEED_C);return L.ok(res,{on:!!C.cr.on,cr:pubCr(c)})}
@@ -435,7 +435,7 @@ async function admin(a,b,res){
       if(x.min!=null)C.earn.min=Math.max(100,Math.min(1e7,Math.round(+x.min)||5000));if(x.cap!=null)C.earn.cap=Math.max(100,Math.min(1e7,Math.round(+x.cap)||20000));
       const nb=(k,lo,hi)=>{if(x[k]!=null&&String(x[k]).trim()!==''){const n=Math.round(+String(x[k]).replace(',','.'));if(isFinite(n))C.earn[k]=Math.max(lo,Math.min(hi,n))}};
       nb('sec',3,60);nb('ipMax',1,10000);nb('dMax',10,10000);nb('newMax',1,1000);nb('hold',0,90);nb('vmax',0,1e8);if(x.ver!=null)C.earn.ver=!!x.ver}
-    SX.adminCfg(C,b);CRE().adminCfg(C,b);
+    SX.adminCfg(C,b);CRE().adminCfg(C,b);DM().adminCfg(C,b);
     if(PUBS.includes(b.pub))C.pub=b.pub;
     if(b.repMax!=null)C.repMax=Math.max(1,Math.min(100,Math.round(+b.repMax)||3));
     if(isO(b.cfs)&&b.cfs.on!=null)C.cfs.on=!!b.cfs.on;
@@ -471,6 +471,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='ev')return await ev(q,req,res);
     if(a==='like')return await like(q,req,res);
     if(a==='rep')return await rep(q,req,res);
+    if(['dmlist','dmget','dmsend','dmblock','mbinfo','mbset','mbme','mbjoin'].includes(a))return await DM().act(a,q,req,res,{sesUser,crIdOf,getCr,cfg,fpOk,bad:(x,C)=>SX.bad(x,C)});
     if(a==='defis')return L.ok(res,{list:(await DF().all()).filter(DF().live).map(DF().pub)});
     if(a==='sub')return await SO().sub(q,req,res);
     if(a==='trend')return await trend(q,res);
