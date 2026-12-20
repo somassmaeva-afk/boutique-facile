@@ -87,6 +87,7 @@ body.pre .tabs,body.pre #fab,body.pre header,body.pre .foot{display:none}
 .av{width:40px;height:40px;flex:none;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff}
 .tag{display:inline-block;font-size:12.5px;padding:2px 9px;border-radius:99px;font-weight:650;white-space:nowrap}
 .tag.out{background:var(--bad);color:#fff}
+.rep-k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:4px 0 12px}.rep-k>div{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--panel);min-width:0}.rep-k small{display:block;color:var(--mute);font-size:13px;line-height:1.3;margin-bottom:4px}.rep-k b{display:block;font-size:20px;line-height:1.2;color:var(--numc);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.rep-k b.pos{color:var(--gain)}.rep-k b.neg{color:var(--bad)}.rep-l .row{padding:10px 0}.rep-l .row>span{min-width:0;line-height:1.3}.rep-l .row>b{flex:none;max-width:55%;text-align:right;white-space:normal}.rep-l b.pos{color:var(--gain)}.rep-l b.neg{color:var(--bad)}.rep-top{margin:0 0 12px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--brand) 8%,transparent);font-size:14px;line-height:1.4}.rep-top b{display:block;font-size:13px;color:var(--mute);margin-bottom:2px}
 .num.strike{text-decoration:line-through;opacity:.55}.annul-b{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;margin:0 0 10px;border-left:4px solid var(--bad)}.annul-b b{color:var(--bad)}.annul-b small{flex:1 1 100%;color:var(--mute,#666)}.annul-b.avd{border-left-color:var(--brand,#5b3fd1)}.annul-b.avd b{color:inherit}.tag.low{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}.tag.ok{background:var(--tint);color:var(--brandInk)}
 .step-n{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,var(--b1),var(--b2));color:#fff;font-size:15px;font-weight:800;vertical-align:5px;margin-right:10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
@@ -350,8 +351,8 @@ body.offline #sync::before{content:"● ";color:#f5b400}
 
 /* caisse : enregistrement d'une vente */
 .seg button svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;vertical-align:-3px;margin-right:6px}
-.pos{display:grid;gap:16px;align-items:start}
-@media(min-width:1100px){.pos{grid-template-columns:minmax(0,1fr) minmax(400px,460px)}.pos-sale{position:sticky;top:14px}.pos-pick .grid{max-height:none}}
+div.pos{display:grid;gap:16px;align-items:start}
+@media(min-width:1100px){div.pos{grid-template-columns:minmax(0,1fr) minmax(400px,460px)}.pos-sale{position:sticky;top:14px}.pos-pick .grid{max-height:none}}
 @media(max-width:1099px){.pos-pick .grid{max-height:48vh;overflow:auto;padding:2px}}
 .sec-h,.sale-h{display:flex;gap:10px;align-items:center;margin-bottom:10px}.sec-h small,.sale-h small{display:block;color:var(--mute);font-size:12.5px}.sec-h b,.sale-h b{font-size:16px;color:var(--title)}
 .sec-n{width:28px;height:28px;flex:none;border-radius:9px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px;background:linear-gradient(135deg,var(--b1),var(--b2))}
@@ -998,7 +999,7 @@ body.disp-mode{margin:0;background:#0f172a;color:#fff;font-family:system-ui,Aria
 .tk-o{display:flex;align-items:center;gap:8px;padding:10px 12px;border:1.5px solid var(--line);border-radius:14px;cursor:pointer}
 .tk-o:has(input:checked){border-color:var(--brand);background:var(--tint)}
 .tk-o input{width:18px!important;height:18px!important;flex:none;margin:0}.tk-o b{display:block}.tk-o small{color:var(--mute)}
-@media(min-width:1100px){.sale-bar:not(:empty){display:block!important;position:fixed!important;right:28px!important;bottom:20px!important;left:auto!important;width:min(560px,44vw)!important;max-width:none!important;margin:0!important;z-index:7}body:has(.sale-bar:not(:empty)) .pos{padding-bottom:96px}}
+@media(min-width:1100px){.sale-bar:not(:empty){display:block!important;position:fixed!important;right:28px!important;bottom:20px!important;left:auto!important;width:min(560px,44vw)!important;max-width:none!important;margin:0!important;z-index:7}body:has(.sale-bar:not(:empty)) div.pos{padding-bottom:96px}}
 .ms-b.ms-l{display:inline-flex!important;align-items:center;gap:5px;width:auto!important;height:34px!important;padding:0 10px;border-radius:11px!important;font-size:12.5px!important;font-weight:700;vertical-align:middle;margin:0 0 0 6px!important}
 .ms-b.ms-l svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(max-width:400px){.ms-b.ms-l span{display:none}.ms-b.ms-l{width:38px!important;justify-content:center;padding:0}}
@@ -6183,13 +6184,13 @@ function repText(d){const s=d.s,l=[T1('Rapport du jour')+' · '+shop.name+' · '
   return l.join('\n')}
 async function repOpen(){if(!isAdm()){toast(L('Réservé à l’administrateur de la boutique.'));return}
   try{await ensureMonths(day0(Date.now()),Date.now()+1)}catch(e){}
-  const d=repData(),s=d.s,c=repCfg(),txt=repText(d),R=(l,v,cl)=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(T1(l))}</span><b class="num ${cl||''}">${v}</b></div>`;
+  const d=repData(),s=d.s,c=repCfg(),txt=repText(d),R=(l,v,cl)=>`<div class="row"><span class="grow">${esc(T1(l))}</span><b class="num ${cl||''}">${v}</b></div>`,K=(l,v,cl)=>`<div><small>${esc(T1(l))}</small><b class="${cl||''}">${v}</b></div>`;
   modal(T1('Rapport du jour'),`<p class="mute" style="margin-top:0">${esc(new Date().toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long'}))}</p>
-   <div class="card" style="box-shadow:none">${R('Ventes',s.n)}${R('Chiffre d’affaires',fmt(s.ca))}${R('Bénéfice (marge)',fmt(s.marge),s.marge<0?'neg':'pos')}${s.ex?R('Dépenses',fmt(s.ex),'neg'):''}${R('Argent encaissé',fmt(s.enc.t))}
-   ${d.cred||d.back?R('Crédits accordés',fmt(d.cred),d.cred?'neg':'')+R('Versements reçus sur crédits',fmt(d.back),'pos'):''}${d.R.length?R(d.ecart?'Écart de caisse':'Caisse juste',d.ecart?fmt(d.ecart):'✓',d.ecart?'neg':'pos'):''}
+   <div class="rep-k">${K('Ventes',esc(String(s.n||0)))}${K('Chiffre d’affaires',fmt(s.ca))}${K('Bénéfice (marge)',fmt(s.marge),s.marge<0?'neg':'pos')}${K('Argent encaissé',fmt(s.enc.t))}</div>
+   ${(()=>{const x=`${s.ex?R('Dépenses',fmt(s.ex),'neg'):''}${d.cred||d.back?R('Crédits accordés',fmt(d.cred),d.cred?'neg':'')+R('Versements reçus sur crédits',fmt(d.back),'pos'):''}${d.R.length?R(d.ecart?'Écart de caisse':'Caisse juste',d.ecart?fmt(d.ecart):'✓',d.ecart?'neg':'pos'):''}
    ${d.web||d.wait||d.lost?R('Commandes du Marché',d.web+' '+esc(T1('remises'))+(d.wait?' · <span class="neg">'+d.wait+' '+esc(T1('sans réponse'))+'</span>':'')+(d.lost?' · '+d.lost+' '+esc(T1('refusées')):'')):''}
-   ${d.out.length?R('Articles épuisés',d.out.length,'neg'):''}</div>
-   ${d.top.length?`<p class="mute">${esc(T1('Plus vendus aujourd’hui'))} : ${esc(d.top.map(([n,o])=>qtxt(o.q,o.u)+' × '+n).join(', '))}</p>`:''}
+   ${d.out.length?R('Articles épuisés',d.out.length,'neg'):''}`;return x.trim()?`<div class="card rep-l" style="box-shadow:none;margin-bottom:12px">${x}</div>`:''})()}
+   ${d.top.length?`<div class="rep-top"><b>${esc(T1('Plus vendus aujourd’hui'))}</b>${esc(d.top.map(([n,o])=>qtxt(o.q,o.u)+' × '+n).join(', '))}</div>`:''}
    <div class="actions" style="justify-content:flex-start"><a class="btn main" target="_blank" rel="noopener" href="${esc(waNum(c.tel)?waUrl(c.tel,txt):'https://wa.me/?text='+encodeURIComponent(txt))}">${ic('share')}${esc(T1('Envoyer par WhatsApp'))}</a><button type="button" class="btn" data-act="x1_repcopy">${esc(T1('Copier le texte'))}</button></div>
    <details class="card" style="box-shadow:none;margin-top:12px"${c.on?'':' open'}><summary><b>${esc(T1('Recevoir le rapport chaque soir'))}</b></summary>
     <label class="check"><input type="checkbox" name="on" value="1"${c.on?' checked':''}>${esc(T1('Recevoir le rapport chaque soir'))}</label>
