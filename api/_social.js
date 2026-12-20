@@ -86,7 +86,7 @@ function tasteScore(T,v){if(!T||!T.tot)return 0;const M=T.m,base=Math.max(20,T.t
 /* ---------- vues, temps regardé, provenance ---------- */
 const SRC=['pour','abo','tend','rech','chaine','accueil','lien','live','autre'];
 async function evMore(v,e,q,d,fresh){const P=[];
-  if(e==='v'&&fresh){const src=SRC.includes(String(q.src))?String(q.src):'autre',K='bf:vday:'+day();P.push(['HINCRBY',K,v.id,'1'],['EXPIRE',K,String(40*86400)],['HINCRBY','bf:vsrc:'+v.id,src,'1'])}
+  if(e==='v'&&fresh){const src=SRC.includes(String(q.src))?String(q.src):'autre',K='bf:vday:'+day();P.push(['HINCRBY',K,v.id,'1'],['HINCRBY','bf:vsrc:'+v.id,src,'1']);if(Math.random()<.05)P.push(['EXPIRE',K,String(40*86400)])}
   if(e==='w'&&fresh){const p=Math.max(0,Math.min(100,Math.round(+q.p||0))),sec=Math.max(0,Math.min(7200,Math.round(+q.sec||0)));P.push(['HINCRBY','bf:vst:'+v.id,'wt',String(p)],['HINCRBY','bf:vst:'+v.id,'wn','1'],['HINCRBY','bf:vst:'+v.id,'ws',String(sec)]);if(p>=90)P.push(['HINCRBY','bf:vst:'+v.id,'wf','1'])}
   if(P.length)await L.pipe(P);if(fresh)await taste(v,d,e,+q.p||0).catch(()=>{})}
 /* vues des derniers jours par vidéo */

@@ -3,8 +3,11 @@ const crypto=require('crypto');
 const envEnd=re=>{const k=Object.keys(process.env).find(x=>re.test(x));return k?process.env[k]:''};
 const KV_URL=process.env.KV_REST_API_URL||process.env.UPSTASH_REDIS_REST_URL||envEnd(/(KV_REST_API_URL|REDIS_REST_URL)$/),KV_TOK=process.env.KV_REST_API_TOKEN||process.env.UPSTASH_REDIS_REST_TOKEN||envEnd(/(KV_REST_API_TOKEN|REDIS_REST_TOKEN)$/);
 const DAY=864e5;
-async function pipe(cmds){const r=await fetch(KV_URL.replace(/\/$/,'')+'/pipeline',{method:'POST',headers:{Authorization:'Bearer '+KV_TOK,'Content-Type':'application/json'},body:JSON.stringify(cmds)});
-  if(!r.ok)throw new Error('kv '+r.status);return(await r.json()).map(x=>{if(x.error)throw new Error(x.error);return x.result})}
+/* compteur d'opérations de la base (Upstash) pour le tableau de bord des coûts : relevé une fois sur 40, presque sans coût */
+const KVS=40,kvDay=()=>new Date().toISOString().slice(0,10).replace(/-/g,'');
+async function pipe(cmds){const n=cmds.length,smp=n&&Math.random()<1/KVS,all=smp?[...cmds,['INCRBY','bf:kvn:'+kvDay(),String(KVS*(n+2))],['EXPIRE','bf:kvn:'+kvDay(),'3456000']]:cmds;
+  const r=await fetch(KV_URL.replace(/\/$/,'')+'/pipeline',{method:'POST',headers:{Authorization:'Bearer '+KV_TOK,'Content-Type':'application/json'},body:JSON.stringify(all)});
+  if(!r.ok)throw new Error('kv '+r.status);const out=await r.json();return out.slice(0,n).map(x=>{if(x.error)throw new Error(x.error);return x.result})}
 const kv1=async(...c)=>(await pipe([c]))[0];
 const sha=s=>crypto.createHash('sha256').update(String(s)).digest('hex');
 const rnd=(n=32)=>crypto.randomBytes(n).toString('hex');
@@ -31,7 +34,8 @@ const casSet=async(D,R,n,rev,json,LK,rec,ttl)=>+(await kv1('EVAL',CAS,'3',D,R,LK
 /* o.LK : clé du reçu de l'appareil · o.rec : texte du reçu enregistré en même temps que la donnée · o.ttl : durée en secondes */
 async function update(D,R,n,fn,o={},tries=12){for(let i=0;i<tries;i++){const{rev,v,rec}=await readRev(D,R,n,o.LK);const nv=fn(v,rec);if(nv===undefined)return true;if(await casSet(D,R,n,rev,nv,o.LK,o.rec,o.ttl))return true;await new Promise(r=>setTimeout(r,20+Math.random()*80*(i+1)))}return false}
 /* limite d'essais */
-async function limited(key,max,sec){const[n]=await pipe([['INCR','bf:rl:'+key],['EXPIRE','bf:rl:'+key,sec]]);return n>max}
+/* une seule opération dans le cas courant : la durée n'est posée qu'au premier essai (et à chaque essai refusé, comme avant) */
+async function limited(key,max,sec){const K='bf:rl:'+key,[n]=await pipe([['INCR',K]]);if(n===1||n>max)await pipe([['EXPIRE',K,sec]]).catch(()=>{});return n>max}
 /* boutiques et abonnements */
 async function getShop(id){const v=await kv1('HGET','bf:shops',id);return v?JSON.parse(v):null}
 const putShop=r=>kv1('HSET','bf:shops',r.id,JSON.stringify(r));
