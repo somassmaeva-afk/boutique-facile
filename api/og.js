@@ -21,7 +21,13 @@ function page(o,res){const h=`<!DOCTYPE html><html lang="fr"><head><meta charset
   res.statusCode=200;res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('X-Robots-Tag','noindex');
   res.setHeader('Cache-Control','public, max-age=0, s-maxage=300, stale-while-revalidate=600');res.end(h)}
 
-module.exports=async(req,res)=>{const q=req.query||{},k=String(q.k||''),sid=String(q.s||''),pid=String(q.p||''),ref=REF.test(String(q.r||''))?String(q.r):'';
+/* liens d'application Android (Google Play) : /.well-known/assetlinks.json, rempli par les variables Vercel
+   ANDROID_PACKAGE (ex. com.boutiquefacile.marche) et ANDROID_SHA256 (empreintes du certificat de Google Play, séparées par des virgules).
+   Sans ces variables, la liste est vide : rien ne change pour le site. */
+function assetLinks(res){const pk=String(process.env.ANDROID_PACKAGE||'').trim(),fp=String(process.env.ANDROID_SHA256||'').split(/[\s,]+/).map(x=>x.trim().toUpperCase()).filter(x=>/^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(x));
+  const out=pk&&/^[a-z][\w]*(\.[a-z][\w]*)+$/i.test(pk)&&fp.length?[{relation:['delegate_permission/common.handle_all_urls'],target:{namespace:'android_app',package_name:pk,sha256_cert_fingerprints:fp}}]:[];
+  res.setHeader('Content-Type','application/json; charset=utf-8');res.setHeader('Cache-Control','public, max-age=3600');res.statusCode=200;res.end(JSON.stringify(out))}
+module.exports=async(req,res)=>{const q=req.query||{},k=String(q.k||''),sid=String(q.s||''),pid=String(q.p||''),ref=REF.test(String(q.r||''))?String(q.r):'';if(k==='al')return assetLinks(res);
   const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim(),O='https://'+(/^[\w.-]+(:\d+)?$/.test(host)?host:'localhost');
   const abs=u=>!u?'':/^https?:\/\//.test(u)?u:O+u,R=ref?'&r='+ref:'',R1=ref?'?r='+ref:'';
   const base={site:SITE,img:O+'/marche-512.png',big:false};

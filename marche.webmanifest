@@ -1,7 +1,7 @@
 {
  "name": "Marché Boutique Facile",
  "short_name": "Marché",
- "description": "Commandez dans les boutiques près de chez vous, payez au retrait ou à la livraison.",
+ "description": "Vidéos, lives et boutiques près de chez vous : regardez, commandez, payez en Mobile Money, faites-vous livrer.",
  "id": "/marche",
  "start_url": "/marche?app=1",
  "scope": "/marche",
@@ -33,5 +33,10 @@
    "url": "/marche.webmanifest"
   }
  ],
- "prefer_related_applications": false
+ "prefer_related_applications": false,
+ "categories": [
+  "shopping",
+  "social",
+  "entertainment"
+ ]
 }
