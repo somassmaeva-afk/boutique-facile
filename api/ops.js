@@ -91,13 +91,13 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const code=newCode(),kh=cKey(code),old=x.kh;x.kh=kh;await L.pipe([['HDEL','bf:cour',old],['HSET','bf:cour',kh,JSON.stringify(x)],['HSET',S.ns+':cour',x.cid,JSON.stringify(x)]]);return L.ok(res,{cour:pubCour(x),code})}
     /* ---------- livreur ---------- */
     if(a==='vapid'){const V=await PU.vapid();return L.ok(res,{key:V.pub})}
-    if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep','prof','vers','grp','cw','cwtop'].includes(a)){
+    if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep','prof','vers','grp','cw','cwtop','cwpay'].includes(a)){
       if(await L.limited('cl:'+ip,120,900))return L.err(res,429,'too_many');
       const C=await courOf(b.c);if(!C){await L.limited('clbad:'+ip,30,900);return L.err(res,403,'code')}
       const r=await L.getShop(C.sid);if(!r||r.ns!==C.ns)return L.err(res,403,'code');const sh=await shopName(C.ns,C.sid);
       const me={id:C.cid,name:C.name,tel:C.tel||'',shop:sh.name,stel:sh.tel,sid:C.sid,cur:sh.cur,pl:C.pl||'',ph:phUrl(C),cmax:sh.cmax,rt:(await rates([C.cid]))[C.cid]||null},W=CW.widOf(C);
       /* portefeuille (seulement s'il est allumé par le super administrateur) */
-      if(['login','list','cw','cwtop','take'].includes(a))try{me.cw=await CW.pub(W);if(me.cw&&(a==='login'||a==='list'))await CW.seen(W,C,sh.name)}catch(e){me.cw=null}
+      if(['login','list','cw','cwtop','cwpay','take'].includes(a))try{me.cw=await CW.pub(W);if(me.cw&&(a==='login'||a==='list'))await CW.seen(W,C,sh.name)}catch(e){me.cw=null}
       if(a==='login'){const st=await cState([C.cid]);me.on=st[C.cid].on;return L.ok(res,{me})}
       if(a==='list'){try{await AL.tick()}catch(e){}const O=await orders(C.ns,C.sid),now=Date.now(),st=await cState([C.cid]);me.on=st[C.cid].on;
         /* courses en cours, et historique des 30 derniers jours */
@@ -105,6 +105,11 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         await L.kv1('HSET','bf:cseen',C.cid,String(now));me.cash=cashOf(O,C.cid);return L.ok(res,{me,list,ro:L.isRO(r),now})}
       if(a==='cw'){if(!me.cw)return L.err(res,403,'off');const M=L.moneyNow();return L.ok(res,{me,hist:await CW.history(W),pend:await CW.pending(W),momo:M.momo&&M.momo.on&&M.momo.num?{name:M.momo.name,num:M.momo.num,holder:M.momo.holder}:null})}
       if(a==='cwtop'){if(!me.cw)return L.err(res,403,'off');if(await L.limited('cwt:'+W,10,86400))return L.err(res,429,'too_many');const x=await CW.topAsk(W,C,sh.name,b);if(x.err)return L.err(res,400,x.err);return L.ok(res,{ok:true,pend:await CW.pending(W)})}
+      /* recharge en ligne : le montant est choisi par le livreur, le solde n'est crédité qu'après la confirmation de FedaPay (api/_fedapay.js) */
+      if(a==='cwpay'){if(!me.cw)return L.err(res,403,'off');if(!CW.fpOK())return L.err(res,403,'fp_off');const amt=Math.round(+b.amt||0);if(!(amt>=100&&amt<=1000000))return L.err(res,400,'amt');
+        if(await L.limited('cwp:'+W,20,86400))return L.err(res,429,'too_many');
+        const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();if(!/^[\w.-]+(:\d+)?$/.test(host))return L.err(res,400,'host');const proto=/^localhost(:\d+)?$/.test(host)?'http':'https';
+        try{const j=await require('./_fedapay.js').startCw({sid:C.sid,wid:W,cid:C.cid,name:C.name,tel:C.tel,shop:sh.name,amt},proto+'://'+host);return L.ok(res,{url:j.url,amt:j.amt})}catch(e){return L.err(res,e.code==='amount'?400:502,e.code==='amount'?'amt':'fedapay')}}
       if(a==='avail'){const on=!!b.on;await L.kv1('HSET','bf:cst',C.cid,JSON.stringify({on,t:Date.now()}));me.on=on;return L.ok(res,{me})}
       if(a==='psub'){if(await L.limited('cps:'+C.cid,20,86400))return L.err(res,429,'too_many');const okS=await PU.addSub(C.cid,b.sub);if(!okS)return L.err(res,400,'sub');
         if(b.test){try{await PU.pushTo(C.cid,{title:'🔔 Alertes activées',body:'Vous serez prévenu à chaque nouvelle course de '+sh.name+'.',url:'/livreur',tag:'test'})}catch(e){}}return L.ok(res,{ok:true})}
