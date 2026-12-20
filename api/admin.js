@@ -76,6 +76,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
           part.forEach((r,j)=>{let O;try{O=JSON.parse(vals[j]||'null')}catch(e){O=null}for(const o of(O&&Array.isArray(O.list)?O.list:[])){if(!o||!o.bf||typeof o.bf!=='object')continue;
             const mon=new Date(o.done||o.t||0).toISOString().slice(0,7),F=fees[r.id]=fees[r.id]||{sid:r.id,shop:r.name||'',tel:r.tel||'',fp:r.fp||[],m:{}},x=F.m[mon]=F.m[mon]||{n:0,ca:0,da:0,wait:0};
             if(o.st==='livree'){x.n++;x.ca+=+o.bf.ca||0;x.da+=+o.bf.da||0}else if(o.st!=='refusee')x.wait++}})}
+        /* commissions des créateurs (affiliation) dues par les boutiques, ajoutées aux frais du mois */
+        try{const CRE=require('./_crea.js');await CRE.settle().catch(()=>{});const n0=new Date(),mons=[0,1,2,3,4,5].map(i=>new Date(Date.UTC(n0.getUTCFullYear(),n0.getUTCMonth()-i,15)).toISOString().slice(0,7)),AD=await CRE.dues(mons);
+          for(const sid in AD){const r=shops.find(x=>x.id===sid)||{};const F=fees[sid]=fees[sid]||{sid,shop:r.name||'',tel:r.tel||'',fp:r.fp||[],m:{}};for(const mon in AD[sid]){const x=F.m[mon]=F.m[mon]||{n:0,ca:0,da:0,wait:0};x.af=(x.af||0)+AD[sid][mon]}}}catch(e){}
         const ra=await L.kv1('HGETALL','bf:payreq')||[],reqs=[];for(let i=0;i<ra.length;i+=2){try{reqs.push(JSON.parse(ra[i+1]))}catch(e){}}reqs.sort((x,y)=>(x.st==='att'?0:1)-(y.st==='att'?0:1)||y.t-x.t);
         return L.ok(res,{cfg:M,plans,est,paying:shops.filter(r=>r.status==='active'&&!(r.exp&&now>r.exp)&&r.plan&&!['gratuit','essai'].includes(r.plan)).length,shops:shops.length,
           founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),fp:require('./_fedapay.js').status(),vcfg:await require('./video.js').vcfg(),ai:await require('./ai.js').usage(),now})}

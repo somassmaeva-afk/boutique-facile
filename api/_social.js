@@ -65,7 +65,8 @@ async function sub(q,req,res){if(req.method!=='POST')return L.err(res,405,'metho
   /* prévenu sur ce téléphone (nouvelles vidéos et lives) : abonnement Web Push gardé avec ceux des lives */
   if(q.sub||!on){try{const PU=require('./_push.js'),sb=q.sub?PU.cleanSub(q.sub):null;if(sb){const k=L.sha(sb.endpoint).slice(0,24);if(on)await L.kv1('HSET','bf:lfol:'+own,k,JSON.stringify(sb));else await L.kv1('HDEL','bf:lfol:'+own,k)}}catch(e){}}
   if(+ch&&on)tasteAdd(d,[['o:'+own,4]]).catch(()=>{});
-  return L.ok(res,{on:on?1:0,n:+(await L.kv1('SCARD',K))||0})}
+  const n=+(await L.kv1('SCARD',K))||0;if(+ch&&on)try{await require('./_crea.js').palier(own,n,await X.cfg())}catch(e){}
+  return L.ok(res,{on:on?1:0,n})}
 /* nouvelle vidéo en ligne : les abonnés prévenus (une alerte par chaîne et par heure au plus) */
 async function notifyNew(v,name){try{if(!v||v.st!=='on'||v.mod)return;if(!(await L.kv1('SET','bf:vnn:'+v.sid,'1','NX','EX','3600')))return;
   const PU=require('./_push.js'),a=await L.kv1('HGETALL','bf:lfol:'+v.sid)||[],subs=[];for(let i=1;i<a.length&&subs.length<500;i+=2){try{subs.push([a[i-1],JSON.parse(a[i])])}catch(e){}}if(!subs.length)return;
