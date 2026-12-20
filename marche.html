@@ -1396,11 +1396,13 @@ function vCardH(v,k,i,j){const sh=v.shop;return`<button type="button" class="vcd
 function vSlide(v,k){const lk=VLK().includes(v.id),sh=v.shop,I=vIts(v),lg=(v.b||v.dur)-(v.a||0)>90,fol=FOL().includes(sh.id);
   return`<section class="vs cpt paused${lg?' vlong':''}${I.length?'':' noit'}" data-k="${k}" data-id="${esc(v.id)}"><div class="vw">${v.poster?`<div class="vbg" style="background-image:url('${esc(v.poster)}')"></div>`:''}<video playsinline webkit-playsinline loop muted preload="none" ${v.poster?`poster="${esc(v.poster)}"`:''} data-src="${esc(v.hls&&VHLS()?v.hls:v.url)}"></video>
    <div class="vgr"></div><span class="vpl">${ico('play')}</span><span class="vbig">❤️</span><span class="vld" aria-hidden="true"></span>
-   <div class="varc"><button type="button" class="vab a1 vlk${lk?' on':''}" data-act="vlike" data-k="${k}" aria-label="J’aime">${ico('heart')}<span>${kfmt(v.l)}</span></button>
+   <div class="varc"><div class="vmini">
+    <button type="button" class="vab a5 vrp" data-act="vrep" data-k="${k}" aria-label="Signaler la vidéo">${VRPI}</button>
+    <button type="button" class="vab a4 vsnd2" data-act="vsnd" aria-label="Son">${ico(VMUTE?'mute':'vol')}</button></div>
+    <div class="vcol"><button type="button" class="vab a1 vlk${lk?' on':''}" data-act="vlike" data-k="${k}" aria-label="J’aime">${ico('heart')}<span>${kfmt(v.l)}</span></button>
     ${v.nocm?'':`<button type="button" class="vab a2 vcmb" data-act="vcm" data-k="${k}" aria-label="Commentaires">${VCMI}<span>${kfmt(v.m||0)}</span></button>`}
     <button type="button" class="vab a3" data-act="vshare" data-k="${k}" aria-label="Partager">${ico('share')}</button>
-    <button type="button" class="vab a4 vsnd2" data-act="vsnd" aria-label="Son">${ico(VMUTE?'mute':'vol')}</button>
-    <button type="button" class="vab a5 vrp" data-act="vrep" data-k="${k}" aria-label="Signaler la vidéo">${VRPI}</button></div>
+</div></div>
    <div class="vtxt">${v.ttl?`<b class="vttl">${esc(v.ttl)}</b>`:''}${v.cap?`<p class="vcap" data-act="vcap">${esc(v.cap)}</p>`:''}</div>
    <div class="vcpt"><span class="vcpt-h" aria-hidden="true"></span>
     ${I.length?`<div class="vcpt-t"><b>Sur le comptoir · ${I.length} ${I.length>1?'articles':'article'}</b></div><div class="vcds">${I.map((i,j)=>vCardH(v,k,i,j)).join('')}${I.length>2?`<button type="button" class="vcpt-all" data-act="vall" data-k="${k}">${ico('list')}Tout voir</button>`:''}</div>`
@@ -2056,6 +2058,19 @@ addEventListener('popstate',onPop);route()}
 /* boutons sans article (Ses vidéos, Contacter, Voir la boutique) : centrés, fins, en verre */
 .vs.cpt .vcpt .vbtn .btn{height:38px;padding:0 18px;font-size:12.5px;font-weight:600;letter-spacing:.02em;border-radius:999px;gap:7px}
 .vs.cpt .vcpt .vbtn .btn.main{background:linear-gradient(135deg,rgba(255,255,255,.96),rgba(240,236,255,.9));color:#171a2e;box-shadow:0 8px 22px -10px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.6)}
-@media(prefers-reduced-motion:reduce){.vs.cpt .vab,.vs.cpt .vcpt,.vs.cpt .vbuyw.sw{animation:none}.vs.cpt .vring .rf{transition:none}}
+/* colonne d'actions : une capsule de verre (j'aime, commentaires, partage) + 2 mini-boutons au-dessus */
+.vs.cpt .varc{right:10px;width:46px;height:auto;bottom:calc(var(--cph) + 66px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px}
+.vs.cpt.noit .varc{bottom:calc(var(--cph) + 14px + env(safe-area-inset-bottom))}
+.vs.cpt .varc .vab{position:relative;right:auto;bottom:auto}
+.vs.cpt .vmini{display:flex;flex-direction:column;align-items:center;gap:7px}
+.vs.cpt .vmini .vab{width:30px;height:30px;background:rgba(14,15,30,.26);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}.vs.cpt .vmini .vab svg{width:14px;height:14px;stroke-width:1.6}
+.vs.cpt .vcol{position:relative;display:flex;flex-direction:column;align-items:center;width:46px;padding:5px 0;border-radius:23px;background:linear-gradient(180deg,rgba(28,30,52,.42),rgba(14,15,30,.30));backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);box-shadow:inset 0 1px 0 rgba(255,255,255,.22),inset 0 0 0 1px rgba(255,255,255,.12),0 10px 26px -14px rgba(0,0,0,.8);pointer-events:auto;animation:vabIn .45s var(--spring) both}
+.vs.cpt .vcol .vab{width:46px;height:52px;border-radius:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none;animation:none;gap:3px}
+.vs.cpt .vcol .vab+.vab::before{content:'';position:absolute;top:0;left:14px;right:14px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28),transparent)}
+.vs.cpt .vcol .vab svg{width:20px;height:20px;stroke-width:1.6}
+.vs.cpt .vcol .vab span{font-size:9.5px;font-weight:600;letter-spacing:.02em;opacity:.85;margin:0}
+.vs.cpt .vcol .vab:active{transform:scale(.9)}
+.vs.cpt .vcol .vab.vlk.on{color:#ff5c7a}.vs.cpt .vcol .vab.vlk.on svg{filter:drop-shadow(0 0 6px rgba(255,92,122,.7))}
+@media(prefers-reduced-motion:reduce){.vs.cpt .vab,.vs.cpt .vcol,.vs.cpt .vcpt,.vs.cpt .vbuyw.sw{animation:none}.vs.cpt .vring .rf{transition:none}}
 </style>
 </body></html>
