@@ -57,6 +57,13 @@ async function startOrder(e,origin){if(!(e.amt>=100))throw Object.assign(new Err
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'ord',sid:e.sid,oid:e.oid,no:e.no,amt:e.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,tx:rec.tx}}
+/* recharge du portefeuille d'un livreur (api/_cw.js) : le solde est crédité tout seul quand FedaPay confirme le paiement */
+async function startCw(g,origin){if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
+  const tx=unwrap(await api('POST','/transactions',{description:`Boutique Facile · recharge du portefeuille livreur · ${String(g.name||'').slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
+    callback_url:origin+'/api/pay',custom_metadata:{sid:g.sid,kind:'cw',wid:g.wid}}));
+  if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
+  const rec={tx:String(tx.id),kind:'cw',sid:g.sid,wid:g.wid,cid:g.cid,name:String(g.name||'').slice(0,60),shop:String(g.shop||'').slice(0,60),tel:String(g.tel||'').slice(0,30),amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
+  await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
 /* vérifie une transaction auprès de FedaPay et active l'offre une seule fois ; renvoie 'ok', 'wait' ou 'no' */
 async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);if(!txid||!ready())return'no';
   const raw=await L.kv1('HGET','bf:fpay',txid);if(!raw)return'no';const rec=JSON.parse(raw);if(rec.st==='ok')return'ok';if(rec.st==='no')return'no';
@@ -67,6 +74,13 @@ async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);
   /* une seule activation, même si le webhook et le retour de la boutique arrivent en même temps */
   if(!+(await L.kv1('HSETNX','bf:fpdone',txid,String(Date.now()))))return'ok';
   const r=await L.getShop(rec.sid),now=Date.now();
+  if(rec.kind==='cw'){const CW=require('./_cw.js');rec.ref=String(tx.reference||rec.ref||'');
+    if(CW.WID_RE.test(String(rec.wid||'')))await CW.credit(rec.wid,rec.amt,'top','Recharge FedaPay'+(rec.env==='live'?'':' (test)'),rec.ref);
+    rec.st='ok';rec.rt=now;await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
+    const q={id:'f'+txid,kind:'cw',wid:rec.wid,sid:rec.sid,cid:rec.cid,shop:rec.name+' (livreur'+(rec.shop?' · '+rec.shop:'')+')',tel:rec.tel,plan:'',months:0,mons:[],amt:rec.amt,ref:rec.ref,how:'FedaPay'+(rec.env==='live'?'':' (test)')+' · recharge automatique',t:rec.t,st:'ok',rt:now};
+    await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));
+    try{await require('./_push.js').pushTo(rec.cid,{title:'💳 Portefeuille rechargé',body:'+'+rec.amt+' sur votre portefeuille Boutique Facile.',url:'/livreur',tag:'cw'})}catch(e){}
+    return'ok'}
   if(rec.kind==='ord'){await require('./_esc.js').paid(rec,tx);rec.st='ok';rec.rt=now;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));return'ok'}
   if(rec.kind==='memb'){const E=require('./_earn.js'),share=E.r2(rec.amt*(Math.max(0,Math.min(100,+rec.pct||0)))/100);await require('./_dm.js').paid(rec);
     await E.credit(rec.cr,share,'memb',(rec.from||'Un fan')+' devient membre de votre chaîne ('+rec.months+' mois, '+rec.amt+' payés, votre part '+(+rec.pct||0)+' %)',String(tx.reference||rec.ref||''));
@@ -103,4 +117,4 @@ function sigOk(rawBody,header,tol=600){const sec=WH();if(!sec)return true;let t=
 const kindOf=async txid=>{try{const o=JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null');return o&&o.kind==='vb'&&/^c_/.test(String(o.sid||''))?'vbc':o&&o.kind||'abo'}catch(e){return'abo'}};
 const status=()=>({key:ready(),env:ENV(),wh:!!WH(),try:L.fpTry()});
 const recOf=async txid=>{try{return JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null')}catch(e){return null}};
-module.exports={startOrder,recOf,startGift,startMemb,kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};
+module.exports={startCw,startOrder,recOf,startGift,startMemb,kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};

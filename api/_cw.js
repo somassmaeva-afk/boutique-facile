@@ -32,7 +32,9 @@ async function canTake(w){if(!cfg().on)return true;return(await bal(w)).b>=r0(cf
 async function credit(w,amt,k,note,ref){amt=r0(amt);if(!amt)return 0;const p=[['HINCRBYFLOAT','bf:cw:'+w,'b',String(amt)]];if(k==='top'&&amt>0)p.push(['HINCRBYFLOAT','bf:cw:'+w,'in',String(amt)]);
   await L.pipe(p);await log(w,{k,amt,note:s(note,120),...(ref?{ref:s(ref,60)}:{})});return amt}
 /* ce que l'application livreur reçoit */
-async function pub(w){const C=cfg();if(!C.on)return null;const B=await bal(w);return{b:B.b,in:B.in,ret:B.ret,min:r0(C.min),keep:C.keep?1:0,ca:C.ca?1:0,da:C.da?1:0}}
+/* recharge en ligne par FedaPay (crédit automatique) : clé FedaPay dans Vercel et paiement en ligne allumé (rubrique 6), ou version d'essai avec une clé de test */
+const fpOK=()=>{const M=L.moneyNow();return!!String(process.env.FEDAPAY_SECRET_KEY||'').trim()&&(!!(M.fpay&&M.fpay.on)||L.fpTry())};
+async function pub(w){const C=cfg();if(!C.on)return null;const B=await bal(w),M=L.moneyNow();return{b:B.b,in:B.in,ret:B.ret,min:r0(C.min),keep:C.keep?1:0,ca:C.ca?1:0,da:C.da?1:0,...(fpOK()?{fp:1}:{}),...(M.momo&&M.momo.on&&M.momo.num?{mm:1}:{})}}
 /* recharge déclarée : rangée avec les autres paiements à vérifier (onglet Revenus du super administrateur) */
 async function topAsk(w,C,shop,b){const M=L.moneyNow(),amt=Math.max(0,Math.min(1e7,r0(b.amt))),ref=s(b.ref,80);if(amt<100)return{err:'amt'};if(ref.length<4)return{err:'ref'};
   const open=await pending(w);if(open.length>=3)return{err:'open'};
@@ -43,4 +45,4 @@ async function pending(w){const a=await L.kv1('HGETALL','bf:payreq')||[],out=[];
 async function list(){const a=await L.kv1('HGETALL','bf:cwi')||[],out=[];for(let i=0;i<a.length;i+=2){if(!WID_RE.test(a[i]))continue;let x={};try{x=JSON.parse(a[i+1])||{}}catch(e){}out.push({w:a[i],...x})}
   const vals=out.length?await L.pipe(out.map(x=>['HGETALL','bf:cw:'+x.w])):[];out.forEach((x,j)=>{const v=vals[j]||[];x.b=0;x.in=0;x.ret=0;for(let i=0;i<v.length;i+=2)x[v[i]]=r0(v[i+1])});
   return out.sort((x,y)=>x.b-y.b).slice(0,500)}
-module.exports={DEF,cfg,widOf,WID_RE,bal,history,seen,cut,take,canTake,credit,pub,topAsk,pending,list};
+module.exports={fpOK,DEF,cfg,widOf,WID_RE,bal,history,seen,cut,take,canTake,credit,pub,topAsk,pending,list};
