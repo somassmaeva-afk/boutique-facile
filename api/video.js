@@ -31,17 +31,55 @@ const crIdOf=e=>'c_'+L.sha('cr:'+e).slice(0,16);
 async function getCr(id){if(!isCr(id))return null;try{const c=JSON.parse(await L.kv1('HGET','bf:vcr',id)||'null');return isO(c)?c:null}catch(e){return null}}
 const putCr=c=>L.kv1('HSET','bf:vcr',c.id,JSON.stringify(c));
 async function crAll(){const a=await L.kv1('HGETALL','bf:vcr')||[],m={};for(let i=0;i<a.length;i+=2){try{const c=JSON.parse(a[i+1]);if(isO(c))m[a[i]]=c}catch(e){}}return m}
+/* ce que le créateur voit de son numéro de versement (jamais le code) */
+const pvPub=p=>p?{num:p.num,op:p.op||'',holder:p.holder||'',st:p.st,t:p.t||0,...(p.why?{why:p.why}:{})}:null;
 const pubCr=c=>({id:c.id,name:c.name||'',bio:c.bio||'',wa:c.wa||'',ok:c.ok||0,t:c.t,ban:c.ban?1:0,why:c.ban||''});
 /* cadeaux envoyés pendant un live (prix en FCFA, 100 au moins pour FedaPay) */
 const GIFTS=[{k:'rose',e:'🌹',n:'Rose',p:100},{k:'feu',e:'🔥',n:'Flamme',p:500},{k:'diam',e:'💎',n:'Diamant',p:2000},{k:'cour',e:'👑',n:'Couronne',p:5000}];
 const E=()=>require('./_earn.js');
+/* protections contre les fausses vues (réglables dans Super admin › Vidéos › Gains des créateurs) :
+   sec    : secondes regardées pour qu'une vue soit payée (ou la moitié d'une vidéo plus courte)
+   ipMax  : vues payées au plus par connexion internet, par créateur et par jour ; au-delà, mises de côté
+   dMax   : vues payées au plus par téléphone et par jour (toutes vidéos)
+   newMax : nouveaux téléphones par connexion et par jour ; au-delà, leurs vues sont mises de côté (téléphones « remis à zéro » en boucle)
+   hold   : jours de blocage des gains des vues avant qu'ils soient disponibles (le temps de vérifier)
+   ver    : versement seulement sur un numéro Mobile Money vérifié (code envoyé par l'équipe), un seul compte payé par numéro
+   vmax   : gains des vues au plus par créateur et par mois (FCFA, 0 = sans limite) ; les cadeaux, payés par de vrais clients, ne sont pas limités */
+const EDEF={sec:5,ipMax:40,dMax:300,newMax:5,hold:15,ver:true,vmax:0};
+const today=()=>new Date().toISOString().slice(0,10).replace(/-/g,'');
+/* le créateur et ses téléphones ne comptent jamais : chaque téléphone qui ouvre l'espace créateur est retenu */
+const crDev=(cid,d)=>DID_RE.test(String(d||''))?L.pipe([['SADD','bf:crdev:'+cid,String(d)],['EXPIRE','bf:crdev:'+cid,String(400*86400)]]).catch(()=>{}):null;
+/* vue payée ? Appelée quand le spectateur a regardé assez longtemps (événement « q »). Renvoie 'p' (payée), 'x' (mise de côté) ou '' (non comptée) */
+async function payView(v,q,ip,d){if(!isCr(v.sid)||v.st!=='on'||v.mod||!DID_RE.test(String(q.d||'')))return'';const C=await cfg();if(!C.earn.on)return'';const E0={...EDEF,...C.earn},now=Date.now(),D=today(),iph=L.sha('ip:'+ip).slice(0,16);
+  /* temps regardé vérifié par le serveur : la vue a commencé (événement « v ») assez tôt */
+  const len=Math.max(0,(+v.b||+v.dur||0)-(+v.a||0)),need=Math.max(1,Math.min(+E0.sec||5,len>0?len/2:99)-2.5),t0=+(await L.kv1('GET','bf:vq0:'+v.id+':'+d))||0;if(!t0||now-t0<need*1000)return'';
+  /* jamais le créateur lui-même : son compte ou un de ses téléphones */
+  const e=q.ses?await sesUser(q.ses):null;if(e&&crIdOf(e)===v.sid)return'';if(+(await L.kv1('SISMEMBER','bf:crdev:'+v.sid,d)))return'';
+  /* une seule vue payée par personne (téléphone) et par jour pour une vidéo */
+  if(!(await L.kv1('SET','bf:vq1:'+D+':'+v.id+':'+d,'1','NX','EX','93600')))return'';
+  const[nIp,,nD,,prev,,age]=await L.pipe([['INCR','bf:vqi:'+D+':'+v.sid+':'+iph],['EXPIRE','bf:vqi:'+D+':'+v.sid+':'+iph,'93600'],['INCR','bf:vqn:'+D+':'+d],['EXPIRE','bf:vqn:'+D+':'+d,'93600'],['GETSET','bf:vqd:'+d,String(now)],['EXPIRE','bf:vqd:'+d,'3600'],['GET','bf:dfs:'+d]]);
+  let why='';if(+nIp>Math.max(1,+E0.ipMax||40))why='ip';else if(+nD>Math.max(10,+E0.dMax||300))why='tel';else if(prev&&now-(+prev)<3000)why='raf';
+  else if(age&&now-(+age)<L.DAY){const K='bf:ipnd:'+D+':'+iph,[,n]=await L.pipe([['SADD',K,d],['SCARD',K],['EXPIRE',K,'93600']]);if(+n>Math.max(1,+E0.newMax||5))why='neuf'}
+  const DK=(why?'bf:vxday:':'bf:vpday:')+D,P=[['HINCRBY','bf:vst:'+v.id,why?'px':'p','1'],['HINCRBY',DK,v.id,'1'],['EXPIRE',DK,String(40*86400)]];if(why)P.push(['HINCRBY','bf:vxr:'+v.sid,why,'1']);await L.pipe(P);return why?'x':'p'}
+/* tableau d'alerte : vidéos de créateurs dont les vues payées montent trop vite, ou sans j'aime, commentaires, partages ni ventes en rapport, ou avec beaucoup de vues mises de côté */
+async function alerts(VA,CR){if(!VA.length)return[];const D=[0,1,2,3].map(i=>new Date(Date.now()-i*L.DAY).toISOString().slice(0,10).replace(/-/g,'')),ids=VA.map(x=>x.id);
+  const r=await L.pipe([...D.map(k=>['HMGET','bf:vpday:'+k,...ids]),['HMGET','bf:vxday:'+D[0],...ids],...ids.map(id=>['HLEN','bf:vcm:'+id])]),out=[];
+  VA.forEach((x,j)=>{const d=D.map((k,i)=>+((r[i]||[])[j])||0),xd=+((r[4]||[])[j])||0,cm=+r[5+j]||0,S=x.st,p=S.p||0,px=S.px||0,act=(S.l||0)+cm+(S.s||0)+(S.o||0),why=[];
+    const rec=d[0]+d[1],old=d[2]+d[3];if(rec>=200&&rec>=3*Math.max(20,old))why.push('rise');if(p>=300&&act/p<0.005)why.push('eng');if(px>=50&&px/(p+px)>=0.25)why.push('aside');
+    if(why.length)out.push({id:x.id,sid:x.sid,name:(CR[x.sid]||{}).name||'',p,px,l:S.l||0,cm,s:S.s||0,o:S.o||0,d,xd,why,sc:rec+px+(why.length-1)*500})});
+  const V=await Promise.all(out.map(a=>getVid(a.id)));out.forEach((a,i)=>{const v=V[i]||{};a.ttl=s(v.ttl||v.cap||'',80);a.poster=posterUrl(v)});
+  return out.sort((a,b)=>b.sc-a.sc).slice(0,50)}
 /* gains sur les vues : calculés tout seuls (au plus toutes les 6 heures) pour chaque vidéo en ligne du créateur ; vues déjà comptées une fois par téléphone et par 6 heures,
    plafonnées par vidéo et par calcul ; jamais pour une vidéo retirée ni un créateur banni */
 async function earnViews(sid,C,force){if(!C.earn.on||!(+C.earn.rate>0)||!isCr(sid))return;const c=await getCr(sid);if(!c||c.ban)return;
   if(!force&&!(await L.kv1('SET','bf:earnt:'+sid,'1','NX','EX','21600')))return;const I=await shIdx(sid),V=(await Promise.all(I.ids.map(getVid))).filter(v=>v&&v.st==='on'&&!v.mod);if(!V.length)return;
-  const St=await stats(V.map(v=>v.id)),seen=await L.pipe(V.map(v=>['HGET','bf:vpaid',v.id]));let n=0;
-  for(let i=0;i<V.length;i++){const v=V[i],tot=+(St[v.id]||{}).v||0,last=+seen[i]||0,d=Math.max(0,Math.min(tot-last,Math.max(100,+C.earn.cap||20000)));if(tot>last)await L.kv1('HSET','bf:vpaid',v.id,String(tot));n+=d}
-  if(n>0)await E().credit(sid,n*(+C.earn.rate)/1000,'views',n+' vue'+(n>1?'s':'')+' de vos vidéos')}
+  const St=await stats(V.map(v=>v.id)),seen=await L.pipe(V.map(v=>['HGET','bf:vpq',v.id]));let n=0;
+  /* seules les vues payées (« p » : regardées assez longtemps, une par personne et par jour, hors créateur et hors vues suspectes) rapportent ; bf:vpq garde le total déjà compté */
+  for(let i=0;i<V.length;i++){const v=V[i],tot=+(St[v.id]||{}).p||0,last=+seen[i]||0,d=Math.max(0,Math.min(tot-last,Math.max(100,+C.earn.cap||20000)));if(tot>last)await L.kv1('HSET','bf:vpq',v.id,String(tot));n+=d}
+  if(!(n>0))return;let amt=n*(+C.earn.rate)/1000;const MK='bf:vmon:'+sid+':'+today().slice(0,6),vmax=+C.earn.vmax||0;
+  if(vmax>0){const got=+(await L.kv1('GET',MK))||0;amt=Math.max(0,Math.min(amt,vmax-got));if(!(amt>0))return}
+  await L.pipe([['INCRBYFLOAT',MK,String(amt)],['EXPIRE',MK,String(40*86400)]]);const hd=Math.max(0,Math.round(+C.earn.hold||0));
+  await E().credit(sid,amt,'views',n+' vue'+(n>1?'s':'')+' de vos vidéos'+(hd?' · bloqué '+hd+' jours pour vérification':''),null,hd)}
 const giftsOn=C=>C.earn.on&&+C.earn.giftPct>0&&fpOk();
 /* motifs de signalement d'une vidéo par les spectateurs */
 const REP={faux:'Fausse information',choc:'Violent ou choquant',haine:'Haine ou harcèlement',sexe:'Contenu pour adultes',arnaque:'Arnaque',autre:'Autre'};
@@ -58,7 +96,7 @@ async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'
   /* lives en direct : éteints tant que le super administrateur ne les allume pas (Cloudflare Stream est payant) ; offres permises, créateurs, durée maximale (minutes), lives en même temps */
   C.live={on:false,plans:['essai','pro','business'],cr:true,max:60,maxOn:20,...(isO(c.live)?c.live:{})};if(!Array.isArray(C.live.plans))C.live.plans=[];
   /* gains des créateurs : éteints par défaut ; prix payé pour 1 000 vues, part des cadeaux reçus en live, minimum d'un versement, cadeaux proposés */
-  C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];
+  C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...EDEF,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];
   /* toutes les vidéos par Cloudflare Stream (qualité qui s'adapte au réseau) : éteint tant que le super administrateur ne l'allume pas (payant) */
   C.cfs={on:false,...(isO(c.cfs)?c.cfs:{})};return SX.fix(C,c)}
 const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(rec.cr?+C.cr.dur||180:+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
@@ -85,7 +123,7 @@ async function reqAll(){const a=await L.kv1('HGETALL','bf:vreq')||[],m={};for(le
 const spOn=sp=>!!sp&&+sp.until>Date.now();
 /* statistiques : vues, clics « Voir l'article », ajouts au panier, commandes, montant commandé, partages, j'aime */
 async function stats(ids){if(!ids.length)return{};const r=await L.pipe(ids.flatMap(id=>[['HGETALL','bf:vst:'+id],['SCARD','bf:vlk:'+id]])),m={};
-  ids.forEach((id,j)=>{const a=r[2*j]||[],o={v:0,k:0,c:0,o:0,ca:0,s:0};for(let i=0;i<a.length;i+=2)o[a[i]]=+a[i+1]||0;o.l=+r[2*j+1]||0;m[id]=o});return m}
+  ids.forEach((id,j)=>{const a=r[2*j]||[],o={v:0,k:0,c:0,o:0,ca:0,s:0,p:0,px:0};for(let i=0;i<a.length;i+=2)o[a[i]]=+a[i+1]||0;o.l=+r[2*j+1]||0;m[id]=o});return m}
 const posterUrl=v=>v.pv?'/api/video?a=poster&id='+v.id+'&v='+v.pv:'';
 const IMG_RE=/^data:image\/(jpeg|webp|png);base64,([A-Za-z0-9+/=]+)$/;
 /* ---------- Vercel Blob : jeton d'envoi direct depuis le téléphone, vérification, suppression ---------- */
@@ -227,22 +265,37 @@ async function rep(q,req,res){if(req.method!=='POST')return L.err(res,405,'metho
   return L.ok(res,{ok:1})}
 async function repAll(){const a=await L.kv1('HGETALL','bf:vrps')||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){}}return m}
 /* page « Créer » du Marché : le compte client devient créateur (nom affiché, présentation, WhatsApp facultatif) */
-async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');const C=await cfg(),id=crIdOf(e);let c=await getCr(id);
+async function crAct(a,q,req,res){const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');const C=await cfg(),id=crIdOf(e);let c=await getCr(id);if(c)crDev(c.id,q.d);
+  /* numéro Mobile Money à vérifier avant d'être payé : l'équipe envoie 100 FCFA avec un code à 4 chiffres dans le message, le créateur saisit le code ;
+     un numéro ne sert qu'à un seul compte créateur (bf:crnum) */
+  if(a==='pvnum'||a==='pvcode'){if(!c)return L.err(res,403,'key');if(req.method!=='POST')return L.err(res,405,'method');if(c.ban)return L.err(res,403,'ban');if(await L.limited('pv:'+c.id,12,86400))return L.err(res,429,'too_many');
+    if(a==='pvnum'){const num=String(q.num||'').replace(/\D/g,'').replace(/^00/,''),holder=s(q.holder,60);if(num.length<8||num.length>15)return L.err(res,400,'num');if(holder.length<3)return L.err(res,400,'holder');
+      if(await require('./_trust.js').blHit([num]))return L.err(res,403,'bl');const other=await L.kv1('HGET','bf:crnum',num);if(other&&other!==c.id)return L.err(res,409,'dup');
+      const code=String(1000+require('crypto').randomInt(9000));c.pv={num,op:s(q.op,20),holder,st:'att',cv:code,t:Date.now()};await putCr(c);return L.ok(res,{pv:pvPub(c.pv)})}
+    if(!c.pv||c.pv.st!=='att')return L.err(res,400,'pv');if(await L.limited('pvf:'+c.id,6,86400))return L.err(res,429,'too_many');if(!L.same(String(q.code||'').replace(/\D/g,''),String(c.pv.cv)))return L.err(res,400,'code');
+    if(!(await L.kv1('HSETNX','bf:crnum',c.pv.num,c.id))&&await L.kv1('HGET','bf:crnum',c.pv.num)!==c.id)return L.err(res,409,'dup');
+    c.pv={...c.pv,st:'ok',ok:Date.now()};delete c.pv.cv;await putCr(c);return L.ok(res,{pv:pvPub(c.pv)})}
   /* « Mes gains » : solde, historique, versements ; les vues sont comptées à l'ouverture */
   if(a==='earn'||a==='payask'){if(!c)return L.err(res,403,'key');if(!C.earn.on)return L.ok(res,{on:0});await earnViews(c.id,C).catch(()=>{});
     if(a==='payask'){if(req.method!=='POST')return L.err(res,405,'method');if(c.ban)return L.err(res,403,'ban');if(await L.limited('pay:'+c.id,10,86400))return L.err(res,429,'too_many');
       /* vol de compte : pas de versement dans les 3 jours qui suivent un changement de code secret ; un numéro différent de celui du compte est signalé à l'équipe */
       const rst=+(await L.kv1('GET','bf:mkrsto:'+L.sha(e)))||0;if(await require('./_trust.js').blHit([q.num,/^tel:/.test(e)?e.slice(4):'']))return L.err(res,403,'bl');if(rst&&Date.now()-rst<3*L.DAY)return L.err(res,403,'hold');
-      const r=await E().ask(c.id,c.name,{...q,own:/^tel:/.test(e)?e.slice(4):String(c.wa||'')},Math.max(100,+C.earn.min||5000));if(r.err)return L.err(res,400,r.err)}
+      /* compte vérifié pour être payé : le versement part seulement sur le numéro Mobile Money vérifié, au nom de son titulaire */
+      let pq=q;if(C.earn.ver!==false){if(!c.pv||c.pv.st!=='ok')return L.err(res,403,'ver');pq={...q,num:c.pv.num,op:c.pv.op||q.op,holder:c.pv.holder}}
+      const r=await E().ask(c.id,c.name,{...pq,own:C.earn.ver!==false?c.pv.num:/^tel:/.test(e)?e.slice(4):String(c.wa||'')},Math.max(100,+C.earn.min||5000));if(r.err)return L.err(res,400,r.err)}
     const P=(await E().all()).filter(p=>p.sid===c.id).slice(0,20);
-    return L.ok(res,{on:1,rate:+C.earn.rate||0,giftPct:+C.earn.giftPct||0,gifts:giftsOn(C)?1:0,min:Math.max(100,+C.earn.min||5000),bal:await E().bal(c.id),hist:await E().history(c.id),pays:P.map(({sid,...p})=>p),num:c.tel||(c.wa?'+'+c.wa:'')})}
+    return L.ok(res,{on:1,ver:C.earn.ver!==false?1:0,pv:pvPub(c.pv),hold:Math.max(0,Math.round(+C.earn.hold||0)),sec:+C.earn.sec||5,rate:+C.earn.rate||0,giftPct:+C.earn.giftPct||0,gifts:giftsOn(C)?1:0,min:Math.max(100,+C.earn.min||5000),bal:await E().bal(c.id),hist:await E().history(c.id),pays:P.map(({sid,...p})=>p),num:c.tel||(c.wa?'+'+c.wa:'')})}
   if(a==='crme')return L.ok(res,{on:!!C.cr.on,earn:C.earn.on?1:0,cr:c?pubCr(c):null,quota:Math.max(1,Math.round(+C.cr.quota||3)),dur:Math.round(+C.cr.dur||180),rev:Math.max(0,+C.cr.rev||0),reps:REP});
   if(req.method!=='POST')return L.err(res,405,'method');if(c&&c.ban)return L.err(res,403,'ban');
   const name=s(q.name,40);if(name.length<2)return L.err(res,400,'name');if(!c&&!C.cr.on)return L.err(res,403,'off');if(await L.limited('crj:'+id,20,86400))return L.err(res,429,'too_many');
   {const why=SO().checkText(C,name,q.bio);if(why)return L.err(res,400,why)}c=c||{id,e,t:Date.now(),ok:0};c.name=name;c.bio=s(q.bio,150);c.wa=waOf(q.wa);if(/^tel:/.test(e))c.tel='+'+e.slice(4);await putCr(c);await L.kv1('DEL',FEED_C);return L.ok(res,{on:!!C.cr.on,cr:pubCr(c)})}
 async function ev(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=IP(req);if(await L.limited('vev:'+ip,900,3600))return L.err(res,429,'too_many');
   const v=await getVid(q.id),e=String(q.e||''),d=DID_RE.test(String(q.d||''))?String(q.d):L.sha(ip).slice(0,20);if(!v)return L.err(res,404,'vid');
-  if(!['v','k','c','s','w','x'].includes(e))return L.err(res,400,'e');
+  if(!['v','k','c','s','w','x','q'].includes(e))return L.err(res,400,'e');
+  /* vue payée des créateurs : regardée assez longtemps (5 secondes ou la moitié de la vidéo), contrôlée par payView */
+  if(e==='q'){await payView(v,q,ip,d).catch(x=>console.error('payView',x&&x.message));return L.ok(res,{ok:1})}
+  /* début de la vue (pour vérifier le temps regardé) et première apparition du téléphone (téléphones neufs) */
+  if(e==='v'&&DID_RE.test(String(q.d||'')))await L.pipe([['SET','bf:vq0:'+v.id+':'+d,String(Date.now()),'NX','EX','1800'],['SET','bf:dfs:'+d,String(Date.now()),'NX','EX',String(90*86400)]]).catch(()=>{});
   /* une vue, un clic, un ajout ou un partage comptés une fois par téléphone toutes les 6 heures */
   const fresh=await L.kv1('SET','bf:vsee:'+L.sha(e+'|'+v.id+'|'+d),'1','NX','EX','21600');if(fresh&&!['w','x'].includes(e))await L.kv1('HINCRBY','bf:vst:'+v.id,e,1);await SO().evMore(v,e,q,d,!!fresh);return L.ok(res,{ok:1})}
 async function like(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');const ip=IP(req);if(await L.limited('vlk:'+ip,300,3600))return L.err(res,429,'too_many');
@@ -336,10 +389,19 @@ async function admin(a,b,res){
     const lives=(await livesOn()).map(l=>({...pubLive(l),rp:l.rp||0,rpw:l.rpw||[],peak:l.peak||0,whep:undefined}));
     return L.ok(res,{list,crs,lives,reps:REP,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
   /* gains des créateurs : soldes, demandes de versement à envoyer par Mobile Money, contrôle des fausses vues */
-  if(a==='v_earn'){const C=await cfg(),CR=await crAll(),P=await E().all(),out=[];for(const id in CR){await earnViews(id,C).catch(()=>{});const B=await E().bal(id);if(!(B.tot>0)&&!P.some(p=>p.sid===id))continue;
-      const I=await shIdx(id),St=await stats(I.ids),T={v:0,l:0,s:0};Object.values(St).forEach(x=>{T.v+=x.v||0;T.l+=x.l||0;T.s+=x.s||0});
-      out.push({id,name:CR[id].name||'',tel:CR[id].tel||'',ban:CR[id].ban?1:0,bal:B,views:T.v,eng:T.v?Math.round((T.l+T.s)/T.v*1000)/10:0,odd:T.v>=1000&&(T.l+T.s)/T.v<0.005})}
-    return L.ok(res,{list:out.sort((x,y)=>y.bal.b-x.bal.b),pays:P.slice(0,200),cfg:C.earn})}
+  if(a==='v_earn'){const C=await cfg(),CR=await crAll(),P=await E().all(),out=[],pvs=[],VA=[];for(const id in CR){await earnViews(id,C).catch(()=>{});const cr=CR[id];if(cr.pv&&cr.pv.st==='att')pvs.push({id,name:cr.name||'',tel:cr.tel||'',...cr.pv});
+      const I=await shIdx(id),St=await stats(I.ids),T={v:0,p:0,px:0,l:0,s:0};Object.values(St).forEach(x=>{T.v+=x.v||0;T.p+=x.p||0;T.px+=x.px||0;T.l+=x.l||0;T.s+=x.s||0});I.ids.forEach(v=>St[v]&&(St[v].p||St[v].px)&&VA.push({id:v,sid:id,st:St[v]}));
+      const B=await E().bal(id);if(!(B.tot>0)&&!P.some(p=>p.sid===id))continue;const xr=await L.kv1('HGETALL','bf:vxr:'+id)||[],XR={};for(let i=0;i<xr.length;i+=2)XR[xr[i]]=+xr[i+1]||0;
+      out.push({id,name:cr.name||'',tel:cr.tel||'',ban:cr.ban?1:0,bal:B,views:T.v,paid:T.p,aside:T.px,xr:XR,pv:cr.pv?{num:cr.pv.num,holder:cr.pv.holder||'',st:cr.pv.st}:null,eng:T.p?Math.round((T.l+T.s)/T.p*1000)/10:0,odd:T.p>=1000&&(T.l+T.s)/T.p<0.005})}
+    return L.ok(res,{list:out.sort((x,y)=>y.bal.b+y.bal.h-x.bal.b-x.bal.h),pays:P.slice(0,200),pvs,alerts:await alerts(VA,CR),cfg:{...EDEF,...C.earn}})}
+  /* numéro de versement d'un créateur : vérifié par l'équipe (après un appel) ou refusé (le créateur recommence) */
+  if(a==='v_pv'){const c=await getCr(String(b.id||''));if(!c||!c.pv)return L.err(res,404,'cr');
+    if(b.op==='ok'){if(!(await L.kv1('HSETNX','bf:crnum',c.pv.num,c.id))&&await L.kv1('HGET','bf:crnum',c.pv.num)!==c.id)return L.err(res,409,'dup');c.pv={...c.pv,st:'ok',ok:Date.now()};delete c.pv.cv}
+    else{const why=String(b.why||'').trim();if(why.length<5)return L.err(res,400,'why');c.pv={...c.pv,st:'no',why:s(why,160)};delete c.pv.cv;if(await L.kv1('HGET','bf:crnum',c.pv.num)===c.id)await L.kv1('HDEL','bf:crnum',c.pv.num)}
+    await putCr(c);return L.ok(res,{ok:1})}
+  /* triche prouvée : gains bloqués et disponibles annulés, versement en attente refusé, créateur suspendu */
+  if(a==='v_fcancel'){const c=await getCr(String(b.id||''));const why=String(b.why||'').trim();if(!c)return L.err(res,404,'cr');if(why.length<5)return L.err(res,400,'why');
+    const n=await E().cancel(c.id,why,true);if(b.ban!==false){c.ban='Fausses vues : '+s(why,140);await putCr(c);await L.kv1('DEL',FEED_C)}return L.ok(res,{n})}
   if(a==='v_pay'){const ok=b.op==='ok',ref=String(b.ref||'').trim(),why=String(b.why||'').trim();if(ok&&ref.length<3)return L.err(res,400,'ref');if(!ok&&why.length<5)return L.err(res,400,'why');
     const p=await E().settle(String(b.id||''),ok,ref,why);if(!p)return L.err(res,404,'pay');return L.ok(res,{p})}
   if(a==='v_cmq')return L.ok(res,{list:await SO().cmQueue()});
@@ -352,7 +414,9 @@ async function admin(a,b,res){
     if(isO(b.live)){if(b.live.on!=null)C.live.on=!!b.live.on;if(b.live.cr!=null)C.live.cr=!!b.live.cr;if(Array.isArray(b.live.plans))C.live.plans=b.live.plans.filter(x=>PLANS.includes(x));
       if(b.live.max!=null)C.live.max=Math.max(5,Math.min(240,Math.round(+b.live.max)||60));if(b.live.maxOn!=null)C.live.maxOn=Math.max(1,Math.min(500,Math.round(+b.live.maxOn)||20))}
     if(isO(b.earn)){const x=b.earn;if(x.on!=null)C.earn.on=!!x.on;if(x.rate!=null)C.earn.rate=Math.max(0,Math.min(100000,Math.round(+x.rate)||0));if(x.giftPct!=null)C.earn.giftPct=Math.max(0,Math.min(100,Math.round(+x.giftPct)||0));
-      if(x.min!=null)C.earn.min=Math.max(100,Math.min(1e7,Math.round(+x.min)||5000));if(x.cap!=null)C.earn.cap=Math.max(100,Math.min(1e7,Math.round(+x.cap)||20000))}
+      if(x.min!=null)C.earn.min=Math.max(100,Math.min(1e7,Math.round(+x.min)||5000));if(x.cap!=null)C.earn.cap=Math.max(100,Math.min(1e7,Math.round(+x.cap)||20000));
+      const nb=(k,lo,hi)=>{if(x[k]!=null&&String(x[k]).trim()!==''){const n=Math.round(+String(x[k]).replace(',','.'));if(isFinite(n))C.earn[k]=Math.max(lo,Math.min(hi,n))}};
+      nb('sec',3,60);nb('ipMax',1,10000);nb('dMax',10,10000);nb('newMax',1,1000);nb('hold',0,90);nb('vmax',0,1e8);if(x.ver!=null)C.earn.ver=!!x.ver}
     SX.adminCfg(C,b);
     if(PUBS.includes(b.pub))C.pub=b.pub;
     if(b.repMax!=null)C.repMax=Math.max(1,Math.min(100,Math.round(+b.repMax)||3));
@@ -381,7 +445,7 @@ async function admin(a,b,res){
     else return L.err(res,400,'op');
     await L.kv1('DEL',FEED_C);return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
-const CRA=['crme','crjoin','earn','payask'],LIV=['lives','lget','lping','lsay','lheart','lrep','lfol','lgift'],MER=['cstats','lstart','lbeat','lend','lpin','lsay','mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
+const CRA=['crme','crjoin','earn','payask','pvnum','pvcode'],LIV=['lives','lget','lping','lsay','lheart','lrep','lfol','lgift'],MER=['cstats','lstart','lbeat','lend','lpin','lsay','mine','tok','add','ltok','ladd','vset','boost','unboost','fpboost','fpbcheck'];
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});res.setHeader('Cache-Control','no-store');if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   try{const q=req.method==='GET'?(req.query||{}):L.body(req),a=String(q.a||'');
     if(a==='feed')return await feed(q,res);
