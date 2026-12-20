@@ -15,7 +15,7 @@ const D={"Publier":"Post","Signaler":"Report","💬 Contacter":"💬 Contact","�
 'Commandez en ligne, puis retirez en boutique ou faites-vous livrer. Vous payez à la boutique ou au livreur.':'Order online, then pick up at the shop or get it delivered. You pay the shop or the courier.',
 'Chercher une boutique, une ville…':'Search a shop, a town…','Cette boutique n’est pas disponible en ligne.':'This shop is not available online.','Voir les autres boutiques':'See other shops',
 'Épuisé':'Sold out','Retirer':'Remove','Ajouter':'Add','Divers':'Miscellaneous','pièce':'piece','Aucun article trouvé.':'No item found.','Boutiques':'Shops','Retrait en boutique':'Pickup at the shop',
-'Partager':'Share','Chercher un article…':'Search an item…','Tout':'All','‹ Retour aux articles':'‹ Back to items','Hors zone':'Out of area','Offerte':'Free','offerts':'free','à calculer':'to be calculated','Total à payer':'Total to pay',
+'Partager':'Share','Chercher un article…':'Search an item…','Tout':'All','‹ Retour aux articles':'‹ Back to items','Retour aux articles':'Back to items','Hors zone':'Out of area','Offerte':'Free','offerts':'free','à calculer':'to be calculated','Total à payer':'Total to pay',
 'Retrait ou livraison':'Pickup or delivery','Je retire en boutique':'I pick up at the shop','Calculée depuis la position partagée. Pas au bon endroit ?':'Calculated from the shared location. Wrong place?',
 'Actualiser ma position':'Update my location','Les frais dépendent de la distance.':'The fee depends on the distance.','Partagez votre position, depuis le lieu où vous voulez être livré, pour les calculer.':'Share your location, from the place where you want to be delivered, to calculate it.',
 '📍 Partager ma position':'📍 Share my location','Vos coordonnées':'Your details','Nom et prénom':'Full name','Téléphone (la boutique vous appellera)':'Phone (the shop will call you)','Adresse de livraison (quartier, repère)':'Delivery address (area, landmark)',
@@ -272,6 +272,7 @@ label{display:block;font-weight:700;font-size:14px;margin:12px 0 5px}input[type=
 .row{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.row:last-child{border-bottom:0}
 .code{font-size:40px;font-weight:800;letter-spacing:.15em;text-align:center;color:var(--brand);margin:6px 0}
 .st{display:inline-block;padding:4px 10px;border-radius:999px;font-weight:700;font-size:13px;background:#eef0fb;color:var(--brand)}.st.prete{background:#dff3e7;color:var(--ok)}.st.livree{background:#e8e8ee;color:var(--mute)}.st.refusee{background:#fbe3dd;color:var(--bad)}
+.back.bks{position:sticky;top:66px;z-index:7;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:9px 15px 9px 10px;margin:2px 0 8px;box-shadow:0 6px 16px -10px rgba(20,20,60,.35);font-size:15px}.back.bks .i{width:18px;height:18px}
 .err{color:var(--bad);font-weight:600;min-height:1.3em;margin:8px 0}.back{background:none;border:0;color:var(--brand);font-weight:700;cursor:pointer;padding:6px 0;display:inline-flex;align-items:center;gap:4px}
 .note{background:#fff7e6;border:1px solid #f2d7a6;border-radius:16px;padding:11px 13px;font-size:14px;margin:10px 0}
 .empty{text-align:center;padding:34px 10px}
@@ -467,7 +468,7 @@ body.vfo{overflow:hidden}body.vfo .toast{bottom:auto;top:calc(66px + env(safe-ar
 .vs .vit .vim img{width:100%;height:100%;object-fit:cover}
 .vs .vit .grow{flex:1;min-width:0;cursor:pointer}.vs .vit b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .vs .vit .vpr{font-weight:800;font-size:15px;color:var(--brand)}.vs .vit .vpr s{color:var(--mute);font-weight:600;font-size:12px;margin-left:5px}
-.vs .vbtn{display:flex;gap:8px;margin-top:8px}.vs .vbtn .btn{flex:1;justify-content:center;padding:11px 10px;font-size:14px;border-radius:14px}
+.vs .vbtn{display:flex;gap:8px;margin-top:8px;margin-right:-60px}.vs .vbtn .btn{flex:1;justify-content:center;padding:11px 10px;font-size:14px;border-radius:14px;white-space:nowrap}
 .vs .vbtn .btn.lt{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .vs .vbtn .btn.ok{background:#16834b!important;color:#fff}
 .vs .vprog{position:absolute;left:0;right:0;bottom:0;height:3px;background:rgba(255,255,255,.2);z-index:4}.vs .vprog i{display:block;height:100%;width:0;background:#fff}
@@ -660,7 +661,7 @@ const kmF=k=>String(k).replace('.',',');
 /* position du client pour la livraison : celle partagée ici, ou une position récente (moins de 15 minutes) */
 const dPos=()=>checkoutV.pos||(()=>{const g=GEO();return g&&Date.now()-(g.t||0)<15*6e4?g:null})();
 function checkoutV(err=''){if(checkoutV.mode==='expe'&&exOk(S))return expV(err);view='checkout';bar();const sub=cartSum(),c=lsJ('mk:me',{}),mode=checkoutV.mode||(S.retrait?'retrait':'livraison'),liv=mode==='livraison',km=liv&&byKm(S),mob=isMob(S),gp=km||(liv&&mob),pos=gp?dPos():null,df=liv?dFee(S,sub,pos):{fee:0},need=gp&&!pos,far=!!df.far,fee=liv&&!need&&!far?df.fee:0,d=DK(S);
-  $('#v').innerHTML=`<button class="back" data-act="toshop">‹ Retour aux articles</button><h1>Ma commande chez ${esc(S.name)}</h1>${closedNote(S)}
+  $('#v').innerHTML=`<button class="back bks" data-act="toshop">${ico('left')}Retour aux articles</button><h1>Ma commande chez ${esc(S.name)}</h1>${closedNote(S)}
   <div class="card">${Object.entries(cart).map(([id,n])=>{const i=IT.find(x=>x.id===id);return i?`<div class="row"><span>${qtx(n)} × ${esc(i.name)}</span><b>${fmt(n*i.price)}</b></div>`:''}).join('')}${liv&&(fee||df.free||df.km!=null)?`<div class="row"><span>${mob?'Le vendeur vient':'Livraison'}${df.km!=null?' · '+kmF(df.km)+' km':''}</span><b>${far?'Hors zone':df.free||(mob&&!fee)?'Offerte':fmt(fee)}</b></div>`:''}${liv&&need?`<div class="row"><span>Livraison</span><span class="mute">à calculer</span></div>`:''}<div class="row"><b>Total à payer</b><b>${fmt(sub+fee)}</b></div></div>
   <form id="cf"><h2>${mob?'Comment voulez-vous le retrouver ?':'Retrait ou livraison'}</h2><div class="mode">${S.retrait?`<label><input type="radio" name="mode" value="retrait" ${mode==='retrait'?'checked':''}>${mob?'Je vais vers le vendeur':'Je retire en boutique'}</label>`:''}${S.livraison?`<label><input type="radio" name="mode" value="livraison" ${mode==='livraison'?'checked':''}>${mob?'Le vendeur vient à moi':'Livraison'}${feeLbl(S)?' ('+esc(feeLbl(S))+')':''}</label>`:''}${exOk(S)?`<label><input type="radio" name="mode" value="expe">📦 Expédition (autre ville ou pays)</label>`:''}</div>
   ${mob&&!liv?`<p class="mute">🧭 Après la commande, vous voyez où est le vendeur et le chemin pour aller jusqu’à lui.</p>`:''}
@@ -748,7 +749,7 @@ const exPays=sh=>{const cs=exCs(sh),p=lsJ('mk:pays','');return cs.find(c=>exN(c)
 const exNote=sh=>exOk(sh)?`<p class="note exn">📦 <b>Expédition par transporteur</b> vers ${esc(exCs(sh).join(', '))}${sh.ex.tr?` · ${esc(sh.ex.tr)}`:''}<br><small>Vous payez la boutique avant l’envoi, puis vous récupérez le colis à l’agence de votre ville.</small></p>`:'';
 function expV(err=''){view='checkout';bar();const sub=cartSum(),c=lsJ('mk:me',{}),X=checkoutV.x||{},cs=exCs(S),pc=cs.includes(X.c)?X.c:exPays(S);
   const D=S.ex.list.filter(d=>d.c===pc),vs=[...new Set(D.flatMap(exVs))],free=D.some(d=>!d.v),v=X.v!=null?X.v:(c.xv&&exN(c.xc)===exN(pc)?c.xv:''),dst=v?exDest(S,pc,v):null,dsh=dst||(!vs.length&&free?D.find(d=>!d.v):null),fee=dsh?dsh.f:null;
-  $('#v').innerHTML=`<button class="back" data-act="toshop">‹ Retour aux articles</button><h1>Ma commande chez ${esc(S.name)}</h1>
+  $('#v').innerHTML=`<button class="back bks" data-act="toshop">${ico('left')}Retour aux articles</button><h1>Ma commande chez ${esc(S.name)}</h1>
   <div class="card">${Object.entries(cart).map(([id,n])=>{const i=IT.find(x=>x.id===id);return i?`<div class="row"><span>${qtx(n)} × ${esc(i.name)}</span><b>${fmt(n*i.price)}</b></div>`:''}).join('')}<div class="row"><span>Expédition${dsh&&dsh.d?' · '+esc(dsh.d):''}</span>${fee!=null?`<b>${fee?fmt(fee):'Offerte'}</b>`:'<span class="mute">selon la ville</span>'}</div><div class="row"><b>Total à payer</b><b>${fmt(sub+(fee||0))}</b></div></div>
   <form id="cf" data-x="1"><h2>Retrait ou livraison</h2><div class="mode">${S.retrait?`<label><input type="radio" name="mode" value="retrait">Je retire en boutique</label>`:''}${S.livraison?`<label><input type="radio" name="mode" value="livraison">Livraison${feeLbl(S)?' ('+esc(feeLbl(S))+')':''}</label>`:''}<label><input type="radio" name="mode" value="expe" checked>📦 Expédition (autre ville ou pays)</label></div>
   <div class="note">🚌 ${esc(S.name)} remet votre colis à un transporteur (bus, compagnie de colis)${S.ex.tr?' : '+esc(S.ex.tr):''}. Vous le récupérez à l’agence de votre ville avec le numéro de bordereau, que vous voyez dans « Mes commandes ».</div>
@@ -946,7 +947,7 @@ function galInit(){const st=$('#stage'),t=$('#track');if(!t)return;Z.img=t.query
   st.addEventListener('dblclick',e=>e.preventDefault())}
 document.addEventListener('load',e=>{const t=e.target;if(t&&t.tagName==='IMG')t.classList.add('ld')},true);
 document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG')t.classList.add('ld')},true);
-addEventListener('keydown',e=>{const sh=$('#sheet');if(!sh)return;if(e.key==='Escape'){if(sh.classList.contains('fsm')){sh.classList.remove('fsm');zReset()}else{SHI=null;sheetV()}}else if(e.key==='ArrowRight')galGo(GK+1);else if(e.key==='ArrowLeft')galGo(GK-1)});
+addEventListener('keydown',e=>{const sh=$('#sheet');if(!sh)return;if(e.key==='Escape'){if(sh.classList.contains('fsm')){sh.classList.remove('fsm');zReset()}else closeSh()}else if(e.key==='ArrowRight')galGo(GK+1);else if(e.key==='ArrowLeft')galGo(GK-1)});
 /* ================= application client : accueil, recherche globale, favoris, boutiques suivies, alertes, points ================= */
 let FEED=null,FIND={q:'',cat:'',sort:'prix',s:''},findT=null,pendP='',banT=null;
 const fmtC=(n,cur)=>{const c=CUR[cur||'XOF']||CUR.XOF,v=Math.round(n||0).toLocaleString(MKI.loc);return c[1]?c[0]+' '+v:v+' '+c[0]};
@@ -1183,8 +1184,22 @@ function nav(ring){const v=view,on=x=>x===v||(x==='home'&&(v==='list'||v==='shop
   const pc=$('#ptsb');if(pc){const P=points();pc.hidden=!P.ok;pc.innerHTML='⭐ '+P.ok}}
 function go(v,push=true){if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(push)history.pushState(null,'',v==='home'?'/marche':'/marche?v='+v);scrollTo(0,0);
   if(v==='home'){S=null;homeV()}else if(v==='find')findV();else if(v==='fav')favV();else if(v==='mine')mine();else if(v==='acct')accV();else if(v==='notifs')notifsV();else if(v==='vid')vidV();else if(v==='mkts')mktsV();else if(v==='sups')supsV();else if(v==='crea'&&typeof creaV==='function')creaV()}
-function openItem(s,id){if(S&&S.id===s&&view==='shop'){SHI=id;history.replaceState(null,'',itemUrl(s,id).replace(location.origin,''));sheetV(document.querySelector(`[data-it="${CSS.escape(id)}"] .ph img`));return}
+function openItem(s,id){if(S&&S.id===s&&view==='shop'){SHI=id;hPush('sh',shUrl(id));sheetV(document.querySelector(`[data-it="${CSS.escape(id)}"] .ph img`));return}
   history.pushState(null,'','/marche?b='+encodeURIComponent(s)+'&p='+encodeURIComponent(id));q='';cat='';pendP=id;shopV(s);scrollTo(0,0)}
+/* revenir en arrière : la fenêtre d'un article et la page « Ma commande » ont chacune leur étape dans l'historique,
+   donc le bouton retour du téléphone (ou du navigateur) ramène aux articles au lieu de quitter la boutique */
+let SHY=0;const HS=()=>(history.state&&history.state.bf)||'';
+const shUrl=id=>'/marche?b='+encodeURIComponent(S.id)+(id?'&p='+encodeURIComponent(id):'');
+function hPush(k,u){try{history.pushState({bf:k},'',u||location.pathname+location.search)}catch(e){}}
+function toCheckout(){if(view==='shop')SHY=scrollY;if(HS()!=='co')hPush('co',shUrl());checkoutV.mode=null;checkoutV.pos=null;checkoutV();scrollTo(0,0)}
+function backShop(){if(HS()==='co'){history.back();return}view='shop';drawShop();scrollTo(0,SHY)}
+function closeSh(){if(HS()==='sh'){history.back();return}SHI=null;sheetV()}
+function onPop(){const k=HS(),u=new URLSearchParams(location.search),p=u.get('p')||'';
+  if(!(S&&sid()===S.id&&IT.length&&(view==='shop'||view==='checkout')))return route();
+  if(SHI&&!(k==='sh'&&SHI===p)){SHI=null;sheetV()}
+  if(k==='co'){if(cartN()&&view!=='checkout'){SHY=scrollY;checkoutV.mode=null;checkoutV();scrollTo(0,0)}return}
+  if(view==='checkout'){view='shop';drawShop();scrollTo(0,SHY)}
+  if(k==='sh'&&p&&!SHI&&IT.some(x=>x.id===p)){SHI=p;sheetV()}}
 /* compte : favoris et boutiques suivies gardés avec le compte */
 function accPush(){if(!SES())return;clearTimeout(accPush.t);accPush.t=setTimeout(()=>api('mesave',{ses:SES(),fav:FAVS().map(x=>x.k),fol:FOL()},true).catch(()=>{}),800)}
 /* de temps en temps, on regarde si les boutiques suivies ont une promo ou une nouveauté */
@@ -1264,7 +1279,7 @@ document.addEventListener('input',e=>{const t=e.target;if(!t||t.id!=='supq')retu
   const l=$('#supl');if(l)l.innerHTML=L0.map(sCard).join('')||'<div class="card empty" style="grid-column:1/-1"><b>Aucune enseigne ne porte ce nom.</b><p class="mute">Les articles qui correspondent sont juste en dessous.</p></div>';clearTimeout(supRun.t);supRun.t=setTimeout(supRun,300)});
 liveAuto();
 function route(){const u=new URLSearchParams(location.search),b=sid(),v=u.get('v');if(SHI){SHI=null;sheetV()}if(v!=='vid')vfClose();if(b){pendP=u.get('p')||'';shopV(b)}else if(v==='mkt'&&u.get('m'))mktV(u.get('m'));else if(['find','fav','mine','acct','notifs','vid','mkts','sups','crea'].includes(v))go(v,false);else if(v==='live'&&/^l[0-9a-f]{12}$/.test(u.get('id')||'')){homeV();const bk=(u.get('bfgift')||'').replace(/[^a-z]/g,'');if(bk)try{history.replaceState(null,'','/marche?v=live&id='+u.get('id'))}catch(e){}setTimeout(()=>{if(window.liveById)liveById(u.get('id'),bk)},300)}else homeV();setTimeout(instBar,50)}
-document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;if(SHI&&['home','mine','checkout','toshop','open','acct'].includes(a)){SHI=null;sheetV()}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if(!el)return;const a=el.dataset.act,id=el.dataset.id;if(SHI&&['home','mine','checkout','toshop','open','acct'].includes(a)){if(HS()==='sh')try{history.replaceState(null,'',shUrl())}catch(x){}SHI=null;sheetV()}
   if(a==='tab'){go(el.dataset.v);return}
   if(a==='mkt'){if(id)openMkt(id);return}
   if(a==='mkc'){lsS('mk:pays',el.dataset.v);MKQ='';drawMkts();return}
@@ -1296,16 +1311,16 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   else if(a==='plus'||a==='minus'){const i=IT.find(x=>x.id===id),st=+el.dataset.s||1;if(!i)return;let n=(cart[id]||0)+(a==='plus'?st:-st);n=Math.round(Math.min(n,i.avail)*1000)/1000;if(n>0)cart[id]=n;else delete cart[id];saveCart();
     const card=el.closest('[data-it]'),src=SHI?$('#track .zc img'):card&&card.querySelector('.ph img');updItem(id);bar();
     if(a==='plus'){if(src&&$('#bar .cnt'))flyToCart(src);else bumpBar();const b=document.querySelector(`[data-it="${CSS.escape(id)}"] .stp b`);if(b){b.classList.remove('bump');void b.offsetWidth;b.classList.add('bump')}if(navigator.vibrate)navigator.vibrate(15)}}
-  else if(a==='detail'){SHI=id;const c=el.closest('[data-it]');sheetV(c&&c.querySelector('.ph img'))}
+  else if(a==='detail'){SHI=id;hPush('sh',shUrl(id));const c=el.closest('[data-it]');sheetV(c&&c.querySelector('.ph img'))}
   else if(a==='gnav'){galGo(GK+(+el.dataset.d||1))}
   else if(a==='gto'){galGo(+el.dataset.k||0)}
   else if(a==='fs'){const sh=$('#sheet');if(sh){sh.classList.toggle('fsm');zReset()}}
-  else if(a==='shclose'){SHI=null;sheetV()}
-  else if(a==='checkout'){checkoutV.mode=null;checkoutV.pos=null;checkoutV();scrollTo(0,0)}
+  else if(a==='shclose'){closeSh()}
+  else if(a==='checkout'){toCheckout()}
   else if(a==='disp'){const o=MINE.find(x=>x.id===id);if(o)dispV(o)}
   else if(a==='notif'){notifAsk()}
   else if(a==='noinst2'){const b=$('#inst');if(b)b.hidden=true}
-  else if(a==='toshop'){if(S&&S.id){view='shop';drawShop()}else route();scrollTo(0,0)}});
+  else if(a==='toshop'){if(S&&S.id)backShop();else{route();scrollTo(0,0)}}});
 document.addEventListener('change',e=>{if(e.target.name==='mode'){const f=$('#cf'),keep={name:f.name.value,tel:f.tel.value};checkoutV.mode=e.target.value;lsS('mk:me',{...lsJ('mk:me',{}),...keep});checkoutV()}});
 document.addEventListener('input',e=>{if(e.target.id==='q'){q=e.target.value;drawGrid()}if(e.target.id==='fq'){FIND.q=e.target.value;clearTimeout(findT);findT=setTimeout(findRun,250)}if(e.target.id==='lq'){lq=e.target.value;const h=$('#shops');if(h)h.innerHTML=shopsH()}});
 document.addEventListener('submit',e=>{if(e.target.id==='cf'){e.preventDefault();send(e.target)}else if(['lt','lr','lm','lc','pf'].includes(e.target.id)){e.preventDefault();accSubmit(e.target)}});
@@ -1397,7 +1412,7 @@ function vLike(k,force){const v=(VF||[])[k];if(!v)return;const L0=VLK(),on=force
   if(navigator.vibrate)navigator.vibrate(12);vapi('like',{id:v.id,d:DID(),on:on?1:0},true).then(j=>{v.l=j.l;if(b)b.querySelector('span').textContent=kfmt(j.l)}).catch(()=>{})}
 /* ajouter au panier depuis la vidéo : le panier de la boutique, et la vidéo qui a fait vendre */
 function vCart(k,el,j){const v=(VF||[])[k];if(!v)return;const i=vIts(v)[j||0]||v.item,sid=v.shop.id,C=lsJ('mk:cart:'+sid,{});
-  if((C[i.id]||0)>0){vfClose();history.pushState(null,'','/marche?b='+encodeURIComponent(sid));q='';cat='';shopV(sid).then(()=>{if(S&&S.id===sid&&cartN()){checkoutV.mode=null;checkoutV();scrollTo(0,0)}});return}
+  if((C[i.id]||0)>0){vfClose();history.pushState(null,'','/marche?b='+encodeURIComponent(sid));q='';cat='';shopV(sid).then(()=>{if(S&&S.id===sid&&cartN()){SHY=0;toCheckout()}});return}
   if(!(i.avail>0)){toast('Article épuisé.');return}const st=stepOf(i);C[i.id]=Math.min(i.avail,st);lsS('mk:cart:'+sid,C);
   const A=lsJ('mk:vat:'+sid,{});A[i.id]=v.id;lsS('mk:vat:'+sid,A);vEv(v,'c');if(navigator.vibrate)navigator.vibrate(15);
   document.querySelectorAll(`[data-act="vcart"][data-k="${k}"][data-j="${j||0}"]`).forEach(b=>{b.classList.add('ok');b.innerHTML=ico('ck')+'Commander'});toast('🛍️ Ajouté au panier de '+v.shop.name+'. Touchez « Commander » pour finir.')}
@@ -1607,7 +1622,7 @@ function crPaint(){const box=$('#v');if(!box||view!=='crea')return;
   ${M.free?`<p class="cr-note">🎁 Lancement : la mise en avant de vos vidéos est gratuite (${M.freeMax} jours, une vidéo à la fois).</p>`:''}
   ${CR.earn?`<button type="button" class="card cr-earn" data-act="cr_earn"><span>💰</span><span style="flex:1;text-align:left"><b>Mes gains</b><small class="mute">Vues payées, cadeaux reçus en live, versements Mobile Money</small></span><span>›</span></button>`:''}
   <div class="pb-ch" style="margin:12px 0">${liveBtn()}${fileBtns(dis)}</div>
-  <p class="mute">${M.quota} vidéo${M.quota>1?'s':''} par semaine · jusqu’à ${mn(M.dmax||180)} chacune · utilisées ${Math.min(M.used||0,M.quota)}/${M.quota}${full&&M.next?' · prochaine le '+dd(M.next):''}${M.rev?' · vos '+M.rev+' prochaine'+(M.rev>1?'s':'')+' vidéo'+(M.rev>1?'s':'')+' seront vérifiées avant d’apparaître':''}</p>
+  <p class="mute">${M.quota} vidéo${M.quota>1?'s':''} par semaine · jusqu’à ${mn(M.dmax||180)} chacune · utilisées ${Math.min(M.used||0,M.quota)}/${M.quota}${full&&M.next?' · prochaine le '+dd(M.next):''}${M.revAll?' · chaque vidéo est vérifiée par l’équipe avant d’apparaître':M.rev?' · vos '+M.rev+' prochaine'+(M.rev>1?'s':'')+' vidéo'+(M.rev>1?'s':'')+' seront vérifiées avant d’apparaître':''}</p>
   ${M.list.length?`<div class="cr-k">${[['👁',T.v,'vues'],['❤️',T.l,'j’aime'],['↗',T.s,'partages'],['💬',T.k,'contacts']].map(([i,n,l])=>`<div class="card"><b>${i} ${kfmt(n)}</b><small class="mute">${l}</small></div>`).join('')}</div>
   <p style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="crlnk" data-act="cr_stats">📊 Statistiques détaillées</button><button type="button" class="crlnk" data-act="cr_page">▶ Voir ma page sur le Marché</button></p>`:''}
   <div class="cr-list">${M.list.map(vCard).join('')||'<div class="card"><p class="mute" style="margin:0">Aucune vidéo pour l’instant. Touchez « Filmer » ou « Importer une vidéo » pour publier la première.</p></div>'}</div>`}
@@ -1850,7 +1865,7 @@ const _stP=stepsH;stepsH=function(o){let h=_stP(o);try{const fin=['livree','remi
   setTimeout(()=>toast(r==='ok'?'✅ Paiement reçu : votre argent est protégé jusqu’à la réception du colis.':r==='no'?'Le paiement n’a pas abouti : vous pouvez réessayer.':'Paiement en cours de confirmation : la commande se met à jour dans un instant.'),700)}}
 {const st=document.createElement('style');st.textContent='.vfb{display:inline-flex;align-items:center;gap:2px;padding:1px 7px;border-radius:999px;background:#e6f6ec;color:#17803d;font-size:.72em;font-weight:800;vertical-align:middle}.vsh .vfb{background:#1d9bf0;color:#fff;padding:0 5px}.sf-warn{background:#fff7e6;border:1px solid #f2d7a6;border-radius:12px;padding:10px 12px;margin:10px 0;line-height:1.5;color:#5a4210}.sf-ok{background:#eefaf2;border:1px solid #bfe6cd;border-radius:12px;padding:10px 12px;margin:8px 0;color:#14532d}.sf-pay{display:flex;flex-direction:column;gap:6px;background:#f2f3fd;border:1.5px solid #c9cdf3;border-radius:14px;padding:12px;margin:8px 0}.sf-pay small{color:#555b78;line-height:1.45}.sf-pay .btn{align-self:flex-start}';document.head.appendChild(st)}
 
-addEventListener('popstate',route);route()}
+addEventListener('popstate',onPop);route()}
 </script><style>
 .x1pj{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 10px;scroll-snap-type:x mandatory}
 .x1pj button{flex:0 0 auto;scroll-snap-align:start;min-width:118px;text-align:left;border:1px solid var(--line,#e3e5f0);background:var(--card,#fff);color:inherit;border-radius:16px;padding:10px 12px;font:inherit;cursor:pointer;box-shadow:0 2px 10px rgba(30,40,90,.06)}
