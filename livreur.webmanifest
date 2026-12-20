@@ -31,5 +31,12 @@
    "type": "image/png",
    "purpose": "maskable"
   }
- ]
+ ],
+ "related_applications": [
+  {
+   "platform": "webapp",
+   "url": "/livreur.webmanifest"
+  }
+ ],
+ "prefer_related_applications": false
 }

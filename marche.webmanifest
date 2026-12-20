@@ -26,5 +26,12 @@
    "type": "image/png",
    "purpose": "maskable"
   }
- ]
+ ],
+ "related_applications": [
+  {
+   "platform": "webapp",
+   "url": "/marche.webmanifest"
+  }
+ ],
+ "prefer_related_applications": false
 }

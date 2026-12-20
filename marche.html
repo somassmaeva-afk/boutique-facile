@@ -800,7 +800,7 @@ let mAC=null;const mUnlock=()=>{try{if(!mAC){const C=window.AudioContext||window
 addEventListener('pointerdown',mUnlock,{passive:true});
 function chime(){try{mUnlock();if(!mAC||mAC.state!=='running')return;const t0=mAC.currentTime+.02;[[0,880],[.14,1109],[.28,1319]].forEach(([d,f])=>{const o=mAC.createOscillator(),g=mAC.createGain();o.type='sine';o.frequency.value=f;g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(.4,t0+d+.015);g.gain.exponentialRampToValueAtTime(.0001,t0+d+.45);o.connect(g).connect(mAC.destination);o.start(t0+d);o.stop(t0+d+.5)})}catch(e){}}
 const mPushOk=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&(location.protocol==='https:'||location.hostname==='localhost');
-const mIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),mStand=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const mIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),mStand=()=>['standalone','fullscreen','minimal-ui','window-controls-overlay'].some(m=>matchMedia('(display-mode: '+m+')').matches)||navigator.standalone===true;
 const u8m=b=>{const s=atob(b.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-b.length%4)%4));return Uint8Array.from(s,c=>c.charCodeAt(0))};
 /* chaque commande en cours est reliée à ce téléphone (une fois par jour au plus) */
 async function cliPush(force){if(!mPushOk()||Notification.permission!=='granted')return false;const last=lsJ('mk:last',{}),P=lsJ('mk:psub',{}),now=Date.now();
@@ -828,15 +828,24 @@ async function dispSend(f){const o=MINE.find(x=>x.id===f.dataset.id),m=lsJ('mk:o
   try{const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'disp',id:m.sid,o:m.id,tk:m.tk,msg})}),j=await r.json().catch(()=>({}));if(!r.ok)throw{code:j.error};mine()}
   catch(e){$('#derr').textContent=e.code==='open'?'Un problème est déjà en cours pour cette commande.':e.code==='too_many'?'Trop de messages : réessayez plus tard.':'Envoi impossible : vérifiez votre connexion.'}}
 /* installer le marché sur l'écran d'accueil du téléphone */
-let instEv=window.__bip||null;if(instEv)lsS('mk:installed',0);addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;lsS('mk:installed',0);instBar()});
-const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),isDesk=!isIOS&&!/android|mobi/i.test(navigator.userAgent),dev=isDesk?'ordinateur':'téléphone',standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+let instEv=window.__bip||null;if(instEv)lsS('mk:installed',0);addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;relApp=false;lsS('mk:installed',0);instBar()});
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),isDesk=!isIOS&&!/android|mobi/i.test(navigator.userAgent),dev=isDesk?'ordinateur':'téléphone';
+/* ouverte depuis son icône ? (tous les modes d’affichage des téléphones et ordinateurs, iPhone compris) */
+const inApp=()=>['standalone','fullscreen','minimal-ui','window-controls-overlay'].some(m=>{try{return matchMedia('(display-mode: '+m+')').matches}catch(e){return false}})||navigator.standalone===true||document.referrer.startsWith('android-app://');let standalone=inApp();
 function instBar(){instBtns();const b=$('#inst');if(!b)return;if(!canInst()||lsJ('mk:noinst',0)||!(instEv||isIOS)){b.hidden=true;return}b.hidden=false;
   b.innerHTML=`<span style="font-size:26px">📲</span><div class="grow"><b>Installer le marché sur mon ${dev}</b><br><small class="mute">${instEv?'Une icône sur l’écran d’accueil, comme une application.':'Touchez le bouton Partager puis « Sur l’écran d’accueil ».'}</small></div>${instEv?'<button class="btn main" data-act="inst">Installer</button>':''}<button class="btn" data-act="noinst" aria-label="Fermer">✕</button>`}
 
 /* bouton « Installer l'application » toujours visible tant que le marché n'est pas installé */
 /* « standalone » peut venir d'une autre application Boutique Facile (Pro) qui a ouvert cette page : on ne compte comme installée que celle lancée depuis l'icône Marché */
-const own=(()=>{try{if(/[?&]app=1\b/.test(location.search))sessionStorage.setItem('mk:own','1');return sessionStorage.getItem('mk:own')==='1'}catch(e){return false}})();
-const canInst=()=>!(standalone&&own);
+/* sans ?app=1 (iPhone, ouverture par une alerte, ancienne icône…), elle est à nous sauf si Pro ou Livreur s'est ouvert dans cette fenêtre */
+const own=(()=>{try{const S=sessionStorage;if(/[?&]app=1\b/.test(location.search))S.setItem('mk:own','1');return S.getItem('mk:own')==='1'||!['pro:own','lv:own'].some(k=>S.getItem(k)==='1')}catch(e){return true}})();
+/* déjà installée : retenu sur l'appareil (installation, ou ouverture depuis l'icône) ; le navigateur peut aussi le dire lui-même */
+let relApp=false;const instOk=()=>{const v=lsJ('mk:installed',0);return v===1||v===true||(v>1&&Date.now()-v<60*864e5)};
+const canInst=()=>!(standalone&&own)&&!(!standalone&&(relApp||instOk())&&!instEv);
+const instChk=()=>{standalone=inApp();if(standalone&&own)lsS('mk:installed',Date.now());instBar()};
+['standalone','fullscreen','minimal-ui','window-controls-overlay'].forEach(m=>{try{matchMedia('(display-mode: '+m+')').addEventListener('change',instChk)}catch(e){}});
+if(standalone&&own)lsS('mk:installed',Date.now());
+if(!standalone&&navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(l=>{if(l&&l.length){relApp=true;instBar()}}).catch(()=>{});
 function instBtns(){const b=$('#instb');if(b)b.hidden=!canInst();document.querySelectorAll('.instc').forEach(c=>{if(!canInst())c.remove()})}
 const instCard=()=>canInst()?`<button type="button" class="instc" data-act="inst"><span class="ic"><img src="/marche-192.png" alt=""></span><span><b>Installer l’application Marché</b><small>Une icône sur votre écran d’accueil, comme une vraie application.</small></span><span class="go">Installer</span></button>`:'';
 function instHelp(){const and=/android/i.test(navigator.userAgent);let el=$('#sheet');if(el)el.remove();el=document.createElement('div');el.id='sheet';document.body.appendChild(el);document.body.classList.add('noscroll');
