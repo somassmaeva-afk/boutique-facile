@@ -4,7 +4,8 @@ const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const OPEN=['nouvelle','acceptee','prete','livraison','remise'];
 /* une commande réserve le stock tant qu'elle est en cours (une commande « nouvelle » jamais acceptée ne réserve que 48 h) */
-const holds=o=>isO(o)&&OPEN.includes(o.st)&&!(o.st==='nouvelle'&&Date.now()-o.t>2*L.DAY);
+/* une commande déjà vendue par la facture du livreur (lsale) ne réserve plus le stock : il a déjà baissé */
+const holds=o=>isO(o)&&OPEN.includes(o.st)&&!isO(o.lsale)&&!(o.st==='nouvelle'&&Date.now()-o.t>2*L.DAY);
 /* boutique publiée : son espace de données, sa fiche et ses articles */
 async function shopData(id){if(!/^[\w-]{4,40}$/.test(id))return null;const r=await L.getShop(id);if(!r||!r.ns||L.isRO(r))return null;
   const D=r.ns+':d',[tm,pr,od]=await L.pipe([['HGET',D,'team'],['HGET',D,id+'_products'],['HGET',D,id+'_orders']]);

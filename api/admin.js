@@ -66,6 +66,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         if(c.ai){const A=X.ai;if(c.ai.on!=null)A.on=!!c.ai.on;if(['list','paid','all'].includes(c.ai.who))A.who=c.ai.who;
           if(Array.isArray(c.ai.list))A.list=[...new Set(c.ai.list.map(String).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,500);
           if(c.ai.day!=null)A.day=n(c.ai.day,1,1000,40);if(c.ai.max!=null)A.max=n(c.ai.max,1,100000,500);if(L.AI_MODELS.includes(c.ai.model))A.model=c.ai.model}
+        if(c.linv&&c.linv.on!=null)X.linv.on=!!c.linv.on;
         if(c.cw){const W=X.cw;for(const k of['on','ca','da','keep'])if(c.cw[k]!=null)W[k]=!!c.cw[k];if(c.cw.min!=null)W.min=Math.max(-1e7,Math.min(1e7,Math.round(+c.cw.min||0)))}
         /* tarif de livraison pour toutes les boutiques (par monnaie) */
         if(c.lv&&typeof c.lv==='object'){const f=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.round((+String(v==null?'':v).replace(',','.')||0)*10)/10));

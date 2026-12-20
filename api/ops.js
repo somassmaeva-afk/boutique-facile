@@ -29,7 +29,7 @@ async function shopName(ns,sid){try{const T=JSON.parse(await L.kv1('HGET',ns+':d
 /* ce que voit le livreur d'une commande : jamais le code du client */
 const courOrder=o=>({need:(()=>{try{const x=['acceptee','prete'].includes(o.st)?CW.cut(o):null;return x?x.amt:0}catch(e){return 0}})(),id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
   items:(o.items||[]).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price})),sub:o.sub,fee:o.fee,km:o.km,pos:isO(o.cpos)?{lat:+o.cpos.lat,lng:+o.cpos.lng}:null,total:o.total,h:(o.h||[]).slice(-12),rem:o.rem||null,
-  ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,cw:isO(o.cw)?{amt:+o.cw.amt||0,ca:+o.cw.ca||0,da:+o.cw.da||0,keep:o.cw.keep?1:0}:null,arr:o.arr||0,cash:o.cash||null,done:o.done||0,ready:+o.ready||0,vers:isO(o.vers)?{t:+o.vers.t||0,ref:s(o.vers.ref,40)}:null,relay:isO(o.relay)?o.relay:null,slot:isO(o.slot)?o.slot:null,for:isO(o.for)?o.for:null,grp:o.grp||'',rep:isO(o.rep)?{a:o.rep.a?1:0,p:o.rep.p?1:0}:null});
+  ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,lsale:isO(o.lsale)?{no:s(o.lsale.no,20),t:+o.lsale.t||0}:null,cw:isO(o.cw)?{amt:+o.cw.amt||0,ca:+o.cw.ca||0,da:+o.cw.da||0,keep:o.cw.keep?1:0}:null,arr:o.arr||0,cash:o.cash||null,done:o.done||0,ready:+o.ready||0,vers:isO(o.vers)?{t:+o.vers.t||0,ref:s(o.vers.ref,40)}:null,relay:isO(o.relay)?o.relay:null,slot:isO(o.slot)?o.slot:null,for:isO(o.for)?o.for:null,grp:o.grp||'',rep:isO(o.rep)?{a:o.rep.a?1:0,p:o.rep.p?1:0}:null});
 const MINE_ST=['acceptee','prete','livraison','remise'];
 /* état du livreur : disponible ou en pause (bf:cst), dernière connexion (bf:cseen), dernière position pendant une livraison (bf:cpos) */
 const POS_FRESH=15*6e4;
@@ -165,6 +165,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(why)return L.err(res,why==='order'?404:409,why);if(!done||!out)return L.err(res,503,'busy');
       if(a==='deliver'||a==='fail'||a==='no')await L.kv1('HDEL','bf:cpos',C.cid);
       if(a==='deliver'&&cwx){try{await CW.take(W,cwx,out.no,sh.name)}catch(e){}}
+      /* facture faite par le livreur : la vente est enregistrée tout de suite, l'administrateur est prévenu */
+      if(a==='deliver'){try{const x=await require('./_linv.js').make(C.ns,C.sid,out,C);if(x){out.lsale={no:x.no,t:x.sale.t};
+        await AL.toShop(C.sid,{title:'🧾 Facture '+x.no+' · '+out.no,body:C.name+' a remis la commande à '+s(out.client&&out.client.name,60)+' : '+AL.money(x.sale.total,sh.cur)+', '+(x.sale.pay==='Mobile Money'?'payé par Mobile Money':'en espèces, argent chez le livreur')+'.\nVente enregistrée et stock mis à jour.',tag:'f-'+out.id})}}catch(e){}}
       /* alertes : au client (livreur trouvé, en route, arrivé, remise) et à la boutique (course refusée) */
       try{const ev={ok:'cacc',take:'livraison',arrive:'arrive',deliver:'remise',fail:'echec'}[a];
         if(ev){const has=await L.kv1('HEXISTS','bf:opush',C.sid+'|'+out.id);if(+has)await AL.toClient(C.sid,out,ev,sh.name)}
