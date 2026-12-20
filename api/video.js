@@ -58,8 +58,12 @@ async function cfg(){let c=null;try{c=JSON.parse(await L.kv1('GET','bf:vcfg')||'
   /* lives en direct : éteints tant que le super administrateur ne les allume pas (Cloudflare Stream est payant) ; offres permises, créateurs, durée maximale (minutes), lives en même temps */
   C.live={on:false,plans:['essai','pro','business'],cr:true,max:60,maxOn:20,...(isO(c.live)?c.live:{})};if(!Array.isArray(C.live.plans))C.live.plans=[];
   /* gains des créateurs : éteints par défaut ; prix payé pour 1 000 vues, part des cadeaux reçus en live, minimum d'un versement, cadeaux proposés */
-  C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];return SX.fix(C,c)}
+  C.earn={on:false,rate:0,giftPct:50,min:5000,cap:20000,...(isO(c.earn)?c.earn:{})};C.earn.gifts=Array.isArray(C.earn.gifts)&&C.earn.gifts.length?C.earn.gifts:GIFTS;C.long={on:false,plans:['pro','business'],max:60,...(isO(c.long)?c.long:{})};if(!Array.isArray(C.long.plans))C.long.plans=[];
+  /* toutes les vidéos par Cloudflare Stream (qualité qui s'adapte au réseau) : éteint tant que le super administrateur ne l'allume pas (payant) */
+  C.cfs={on:false,...(isO(c.cfs)?c.cfs:{})};return SX.fix(C,c)}
 const durOf=(rec,C)=>Math.max(15,Math.min(DMAX,Math.round(rec.cr?+C.cr.dur||180:+C.dur[L.effPlan(rec)]||DURDEF.gratuit)));
+/* Cloudflare Stream pour toutes les vidéos : allumé par le super administrateur et compte Cloudflare relié */
+const cfsOf=C=>!!(C.cfs&&C.cfs.on&&cfOk());
 /* durée permise en longue vidéo pour cette boutique (0 = pas de longue vidéo) */
 const longOf=(rec,C)=>!rec.cr&&C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.includes(L.effPlan(rec))?Math.max(DMAX,Math.min(3600,Math.round(+C.long.max||60)*60)):0;
 /* articles montrés dans la vidéo : [{p:article, t:seconde où il apparaît}] */
@@ -71,7 +75,7 @@ const pidsOf=v=>(Array.isArray(v.pids)&&v.pids.length?v.pids:[{p:v.pid,t:0}]).fi
 function trim(q,dur){const d=Math.max(0,+dur||0);let a=Math.max(0,Math.round((+q.ta||0)*10)/10),b=Math.round((+q.tb||0)*10)/10;if(!(b>a)||b>=d-.2)b=0;if(d&&a>=d-1)a=0;return{a,b}}
 /* longue vidéo en cours de traitement chez Cloudflare : prête ? on demande alors la version MP4 lisible partout */
 async function cfSync(v){if(!v.cf||v.st!=='proc'||!cfOk())return v;try{const g=await cfF('/'+v.cf);if(!g.ok||!g.j)return v;
-  if(g.j.status&&g.j.status.state==='error'){v.st='err';await putVid(v);return v}if(!g.j.readyToStream)return v;if(+g.j.duration>0)v.dur=Math.round(+g.j.duration);
+  if(g.j.status&&g.j.status.state==='error'){v.st='err';await putVid(v);return v}if(!g.j.readyToStream)return v;if(+g.j.duration>0)v.dur=Math.round(+g.j.duration);const hl=String((g.j.playback&&g.j.playback.hls)||'');if(/^https:\/\/[\w.-]+\.(cloudflarestream\.com|videodelivery\.net)\/[0-9a-f]{32}\/manifest\/video\.m3u8$/.test(hl))v.hls=hl;
   const d=await cfF('/'+v.cf+'/downloads',{method:'POST'}),D=d.j&&d.j.default;if(D&&D.status==='ready'&&/^https:\/\/[\w.-]+\.(cloudflarestream\.com|videodelivery\.net)\//.test(String(D.url||''))){v.url=D.url;if(v.pv){v.st='rev';delete v.pv}else{v.st=v.hid?'off':'on';delete v.hid}await putVid(v);await L.kv1('DEL',FEED_C)}}catch(e){}return v}
 async function allVids(){const a=await L.kv1('HGETALL','bf:vid')||[],out=[];for(let i=0;i<a.length;i+=2){try{const v=JSON.parse(a[i+1]);if(isO(v)&&v.id)out.push(v)}catch(e){}}return out}
 async function getVid(id){if(!VID_RE.test(String(id||'')))return null;try{return JSON.parse(await L.kv1('HGET','bf:vid',id)||'null')}catch(e){return null}}
@@ -101,7 +105,7 @@ const putIdx=(sid,o)=>L.kv1('SET','bf:vsh:'+sid,JSON.stringify({ids:o.ids.slice(
 const quotaOf=rec=>rec._q||QUOTA[L.effPlan(rec)]||QUOTA.gratuit;
 async function mine(m){const I=await shIdx(m.sid),V=(await Promise.all(I.ids.map(getVid))).filter(Boolean);let np=0;for(const v of V)if(v.st==='proc'&&np++<4)await cfSync(v);const St=await stats(V.map(v=>v.id)),SP=await spAll(),RQ=await reqAll(),C=await cfg(),S=await L.settings();
   const wk=I.ts.filter(t=>Date.now()-t<7*L.DAY),qt=quotaOf(m.rec);
-  return{blob:blobOk(),plan:m.rec.plan||'',ep:L.effPlan(m.rec),dmax:durOf(m.rec,C),lmax:longOf(m.rec,C),long:C.long.on&&cfOk()?C.long.plans:[],quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,...(fpOk()?{fpay:1}:{}),contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
+  return{blob:blobOk(),plan:m.rec.plan||'',ep:L.effPlan(m.rec),dmax:durOf(m.rec,C),lmax:longOf(m.rec,C),long:C.long.on&&cfOk()?C.long.plans:[],...(cfsOf(C)?{cfs:1}:{}),quota:qt,used:wk.length,next:wk.length>=qt?Math.min(...wk)+7*L.DAY:0,ro:L.isRO(m.rec),price:C.price,free:!!C.free,freeMax:C.freeMax,...(fpOk()?{fpay:1}:{}),contact:S.contact||'',payUrl:S.payUrl||'',...(L.moneyNow().momo.on&&L.moneyNow().momo.num?{momo:L.moneyNow().momo}:{}),
     ...(liveOk(m.rec,m.cr,C)?{live:1,lmaxm:Math.round(+C.live.max||60)}:{}),
     ...(C.pub==='all'?{revAll:1}:{}),...(m.cr?{cr:pubCr(m.cr),crOn:!!C.cr.on,rev:C.pub==='new'?Math.max(0,(+C.cr.rev||0)-(m.cr.ok||0)):0}:{}),
     subs:+(await L.kv1('SCARD','bf:vsub:'+m.sid))||0,
@@ -128,17 +132,17 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     if(v.st==='on'){const ai=await SO().checkImage(C,q.poster);if(ai){v.st='rev';v.aim=ai}}
     await setPoster(v,q.poster);await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:'+L.sha(pathname));await L.kv1('DEL',FEED_C);await SO().notifyNew(v,m.rec.name);return L.ok(res,await mine(m))}
   /* longue vidéo : adresse d'envoi unique chez Cloudflare Stream (envoi par morceaux, reprise possible), puis enregistrement */
-  if(a==='ltok'){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),lm=longOf(m.rec,C);if(!lm)return L.err(res,403,'long_off');
+  if(a==='ltok'){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),lm=longOf(m.rec,C)||(cfsOf(C)?durOf(m.rec,C):0);if(!lm)return L.err(res,403,'long_off');if(m.cr&&!C.cr.on)return L.err(res,403,'cr_off');
     const I=await shIdx(m.sid);if(I.ts.filter(t=>Date.now()-t<7*L.DAY).length>=quotaOf(m.rec))return L.err(res,429,'quota');
     if((await Promise.all(I.ids.map(getVid))).filter(v=>v&&(v.st==='on'||v.st==='proc')).length>=MAXON)return L.err(res,429,'max');
     if(await L.limited('vltok:'+m.sid,10,86400))return L.err(res,429,'too_many');const size=Math.round(+q.size||0);if(!(size>0)||size>4*1024**3)return L.err(res,400,'size');
     const b64=x=>Buffer.from(String(x)).toString('base64'),r=await fetch(CF_API+'?direct_user=true',{method:'POST',headers:{authorization:'Bearer '+CF_TOK,'Tus-Resumable':'1.0.0','Upload-Length':String(size),'Upload-Metadata':'maxDurationSeconds '+b64(lm)+',name '+b64(m.sid)}});
     const loc=r.headers.get('location')||'',uid=String(r.headers.get('stream-media-id')||(loc.match(/([0-9a-f]{32})(?:\?|$)/)||[])[1]||'');
     if(!r.ok||!/^https:\/\//.test(loc)||!UID_RE.test(uid))return L.err(res,502,'cf');await L.kv1('SET','bf:vpend:cf:'+uid,m.sid,'EX','86400');return L.ok(res,{loc,uid,max:lm})}
-  if(a==='ladd'){if(req.method!=='POST')return L.err(res,405,'method');if(m.cr)return L.err(res,403,'long_off');const uid=String(q.uid||'');if(!UID_RE.test(uid))return L.err(res,400,'uid');
-    if(await L.kv1('GET','bf:vpend:cf:'+uid)!==m.sid)return L.err(res,403,'pending');const C=await cfg(),lm=longOf(m.rec,C)||3600,cat=catOf(q.cat),pid=s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
+  if(a==='ladd'){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg();if(m.cr&&!cfsOf(C))return L.err(res,403,'long_off');const uid=String(q.uid||'');if(!UID_RE.test(uid))return L.err(res,400,'uid');
+    if(await L.kv1('GET','bf:vpend:cf:'+uid)!==m.sid)return L.err(res,403,'pending');const lm=longOf(m.rec,C)||(cfsOf(C)?durOf(m.rec,C):0)||3600,cat=catOf(q.cat),pid=m.cr?'':s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
     const I=await shIdx(m.sid),dur=Math.max(0,Math.min(lm,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,cf:uid,url:'',wa:waOf(q.wa),cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'proc',dur,size:Math.round(+q.size||0),type:'cf',...trim(q,dur)};
-    const it=itemsOf(q.items,dur||lm);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';const fx=SX.fxOf(q.fx,dur||lm);if(fx)v.fx=fx;const why=SO().checkText(C,v.ttl,v.cap,SX.fxText(fx));if(why)return L.err(res,400,why);if(needRev(m,C))v.pv=1;if(await SO().checkImage(C,q.poster)){v.pv=1;v.aim=1}await setPoster(v,q.poster);
+    const it=m.cr?[]:itemsOf(q.items,dur||lm);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';const fx=SX.fxOf(q.fx,dur||lm);if(fx)v.fx=fx;const why=SO().checkText(C,v.ttl,v.cap,SX.fxText(fx));if(why)return L.err(res,400,why);if(needRev(m,C))v.pv=1;if(await SO().checkImage(C,q.poster)){v.pv=1;v.aim=1}await setPoster(v,q.poster);
     await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:cf:'+uid);await cfSync(v);return L.ok(res,await mine(m))}
   if(a==='vset'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');const op=String(q.op||'');
     if(op==='hide'){if(v.st==='proc'||v.st==='rev')v.hid=1;else v.st='off'}else if(op==='show'){if(v.mod)return L.err(res,403,'mod');if(v.st==='proc'||v.st==='rev')delete v.hid;else if(v.st!=='err')v.st='on'}
@@ -179,7 +183,7 @@ async function base(){const raw=await L.kv1('GET',FEED_C);if(raw){try{return JSO
   const V=A.filter(v=>v.st==='on'&&v.url&&!v.mod&&SH[v.sid]&&(its(v).length||!pidsOf(v).length)).sort((a,b)=>b.t-a.t).slice(0,300),St=await stats(V.map(v=>v.id)),SP=await spAll();
   /* comptes vérifiés par l'équipe : badge ✔ ; sans article, le bouton WhatsApp n'est gardé que pour eux (arnaque au faux vendeur) */
   const VF=await require('./_esc.js').vfMap(V.map(v=>v.sid)).catch(()=>({}));
-  const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,cat:catOf(v.cat),url:v.url,poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
+  const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,cat:catOf(v.cat),url:v.url,...(v.hls?{hls:v.hls}:{}),poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
     shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{}),...(VF[sh.id]?{vf:VF[sh.id]}:{})},...(v.wa&&(VF[v.sid]||I.length)?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
     ...(v.fx?{fx:v.fx}:{}),...(v.nocm?{nocm:1}:{}),m:Math.max(0,st.m||0),tags:SX.tagsOf(v.ttl,v.cap),
     /* vidéos regardées jusqu'au bout et commentées : signe qu'elles plaisent */
@@ -352,6 +356,7 @@ async function admin(a,b,res){
     SX.adminCfg(C,b);
     if(PUBS.includes(b.pub))C.pub=b.pub;
     if(b.repMax!=null)C.repMax=Math.max(1,Math.min(100,Math.round(+b.repMax)||3));
+    if(isO(b.cfs)&&b.cfs.on!=null)C.cfs.on=!!b.cfs.on;
     if(isO(b.long)){if(b.long.on!=null)C.long.on=!!b.long.on;if(Array.isArray(b.long.plans))C.long.plans=b.long.plans.filter(x=>PLANS.includes(x));if(b.long.max!=null)C.long.max=Math.max(11,Math.min(60,Math.round(+b.long.max)||60))}
     await L.kv1('SET','bf:vcfg',JSON.stringify(C));return L.ok(res,{cfg:C})}
   /* tout publier : les vidéos en attente passent en ligne, sauf celles que l'IA ou les spectateurs ont signalées */

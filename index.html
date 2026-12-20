@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Boutique Facile</title><script src="/carte.js?v=2" defer></script><script src="/live.js?v=2" defer></script><script src="/videos.js?v=1" defer></script>
+<title>Boutique Facile</title><script src="/carte.js?v=2" defer></script><script src="/live.js?v=2" defer></script><script src="/videos.js?v=1" defer></script><script src="/hd.js?v=1" defer></script>
 <meta name="theme-color" content="#5b6ee0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Boutique Facile">
 <script>/* ancienne icône Boutique Facile (ouverte sur « / ») : on passe sur /pro, pour qu'elle se mette à jour et ne prenne plus la place de Marché et Livreur */if(location.pathname==='/'&&(matchMedia('(display-mode: standalone)').matches||navigator.standalone===true))location.replace('/pro'+(location.search?location.search+'&':'?')+'app=1'+location.hash);</script>
 <script>/* application installable (hors de l'aperçu Claude) */if((location.protocol==='https:'||location.hostname==='localhost')&&window.top===window&&!/claude\.ai|claudeusercontent/.test(location.hostname)){document.write('<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-180.png"><link rel="icon" href="/icon-192.png">');if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}))}</script>
@@ -4979,6 +4979,10 @@ function saVids(bar){const V=SA.V;if(!V)return'<p class="mute">Chargement…</p>
   <h2>Durée des vidéos par offre</h2><div class="card"><p class="mute" style="margin-top:0">Durée maximale d’une vidéo, en minutes (10 au plus). Filmée dans le Studio ou importée, elle reste sur le stockage actuel : rien ne coûte en plus tant que vous ne dépassez pas sa part gratuite.</p>
    <div class="sa-al">${SA_VPL.map(([k,l])=>`<div><label for="sv_d_${k}">${l}</label><input id="sv_d_${k}" inputmode="decimal" value="${String(Math.round((C.dur||{})[k]/6)/10).replace('.',',')}"></div>`).join('')}</div>
    <div class="actions"><button class="btn main" data-act="sv_cfg">Enregistrer les durées</button></div></div>
+  <h2>Qualité qui s’adapte au réseau <span class="tag ${C.cfs&&C.cfs.on?'ok':''}">${C.cfs&&C.cfs.on?'Allumé':'Éteint'}</span></h2><div class="card">
+   <label class="check" style="margin:6px 0"><input type="checkbox" id="sv_cfs" ${C.cfs&&C.cfs.on?'checked':''}><span><b>Faire passer toutes les nouvelles vidéos par Cloudflare Stream</b><br><small class="mute">Les vidéos démarrent en qualité légère en une seconde, puis montent en HD si le réseau suit. Service payant : environ 5 $ par mois pour 1 000 minutes gardées, plus 1 $ pour 1 000 minutes regardées. Tant que c’est éteint, rien n’est dépensé et les vidéos restent chez Vercel, allégées en HD avant l’envoi.</small></span></label>
+   ${V.cf?'':`<p class="mute" style="margin:6px 0 0">Le compte Cloudflare Stream doit d’abord être relié (voir « Longues vidéos » ci-dessous).</p>`}
+   <div class="actions"><button class="btn main" data-act="sv_cfg">Enregistrer</button></div></div>
   <h2>Longues vidéos (jusqu’à 60 minutes) <span class="tag ${C.long&&C.long.on?'ok':''}">${C.long&&C.long.on?'Allumé':'Éteint'}</span></h2><div class="card">
    <label class="check" style="margin:6px 0"><input type="checkbox" id="sv_lon" ${C.long&&C.long.on?'checked':''}><span><b>Allumer les longues vidéos</b><br><small class="mute">Les boutiques choisies importent depuis leur téléphone des vidéos jusqu’à la durée ci-dessous. Elles sont hébergées et diffusées par Cloudflare Stream, un service payant : environ 5 $ par mois pour 1 000 minutes stockées, plus 1 $ pour 1 000 minutes regardées. Tant que c’est éteint, rien n’est dépensé.</small></span></label>
    ${V.cf?'':`<div class="lic warn" style="display:block;margin:8px 0"><b>Compte Cloudflare Stream pas encore relié.</b> Créez un compte Cloudflare, abonnez-vous à Stream, créez un jeton d’API avec le droit « Stream : Modifier », puis ajoutez dans Vercel (Settings › Environment Variables) <b data-notr>CF_STREAM_ACCOUNT_ID</b> (identifiant du compte) et <b data-notr>CF_STREAM_API_TOKEN</b> (le jeton), et redéployez. Tant qu’ils manquent, les longues vidéos restent éteintes pour tout le monde.</div>`}
@@ -4990,7 +4994,7 @@ function saVids(bar){const V=SA.V;if(!V)return'<p class="mute">Chargement…</p>
 document.addEventListener('click',async e=>{const el=e.target.closest('[data-act^="sv_"]');if(!el||stage!=='super')return;e.preventDefault();e.stopPropagation();const a=el.dataset.act,id=el.dataset.id;
   const run=async(op,x={})=>{await saCall('v_set',{id,op,...x});SA.V=await saCall('v_list');render()};
   try{if(a==='sv_cfg'){const dur={};SA_VPL.forEach(([k])=>{const x=$('#sv_d_'+k);if(x)dur[k]=+String(x.value).replace(',','.')||0});
-      const j=await saCall('v_cfg',{price:$('#sv_price').value,freeMax:$('#sv_fmax').value,free:$('#sv_free').checked,dur,long:{on:$('#sv_lon').checked,plans:[...document.querySelectorAll('.sv_lp:checked')].map(x=>x.value),max:$('#sv_lmax').value},
+      const j=await saCall('v_cfg',{price:$('#sv_price').value,freeMax:$('#sv_fmax').value,free:$('#sv_free').checked,dur,cfs:{on:$('#sv_cfs').checked},long:{on:$('#sv_lon').checked,plans:[...document.querySelectorAll('.sv_lp:checked')].map(x=>x.value),max:$('#sv_lmax').value},
         earn:{on:$('#sv_eon').checked,rate:$('#sv_erate').value,giftPct:$('#sv_egift').value,min:$('#sv_emin').value,cap:$('#sv_ecap').value},
         live:{on:$('#sv_lvon').checked,cr:$('#sv_lvcr').checked,plans:[...document.querySelectorAll('.sv_lvp:checked')].map(x=>x.value),max:$('#sv_lvmax').value,maxOn:$('#sv_lvon2').value},
         ...($('#sv_amon')?{am:{on:$('#sv_amon').checked,ai:$('#sv_amai').checked,words:$('#sv_amw').value,cmRep:$('#sv_amcr').value,strikes:$('#sv_amst').value},cm:{on:$('#sv_cmon').checked}}:{}),
@@ -5735,9 +5739,18 @@ async function mvSend(){if(MVbusy||!ED)return;const E=ED,ttl=$('#mve_ttl').value
       audit('action','Longue vidéo publiée sur le Marché ('+(ttl||prod(pid)?.name||pid||mvCatN(cat))+')');ED=null;closeM();mvPaint();toast(L('🎬 Vidéo envoyée : elle apparaît sur le Marché dès qu’elle est prête.'));return}
     let blob=E.file,a=E.a,b=E.b,dur=E.d,its=items;const okType=/^video\/(mp4|webm|quicktime)$/.test(blob.type),bps=E.d?blob.size*8/E.d:0;
     const big=blob.size>115*1048576||(E.src!=='cam'&&(blob.size>8*1048576&&bps>1800000||Math.max(E.w,E.h)>1280||!okType));
-    if(big){msg.textContent=L('Préparation de la vidéo… gardez l’écran allumé.')+(keep>90?' '+L('Cela prend environ')+' '+mvMin(keep)+'.':'');
+    /* HD légère : MP4 1080p (720p sur les petits téléphones), sommaire au début, plus rapide que la lecture ; sinon l'ancienne méthode */
+    const hdW=window.BFHD&&BFHD.can()&&(blob.size>6*1048576||Math.max(E.w,E.h)>1920||!/mp4/.test(blob.type)||bps>5000000);let hdOk=false;
+    if(hdW){msg.textContent=L('Préparation de la vidéo en HD… gardez l’écran allumé.');
+      try{blob=await BFHD.hd(E.file,{a:E.a,b:E.b||0,onP:P0});hdOk=true;its=items.map(o=>({p:o.p,t:Math.max(0,Math.round((o.t-E.a)*10)/10)}));if(fx&&E.a){const sh=z=>({...z,a:Math.max(0,Math.round((z.a-E.a)*10)/10),b:z.b>z.a?Math.max(0,Math.round((z.b-E.a)*10)/10):z.b});fx={...fx,...(fx.tx?{tx:fx.tx.map(z=>z.b>z.a?sh(z):z)}:{}),...(fx.sb?{sb:fx.sb.map(sh).filter(z=>z.b>z.a)}:{})}}a=0;b=0;dur=keep}
+      catch(x){blob=E.file}}
+    if(big&&!hdOk){msg.textContent=L('Préparation de la vidéo… gardez l’écran allumé.')+(keep>90?' '+L('Cela prend environ')+' '+mvMin(keep)+'.':'');
       try{blob=await mvShrink(E,P0,{a:E.a,b:E.b||E.d});its=items.map(o=>({p:o.p,t:Math.max(0,Math.round((o.t-E.a)*10)/10)}));if(fx&&E.a){const sh=z=>({...z,a:Math.max(0,Math.round((z.a-E.a)*10)/10),b:z.b>z.a?Math.max(0,Math.round((z.b-E.a)*10)/10):z.b});fx={...fx,...(fx.tx?{tx:fx.tx.map(z=>z.b>z.a?sh(z):z)}:{}),...(fx.sb?{sb:fx.sb.map(sh).filter(z=>z.b>z.a)}:{})}}a=0;b=0;dur=keep}
       catch(x){if(!okType||blob.size>115*1048576)throw Object.assign(new Error('big'),{code:'big'});blob=E.file}}
+    /* Cloudflare Stream allumé par le super admin : toutes les vidéos y passent (qualité qui s'adapte au réseau) */
+    if(MV&&MV.cfs){msg.textContent=L('Envoi de la vidéo…');P0(0);const T=await mvCall('ltok',{size:blob.size});await mvTus(T.loc,blob,P0);
+      msg.textContent=L('Publication…');MV=await mvCall('ladd',{uid:T.uid,cat,pid,items:its,ttl,cap,wa,poster,dur:Math.round(dur),ta:a,tb:b,size:blob.size,...(fx?{fx}:{})});if(E.fxe)E.fxe.stop();MVt=Date.now();
+      audit('action','Vidéo publiée sur le Marché ('+(ttl||prod(pid)?.name||pid||mvCatN(cat))+')');ED=null;closeM();mvPaint();toast(L('🎬 Vidéo envoyée : elle apparaît sur le Marché dès qu’elle est prête.'));return}
     const type=/webm/.test(blob.type)?'video/webm':/quicktime/.test(blob.type)?'video/quicktime':'video/mp4';
     msg.textContent=L('Envoi de la vidéo…');P0(0);const T=await mvCall('tok',{type,dur:Math.round(keep)});const B=await mvPut(T,blob,P0);
     msg.textContent=L('Publication…');MV=await mvCall('add',{url:B.url,pathname:T.pathname,cat,pid,items:its,ttl,cap,wa,poster,dur:Math.round(dur),ta:a,tb:b,...(fx?{fx}:{})});MVt=Date.now();if(E.fxe)E.fxe.stop();
