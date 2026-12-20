@@ -1,5 +1,5 @@
 /* Boutique Facile · Vidéos du Marché : fil « Découvrir », publication par les commerçants, mises en avant, statistiques · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js'),SX=require('./_social.js'),CRE=()=>require('./_crea.js');
+const L=require('./_lib.js'),SX=require('./_social.js'),CRE=()=>require('./_crea.js'),DF=()=>require('./_defi.js');
 let _so=null;const SO=()=>_so||(_so=SX({getVid,putVid,getCr,putCr,isCr,crIdOf,sesUser,cfg,stats,FEED_C,merchant,IP,shIdx}));
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
@@ -108,6 +108,8 @@ const longOf=(rec,C)=>!rec.cr&&C.long.on&&cfOk()&&!L.isRO(rec)&&C.long.plans.inc
 function itemsOf(x,max){let a=x;if(typeof a==='string'){try{a=JSON.parse(a)}catch(e){a=null}}if(!Array.isArray(a))return[];const seen=new Set(),out=[];
   for(const o of a){if(!isO(o))continue;const p=s(o.p,40);if(!/^[\w-]{1,40}$/.test(p)||seen.has(p))continue;seen.add(p);out.push({p,t:Math.max(0,Math.min(max||3600,Math.round((+o.t||0)*10)/10))});if(out.length>=20)break}
   return out.sort((a,b)=>a.t-b.t)}
+/* réponse en vidéo (duo) : la vidéo répond à une autre vidéo en ligne du Marché */
+async function reSet(v,q){if(!VID_RE.test(String(q.re||'')))return;const p=await getVid(q.re);if(p&&p.st==='on'&&!p.mod&&p.id!==v.id)v.re=p.id}
 const pidsOf=v=>(Array.isArray(v.pids)&&v.pids.length?v.pids:[{p:v.pid,t:0}]).filter(x=>x&&x.p);
 /* articles d'autres boutiques montrés par un créateur (commission) : {s: boutique, p: article} */
 const affOf=v=>(Array.isArray(v.pids)?v.pids:[]).filter(x=>x&&x.s&&x.p);
@@ -167,7 +169,7 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     const h=await bHead(url);if(!h||!(+h.size>0))return L.err(res,404,'blob');
     const cat=catOf(q.cat),pid=m.cr?'':s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
     const I=await shIdx(m.sid);if(I.ts.filter(t=>Date.now()-t<7*L.DAY).length>=quotaOf(m.rec)){await bDel([url]);return L.err(res,429,'quota')}
-    const C=await cfg(),dur=Math.max(0,Math.min(DMAX,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,url,path:pathname,cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:needRev(m,C)?'rev':'on',dur,wa:waOf(q.wa),size:+h.size,type:String(h.contentType||'').slice(0,40),...trim(q,dur)};
+    const C=await cfg(),dur=Math.max(0,Math.min(DMAX,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,url,path:pathname,cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:needRev(m,C)?'rev':'on',dur,wa:waOf(q.wa),size:+h.size,type:String(h.contentType||'').slice(0,40),...trim(q,dur)};await reSet(v,q);
     const it=m.cr?[]:itemsOf(q.items,dur||DMAX);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';if(((v.b||dur)-v.a)>durOf(m.rec,C)+3){await bDel([url]);return L.err(res,413,'long')}
     const fx=SX.fxOf(q.fx,dur||DMAX);if(fx)v.fx=fx;const why=SO().checkText(C,v.ttl,v.cap,SX.fxText(fx));if(why){await bDel([url]);return L.err(res,400,why)}
     if(v.st==='on'){const ai=await SO().checkImage(C,q.poster);if(ai){v.st='rev';v.aim=ai}}
@@ -182,7 +184,7 @@ async function merch(a,q,req,res){const m=await merchant(q);if(!m)return L.err(r
     if(!r.ok||!/^https:\/\//.test(loc)||!UID_RE.test(uid))return L.err(res,502,'cf');await L.kv1('SET','bf:vpend:cf:'+uid,m.sid,'EX','86400');return L.ok(res,{loc,uid,max:lm})}
   if(a==='ladd'){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg();if(m.cr&&!cfsOf(C))return L.err(res,403,'long_off');const uid=String(q.uid||'');if(!UID_RE.test(uid))return L.err(res,400,'uid');
     if(await L.kv1('GET','bf:vpend:cf:'+uid)!==m.sid)return L.err(res,403,'pending');const lm=longOf(m.rec,C)||(cfsOf(C)?durOf(m.rec,C):0)||3600,cat=catOf(q.cat),pid=m.cr?'':s(q.pid,40);if(!/^[\w-]{1,40}$/.test(pid)&&(needIt(cat)||pid))return L.err(res,400,'pid');
-    const I=await shIdx(m.sid),dur=Math.max(0,Math.min(lm,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,cf:uid,url:'',wa:waOf(q.wa),cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'proc',dur,size:Math.round(+q.size||0),type:'cf',...trim(q,dur)};
+    const I=await shIdx(m.sid),dur=Math.max(0,Math.min(lm,Math.round(+q.dur||0))),id='v'+L.rnd(6),v={id,sid:m.sid,cat,pid,cf:uid,url:'',wa:waOf(q.wa),cap:s(q.cap,150),ttl:s(q.ttl,80),t:Date.now(),st:'proc',dur,size:Math.round(+q.size||0),type:'cf',...trim(q,dur)};await reSet(v,q);
     const it=m.cr?[]:itemsOf(q.items,dur||lm);v.pids=it.length?it:pid?[{p:pid,t:0}]:[];v.pid=v.pids.length?v.pids[0].p:'';const fx=SX.fxOf(q.fx,dur||lm);if(fx)v.fx=fx;const why=SO().checkText(C,v.ttl,v.cap,SX.fxText(fx));if(why)return L.err(res,400,why);if(needRev(m,C))v.pv=1;if(await SO().checkImage(C,q.poster)){v.pv=1;v.aim=1}await setPoster(v,q.poster);
     await putVid(v);I.ids.push(id);I.ts.push(v.t);await putIdx(m.sid,I);await L.kv1('DEL','bf:vpend:cf:'+uid);await cfSync(v);return L.ok(res,await mine(m))}
   if(a==='vset'){if(req.method!=='POST')return L.err(res,405,'method');const v=await getVid(q.id);if(!v||v.sid!==m.sid)return L.err(res,404,'vid');const op=String(q.op||'');
@@ -227,11 +229,12 @@ async function base(){const raw=await L.kv1('GET',FEED_C);if(raw){try{return JSO
   const VF=await require('./_esc.js').vfMap(V.map(v=>v.sid)).catch(()=>({}));
   const list=V.map(v=>{const sh=SH[v.sid],I=its(v),st=St[v.id];return{id:v.id,cat:catOf(v.cat),url:v.url,...(v.hls?{hls:v.hls}:{}),poster:posterUrl(v),cap:v.cap,ttl:v.ttl||'',t:v.t,dur:v.dur||0,a:v.a||0,b:v.b||0,sp:spOn(SP[v.id])?1:0,
     shop:{id:sh.id,name:sh.name,logo:sh.logo,cur:sh.cur,city:sh.city,...(sh.cr?{cr:1}:{}),...(VF[sh.id]?{vf:VF[sh.id]}:{})},...(v.wa&&(VF[v.sid]||I.length)?{wa:v.wa}:{}),item:I[0]||null,items:I.length>1?I:undefined,l:st.l,v:st.v,
-    ...(v.fx?{fx:v.fx}:{}),...(v.nocm?{nocm:1}:{}),m:Math.max(0,st.m||0),tags:SX.tagsOf(v.ttl,v.cap),
+    ...(v.fx?{fx:v.fx}:{}),...(v.nocm?{nocm:1}:{}),...(v.re?{re:v.re}:{}),m:Math.max(0,st.m||0),tags:SX.tagsOf(v.ttl,v.cap),
     /* vidéos regardées jusqu'au bout et commentées : signe qu'elles plaisent */
     sc:(st.l*3+st.c*5+st.o*12+st.s*4+st.k*2+Math.max(0,st.m||0)*3+(st.wf||0)*2)/(st.v+25)+(st.wn>=5?(st.wt/st.wn-50)/100:0)}});
   /* abonnés de chaque chaîne */
   const FN=await SO().subCount(list.map(x=>x.shop.id));list.forEach(x=>x.shop.fn=FN[x.shop.id]||0);
+  {const NR={},BY={};list.forEach(x=>{BY[x.id]=x;if(x.re)NR[x.re]=(NR[x.re]||0)+1});list.forEach(x=>{if(NR[x.id])x.nre=NR[x.id];if(x.re&&BY[x.re])x.ren=BY[x.re].shop.name;else delete x.re})}
   const B={t:Date.now(),list,crs:CRS};try{await L.kv1('SET',FEED_C,JSON.stringify(B),'EX','60')}catch(e){}return B}
 /* fil « Pour vous » : selon ce que la vidéo fait (j'aime, partages, achats, regardée jusqu'au bout), sa fraîcheur, et les goûts de ce téléphone ;
    onglets : abonnements (chaînes suivies), tendances (vues des 3 derniers jours), genres ; recherche par mot ou mot-dièse */
@@ -242,6 +245,8 @@ async function feed(q,res){const B=await base(),fol=new Set(String(q.fol||'').sp
     rk=v=>v.sc*2+Math.exp(-(now-v.t)/(4*L.DAY))*1.5+(fol.has(v.shop.id)?.8:0)+(seen.has(v.id)?-2:0)+(!v.item||v.item.avail>0?0:-3)+SO().tasteScore(T,v)+Math.random()*.6;
   const own=/^[\w-]{4,40}$/.test(String(q.own||''))?String(q.own):'';
   let pool=B.list.filter(v=>(!cat||v.cat===cat)&&(!own||v.shop.id===own)&&(tab!=='sub'||fol.has(v.shop.id)));
+  {const rid=VID_RE.test(String(q.re||''))?String(q.re):'',mu=/^[a-z]{2,12}$/.test(String(q.mu||''))?String(q.mu):'',ids=String(q.ids||'').split(',').filter(x=>VID_RE.test(x)).slice(0,100);
+    if(rid||mu||ids.length||q.ids){const L0=ids.length?ids.map(id=>B.list.find(v=>v.id===id)).filter(Boolean):pool.filter(v=>rid?v.re===rid||v.id===rid:v.fx&&v.fx.mu&&v.fx.mu.k===mu).sort((a,b)=>(a.id===rid?-1:b.id===rid?1:0)||b.t-a.t);return L.ok(res,{t:B.t,list:L0.slice(0,80).map(({sc,...v})=>v)})}}
   if(qs||tag){pool=pool.filter(v=>SO().match(v,qs,tag)).map(v=>[(TR[v.id]||0)+v.sc*20+Math.exp(-(now-v.t)/(7*L.DAY))*5,v]).sort((a,b)=>b[0]-a[0]).map(x=>x[1]).slice(0,60);
     return L.ok(res,{t:B.t,list:pool.map(({sc,...v})=>v)})}
   /* abonnements : les plus récentes d'abord ; tendances : les plus vues ces 3 derniers jours */
@@ -398,6 +403,7 @@ async function admin(a,b,res){
     const lives=(await livesOn()).map(l=>({...pubLive(l),rp:l.rp||0,rpw:l.rpw||[],peak:l.peak||0,whep:undefined}));
     return L.ok(res,{list,crs,lives,reps:REP,cfg:C,blob:blobOk(),cf:cfOk(),now:Date.now()})}
   /* gains des créateurs : soldes, demandes de versement à envoyer par Mobile Money, contrôle des fausses vues */
+  if(a.startsWith('v_defi'))return await DF().admin(a,b,res,{base});
   if(a==='v_pool')return L.ok(res,await CRE().poolPlan(b.m,{cfg,crAll,shIdx,getVid}));
   if(a==='v_poolpay'){const r=await CRE().poolPay(b.m,{cfg,crAll,shIdx,getVid});if(r.err)return L.err(res,400,r.err);return L.ok(res,{...r,plan:await CRE().poolPlan(b.m,{cfg,crAll,shIdx,getVid})})}
   if(a==='v_prog'){const r=await CRE().progSet(String(b.id||''),!!b.on,await cfg());if(r.err)return L.err(res,400,r.err);return L.ok(res,{ok:1,plan:await CRE().poolPlan(b.m,{cfg,crAll,shIdx,getVid})})}
@@ -465,6 +471,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='ev')return await ev(q,req,res);
     if(a==='like')return await like(q,req,res);
     if(a==='rep')return await rep(q,req,res);
+    if(a==='defis')return L.ok(res,{list:(await DF().all()).filter(DF().live).map(DF().pub)});
     if(a==='sub')return await SO().sub(q,req,res);
     if(a==='trend')return await trend(q,res);
     if(a==='cms')return await SO().cms(q,res);
