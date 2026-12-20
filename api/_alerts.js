@@ -74,7 +74,9 @@ async function tick(force){await L.money().catch(()=>{});
   let sent=0;await Promise.all(go.slice(0,60).map(async g=>{const o=g.o,cl=s(o.client&&o.client.name,60),sh=names[g.x.ns]||{name:'',cur:'XOF'};
     if(g.k==='new')sent+=await toShop(g.x.id,{title:'🔔 Commande '+o.no+' en attente',body:cl+' attend votre réponse depuis '+dur(g.age)+' · '+money(o.total,sh.cur)+'\nTouchez pour accepter ou refuser.',tag:'o-'+o.id});
     else if(g.k==='late')sent+=await toShop(g.x.id,{title:'⏰ Commande '+o.no+' en retard',body:(ST[o.st]||o.st)+' depuis '+dur(g.age)+' · '+cl,tag:'l-'+o.id});
-    else sent+=await PU.pushTo(o.cour.id,{kind:'cour',title:'🛵 Course '+o.no+' à accepter',body:(sh.name||'La boutique')+' attend votre réponse depuis '+dur(g.age)+'.\n'+s(o.client&&o.client.adr,120),url:'/livreur',tag:'c-'+o.id}).catch(()=>0)}));
+    else{/* portefeuille du livreur trop bas pour cette course : pas de rappel (il ne peut pas l'accepter) */
+      try{const CW=require('./_cw.js');if(CW.cfg().on){const c=JSON.parse(await L.kv1('HGET',g.x.ns+':cour',o.cour.id)||'null');if(c&&!(await CW.canTake(CW.widOf(c),o)))return}}catch(e){}
+      sent+=await PU.pushTo(o.cour.id,{kind:'cour',title:'🛵 Course '+o.no+' à accepter',body:(sh.name||'La boutique')+' attend votre réponse depuis '+dur(g.age)+'.\n'+s(o.client&&o.client.adr,120),url:'/livreur',tag:'c-'+o.id}).catch(()=>0)}}));
   await L.pipe(go.slice(0,60).map(g=>['SET',g.key,JSON.stringify({n:g.n+1,t:now}),'EX',String(3*86400)]));
   return{shops:shops.length,sent,due:go.length}}
 module.exports={newOrder,toShop,toClient,diff,clientEvents,tick,shopInfo,money};
