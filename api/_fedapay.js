@@ -43,6 +43,13 @@ async function startGift(g,origin){if(!(g.amt>=100))throw Object.assign(new Erro
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'gift',sid:g.sid,lid:g.lid,gift:g.k,gn:String(g.e||'')+' '+String(g.name||''),from:String(g.from||'').slice(0,40),to:String(g.to||'').slice(0,80),pct:g.pct,amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
+/* abonnement payant à une chaîne de créateur (membres) : le fan paie, le créateur reçoit sa part une fois le paiement confirmé */
+async function startMemb(g,origin){if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
+  const tx=unwrap(await api('POST','/transactions',{description:`Marché Boutique Facile · membre de la chaîne ${String(g.to||'').slice(0,60)} · ${g.months} mois`,amount:g.amt,currency:{iso:'XOF'},
+    callback_url:origin+'/api/pay',custom_metadata:{sid:g.cr,kind:'memb',months:g.months}}));
+  if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
+  const rec={tx:String(tx.id),kind:'memb',sid:g.cr,cr:g.cr,u:g.u,from:String(g.from||'').slice(0,40),to:String(g.to||'').slice(0,80),months:g.months,pct:g.pct,amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
+  await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
 /* commande du Marché avec expédition payée en ligne : l'argent est gardé jusqu'à la réception du colis (api/_esc.js) */
 async function startOrder(e,origin){if(!(e.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
   const tx=unwrap(await api('POST','/transactions',{description:`Marché Boutique Facile · commande ${String(e.no||'').slice(0,20)} · ${String(e.shop||'').slice(0,60)} · paiement protégé`,amount:e.amt,currency:{iso:'XOF'},
@@ -61,6 +68,11 @@ async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);
   if(!+(await L.kv1('HSETNX','bf:fpdone',txid,String(Date.now()))))return'ok';
   const r=await L.getShop(rec.sid),now=Date.now();
   if(rec.kind==='ord'){await require('./_esc.js').paid(rec,tx);rec.st='ok';rec.rt=now;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));return'ok'}
+  if(rec.kind==='memb'){const E=require('./_earn.js'),share=E.r2(rec.amt*(Math.max(0,Math.min(100,+rec.pct||0)))/100);await require('./_dm.js').paid(rec);
+    await E.credit(rec.cr,share,'memb',(rec.from||'Un fan')+' devient membre de votre chaîne ('+rec.months+' mois, '+rec.amt+' payés, votre part '+(+rec.pct||0)+' %)',String(tx.reference||rec.ref||''));
+    rec.st='ok';rec.rt=now;rec.share=share;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
+    const q={id:'f'+txid,sid:rec.cr,shop:'⭐ '+String(rec.to||'').slice(0,70),tel:'',kind:'membre',plan:'',months:rec.months,mons:[],amt:rec.amt,share,ref:rec.ref,how:'FedaPay'+(rec.env==='live'?'':' (test)')+' · membre de chaîne ('+rec.months+' mois, part du créateur '+share+')',t:rec.t,st:'ok',rt:now};
+    await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));return'ok'}
   if(rec.kind==='gift'){const E=require('./_earn.js'),share=E.r2(rec.amt*(Math.max(0,Math.min(100,+rec.pct||0)))/100);
     await E.credit(rec.sid,share,'gift',(rec.from||'Un spectateur')+' : '+rec.gn+' pendant un live ('+rec.amt+' payés, votre part '+(+rec.pct||0)+' %)',String(tx.reference||rec.ref||''));
     await E.liveNote(rec.lid,(rec.from||'Un spectateur')+' a envoyé '+rec.gn+' !');
@@ -91,4 +103,4 @@ function sigOk(rawBody,header,tol=600){const sec=WH();if(!sec)return true;let t=
 const kindOf=async txid=>{try{const o=JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null');return o&&o.kind==='vb'&&/^c_/.test(String(o.sid||''))?'vbc':o&&o.kind||'abo'}catch(e){return'abo'}};
 const status=()=>({key:ready(),env:ENV(),wh:!!WH(),try:L.fpTry()});
 const recOf=async txid=>{try{return JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null')}catch(e){return null}};
-module.exports={startOrder,recOf,startGift,kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};
+module.exports={startOrder,recOf,startGift,startMemb,kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};

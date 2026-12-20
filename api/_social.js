@@ -98,7 +98,7 @@ async function trendOf(ids){if(!ids.length)return{};const{m}=await daily(ids,3),
    le propriétaire de la vidéo peut effacer ; signalé par plusieurs téléphones, le commentaire est masqué en attendant l'équipe */
 const CM_MAX=1000;
 async function cmAll(id){const a=await L.kv1('HGETALL','bf:vcm:'+id)||[],out=[];for(let i=0;i<a.length;i+=2){try{const c=JSON.parse(a[i+1]);if(isO(c))out.push(c)}catch(e){}}return out.sort((x,y)=>x.i-y.i)}
-const cmPub=(c,me)=>({i:c.i,n:c.n,x:c.x,t:c.t,...(c.r?{r:c.r}:{}),...(c.o?{o:1}:{}),...(c.cr?{cr:1}:{}),...(me&&c.u===me?{me:1}:{}),...(c.lk?{lk:c.lk}:{})});
+const cmPub=(c,me)=>({i:c.i,n:c.n,x:c.x,t:c.t,...(c.r?{r:c.r}:{}),...(c.o?{o:1}:{}),...(c.cr?{cr:1}:{}),...(c.mb?{mb:1}:{}),...(me&&c.u===me?{me:1}:{}),...(c.lk?{lk:c.lk}:{})});
 async function userOf(q){const e=await X.sesUser(q.ses);if(!e)return null;let u=null;try{u=JSON.parse(await L.kv1('GET','bf:mku:'+L.sha('mail:'+e))||'null')}catch(x){}
   const c=await X.getCr(X.crIdOf(e));return{e,h:L.sha('u:'+e).slice(0,16),name:c&&!c.ban?c.name:s(u&&u.name,40).split(/\s+/).slice(0,2).join(' ')||'Client',cr:c&&!c.ban?c.id:'',ban:!!(c&&c.ban)}}
 /* propriétaire de la vidéo : créateur connecté, ou boutique avec son code administrateur */
@@ -133,7 +133,7 @@ async function cmAct(a,q,req,res){if(req.method!=='POST')return L.err(res,405,'m
   const last=await L.kv1('GET','bf:vcmlast:'+u.h);if(last&&last===L.sha(v.id+'|'+norm(x)))return L.err(res,400,'double');
   if(+(await L.kv1('HLEN',K))>=CM_MAX)return L.err(res,429,'full');
   let r=Math.round(+q.r||0);if(r){const p=JSON.parse(await L.kv1('HGET',K,String(r))||'null');if(!p||p.del)return L.err(res,404,'cm');if(p.r)r=p.r}
-  const i=+(await L.kv1('INCR','bf:vcmi:'+v.id)),c={i,u:u.h,n:u.name,x,t:Date.now(),...(r?{r}:{}),...(own?{o:1}:{}),...(u.cr&&!own?{cr:1}:{})};
+  const i=+(await L.kv1('INCR','bf:vcmi:'+v.id)),c={i,u:u.h,n:u.name,x,t:Date.now(),...(r?{r}:{}),...(own?{o:1}:{}),...(u.cr&&!own?{cr:1}:{}),...(!own&&X.isCr(v.sid)&&await require('./_dm.js').isMem(v.sid,u.cr||'u_'+u.h)?{mb:1}:{})};
   await L.pipe([['HSET',K,String(i),JSON.stringify(c)],['HINCRBY','bf:vst:'+v.id,'m','1'],['SET','bf:vcmlast:'+u.h,L.sha(v.id+'|'+norm(x)),'EX','600']]);
   taste(v,String(q.d||''),'m').catch(()=>{});
   return L.ok(res,{c:cmPub(c,u.h)})}
