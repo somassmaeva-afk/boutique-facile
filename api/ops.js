@@ -51,8 +51,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='cstat'||a==='cping'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');const CL=await cList(S.ns);
       if(a==='cstat'){const st=await cState(CL.map(x=>x.cid)),R=await rates(CL.map(x=>x.cid));return L.ok(res,{list:CL.map(x=>({...pubCour(x),...st[x.cid],...(R[x.cid]?{rt:R[x.cid]}:{})})),now:Date.now()})}
       if(await L.limited('cping:'+S.ns,300,86400))return L.err(res,429,'too_many');const x=CL.find(c=>c.cid===String(b.cid||''));if(!x)return L.err(res,404,'cour');
-      const O=await orders(S.ns,S.sid),o=(O.list||[]).find(z=>isO(z)&&z.id===String(b.oid||''));if(!o||!isO(o.cour)||o.cour.id!==x.cid)return L.ok(res,{sent:0});
-      const sh=await shopName(S.ns,S.sid);let n=0;try{n=await PU.pushTo(x.cid,{title:'🛵 Nouvelle course '+o.no,body:[sh.name,o.client&&o.client.adr,'À encaisser : '+Math.round(+o.total||0).toLocaleString('fr-FR')+' '+(sh.cur==='XOF'||sh.cur==='XAF'?'FCFA':sh.cur)].filter(Boolean).join(' · '),url:'/livreur',tag:'c-'+o.id})}catch(e){}
+      const O=await orders(S.ns,S.sid),o=(O.list||[]).find(z=>isO(z)&&z.id===String(b.oid||''));if(!o||!isO(o.cour)||o.cour.id!==x.cid)return L.ok(res,{sent:-2});/* pas encore enregistrée : l'alerte partira à l'enregistrement */
+      let n=0;try{n=await AL.courNew(S.ns,S.sid,o)}catch(e){}
+      /* -1 : le téléphone du livreur a déjà été prévenu à l'enregistrement de la course */
       return L.ok(res,{sent:n})}
     /* ---------- boutique : ce téléphone reçoit les alertes des commandes (propriétaire ou vendeur) ---------- */
     if(a==='spsub'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(await L.limited('sps:'+S.ns,60,86400))return L.err(res,429,'too_many');
