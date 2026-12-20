@@ -669,9 +669,20 @@ function dFee(sh,sub,pos){const d=DK(sh),km=pos&&sh.geo?Math.round(GKM(sh.geo,po
   return{fee:Math.round(d.b+Math.max(0,Math.ceil(km-d.i-1e-9))*d.k),km}}
 const feeLbl=sh=>DK(sh).sa&&!byKm(sh)?(DK(sh).b?fmt(DK(sh).b):''):byKm(sh)?(DK(sh).b?'dès '+fmt(DK(sh).b)+', selon la distance':'selon la distance'):sh.fee?fmt(sh.fee):'';
 const kmF=k=>String(k).replace('.',',');
+/* vrai trajet par la route (allumé par Boutique Facile) : le serveur donne les frais exacts, les mêmes qu'à la commande ;
+   en attendant sa réponse, ou s'il ne répond pas, l'estimation habituelle (ligne droite × détours) */
+const DQ={};
+function dQuote(sh,sub,pos){const loc=dFee(sh,sub,pos);if(!DK(sh).g||!pos||!sh.geo)return loc;const k=[sh.id,pos.lat,pos.lng,sub].join('|');
+  if(DQ[k]&&DQ[k].df)return DQ[k].df;
+  if(!DQ[k]){DQ[k]={};api('dfee',{id:sh.id,lat:pos.lat,lng:pos.lng,sub}).then(j=>{DQ[k].df={fee:j.fee,km:j.km,...(j.far?{far:1}:{}),...(j.free?{free:1}:{})};
+    if(view==='checkout'&&(j.fee!==loc.fee||j.km!==loc.km||!!j.far!==!!loc.far))cfKeep(()=>checkoutV())}).catch(()=>{DQ[k].df=loc})}
+  return loc}
+/* redessine le formulaire de commande sans perdre ce que le client a déjà saisi */
+function cfKeep(f){const fm=$('#cf'),v=fm?[...fm.elements].filter(e=>(e.name||e.id)&&e.type!=='file'&&e.type!=='submit'&&e.type!=='button').map(e=>({k:e.name||e.id,t:e.type,c:e.checked,v:e.value})):[];f();const n=$('#cf');if(!n)return;
+  v.forEach(o=>{const e=o.t==='radio'?n.querySelector(`[name="${CSS.escape(o.k)}"][value="${CSS.escape(o.v)}"]`):n.elements[o.k]||document.getElementById(o.k);if(!e)return;if(o.t==='radio'){if(o.c)e.checked=true}else if(o.t==='checkbox')e.checked=o.c;else e.value=o.v})}
 /* position du client pour la livraison : celle partagée ici, ou une position récente (moins de 15 minutes) */
 const dPos=()=>checkoutV.pos||(()=>{const g=GEO();return g&&Date.now()-(g.t||0)<15*6e4?g:null})();
-function checkoutV(err=''){if(checkoutV.mode==='expe'&&exOk(S))return expV(err);view='checkout';bar();const sub=cartSum(),c=lsJ('mk:me',{}),mode=checkoutV.mode||(S.retrait?'retrait':'livraison'),liv=mode==='livraison',km=liv&&byKm(S),mob=isMob(S),gp=km||(liv&&mob),pos=gp?dPos():null,df=liv?dFee(S,sub,pos):{fee:0},need=gp&&!pos,far=!!df.far,fee=liv&&!need&&!far?df.fee:0,d=DK(S);
+function checkoutV(err=''){if(checkoutV.mode==='expe'&&exOk(S))return expV(err);view='checkout';bar();const sub=cartSum(),c=lsJ('mk:me',{}),mode=checkoutV.mode||(S.retrait?'retrait':'livraison'),liv=mode==='livraison',km=liv&&byKm(S),mob=isMob(S),gp=km||(liv&&mob),pos=gp?dPos():null,df=liv?dQuote(S,sub,pos):{fee:0},need=gp&&!pos,far=!!df.far,fee=liv&&!need&&!far?df.fee:0,d=DK(S);
   $('#v').innerHTML=`<button class="back bks" data-act="toshop">${ico('left')}Retour aux articles</button><h1>Ma commande chez ${esc(S.name)}</h1>${closedNote(S)}
   <div class="card">${Object.entries(cart).map(([id,n])=>{const i=IT.find(x=>x.id===id);return i?`<div class="row"><span>${qtx(n)} × ${esc(i.name)}</span><b>${fmt(n*i.price)}</b></div>`:''}).join('')}${liv&&(fee||df.free||df.km!=null)?`<div class="row"><span>${mob?'Le vendeur vient':'Livraison'}${df.km!=null?' · '+kmF(df.km)+' km':''}</span><b>${far?'Hors zone':df.free||(mob&&!fee)?'Offerte':fmt(fee)}</b></div>`:''}${liv&&need?`<div class="row"><span>Livraison</span><span class="mute">à calculer</span></div>`:''}<div class="row"><b>Total à payer</b><b>${fmt(sub+fee)}</b></div></div>
   <form id="cf"><h2>${mob?'Comment voulez-vous le retrouver ?':'Retrait ou livraison'}</h2><div class="mode">${S.retrait?`<label><input type="radio" name="mode" value="retrait" ${mode==='retrait'?'checked':''}>${mob?'Je vais vers le vendeur':'Je retire en boutique'}</label>`:''}${S.livraison?`<label><input type="radio" name="mode" value="livraison" ${mode==='livraison'?'checked':''}>${mob?'Le vendeur vient à moi':'Livraison'}${feeLbl(S)?' ('+esc(feeLbl(S))+')':''}</label>`:''}${exOk(S)?`<label><input type="radio" name="mode" value="expe">📦 Expédition (autre ville ou pays)</label>`:''}</div>

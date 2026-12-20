@@ -23,7 +23,8 @@ const kindOf=h=>{const k=isO(h.mk)?String(h.mk.kind||''):'';if(k==='super'||k===
 /* le tarif fixé par le Super admin pour la monnaie de la boutique passe avant tout ; sinon, les anciens réglages de la boutique */
 const dkOf=(m,cur)=>L.lvFor(cur)||dkOld(m);
 const dkOld=m=>{const n=(x,a,b)=>Math.min(b,Math.max(a,+x||0)),r=+m.fr;return{m:m.fm==='km'?'km':'fixe',b:Math.round(n(m.fb,0,1e7)),i:Math.round(n(m.fi,0,100)*10)/10,k:Math.round(n(m.fk,0,1e6)),x:Math.round(n(m.fx,0,500)*10)/10,f:Math.round(n(m.ff,0,1e9)),r:r>=1&&r<=2?Math.round(r*100)/100:1.3}};
-function dFee(sh,sub,pos){const d=sh.dk||dkOf({}),km=pos&&sh.geo?Math.round(KM(sh.geo,pos)*d.r*10)/10:null;
+/* rk : distance par la route donnée par Google (api/_route.js), quand le Super admin l'a allumée ; sinon ligne droite × détours */
+function dFee(sh,sub,pos,rk){const d=sh.dk||dkOf({}),km=rk>0?rk:pos&&sh.geo?Math.round(KM(sh.geo,pos)*d.r*10)/10:null;
   if(d.m==='km'&&km!=null&&d.x>0&&km>d.x)return{fee:null,km,far:1};
   if(d.f>0&&sub>=d.f)return{fee:0,km,free:1};
   if(d.m!=='km')return{fee:sh.fee,km};if(km==null)return{fee:d.b,km};
@@ -36,6 +37,8 @@ const availOf=(p,res)=>Math.max(0,(+p.qty||0)-Object.values(p.dist||{}).reduce((
 const IMG_RE=/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
 const vOf=d=>L.sha(String(d)).slice(0,12);
 const imgUrl=(sid,pid,i,v)=>'/api/market?a=img&id='+encodeURIComponent(sid)+'&p='+encodeURIComponent(pid)+'&i='+i+'&v='+v;
+const RT=require('./_route.js');
+async function roadOf(sh,pos){if(!pos||!sh.geo||!sh.dk||!sh.dk.g)return null;return await RT.roadKm(sh.geo,pos,KM(sh.geo,pos))}
 async function imgIdx(sid){const a=await L.kv1('HGETALL','bf:mkimgi:'+sid)||[],m={};for(let i=0;i<a.length;i+=2){try{m[a[i]]=JSON.parse(a[i+1])}catch(e){}}return m}
 /* prix promotionnel en ligne : plus bas que le prix normal, jusqu'à la date choisie (incluse) */
 const today=()=>new Date(Date.now()+0).toISOString().slice(0,10);
@@ -328,6 +331,10 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(kindOf(d.T.shop)==='mobile'){const sid0=d.T.shop.id,p=(await livePos([sid0]))[sid0];out.forEach(o=>{o.mob=1;if(p&&OPEN.includes(o.st))o.spos=p})}
       if(out.length){const rv=await L.kv1('HMGET','bf:mkrate:'+d.T.shop.id,...out.map(o=>o.id))||[];out.forEach((o,j)=>{if(rv[j])o.rate=+rv[j]})}/* paiement protégé des expéditions : état de l'argent, et passage régulier (libération après 15 jours) */
       try{const ES=require('./_esc.js');await ES.decorate(d.T.shop.id,out,d.T.shop.country||'');await ES.sweep()}catch(x){}return L.ok(res,{orders:out})}
+    /* frais de livraison exacts avant de commander, quand le vrai trajet par la route est allumé (même calcul que la commande) */
+    if(a==='dfee'){const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkdf:'+ip,60,3600))return L.err(res,429,'too_many');
+      const d=await shopData(String(q.id||''));if(!d)return L.err(res,404,'shop');const sh=pubShop(d.T),pos=geoOf(isO(q.pos)?q.pos:{lat:q.lat,lng:q.lng});if(!pos)return L.err(res,400,'pos');
+      const rk=await roadOf(sh,pos),df=dFee(sh,Math.max(0,Math.round(+q.sub||0)),pos,rk);return L.ok(res,{...df,...(rk?{road:1}:{})})}
     if(a==='order'){if(req.method!=='POST')return L.err(res,405,'method');
       const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mko:'+ip,15,3600))return L.err(res,429,'too_many');
       const id=String(q.id||''),d=await shopData(id);if(!d)return L.err(res,404,'shop');const sh=(await liveList([pubShop(d.T)]))[0];
@@ -341,6 +348,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       /* frais selon la distance : la position du client (partagée au moment de commander) est nécessaire */
       const pos=mode==='livraison'&&!RL?geoOf(q.pos):null;if(mode==='livraison'&&!RL&&!pos&&((sh.dk.m==='km'&&sh.geo)||sh.kind==='mobile'))return L.err(res,400,'pos');
       const want=(Array.isArray(q.items)?q.items:[]).slice(0,60);if(!want.length)return L.err(res,400,'items');
+      const RK=mode==='livraison'&&!RL&&pos?await roadOf(sh,pos):null;
       const tk=L.rnd(16),code=String(L.crypto.randomInt(100000,1000000)),oid='w'+L.rnd(8);let bad=null,order=null;
       /* repère de livraison (note vocale, photo du portail) : gardé à part, la commande n'en porte que la trace */
       let rp=null;if(mode==='livraison'&&isO(q.rep)){try{rp=await PX.repPut(id,oid,q.rep)}catch(e){rp=null}}
@@ -351,7 +359,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const ok=await L.update(d.D,d.R,id+'_orders',raw=>{let O;try{O=JSON.parse(raw||'null')||{list:[],seq:0}}catch(e){O={list:[],seq:0}}O.list=Array.isArray(O.list)?O.list:[];
         const items=pubItems(d.P,O),by=new Map(items.map(i=>[i.id,i])),lines=[];bad=null;
         for(const w of want){const it=isO(w)&&by.get(String(w.pid));const n=Math.round((+w.qty||0)*1000)/1000;if(!it||!(n>0)){bad={error:'item'};return}if(n>it.avail+1e-9){bad={error:'stock',name:it.name,avail:it.avail};return}const of=OFF[String(w.off||'')],np=of&&of.pid===it.id&&of.price>0&&of.price<it.price?of.price:0;lines.push({pid:it.id,name:it.name,unit:it.unit,qty:n,price:np||it.price,...(np?{neg:it.price}:{})})}
-        const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0)),df=mode==='livraison'?(RL?{fee:RL.fee,km:null}:dFee(sh,sub,pos)):{fee:0,km:null};if(df.far){bad={error:'far',km:df.km,max:sh.dk.x};return}const fee=df.fee;O.seq=(+O.seq||0)+1;
+        const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0)),df=mode==='livraison'?(RL?{fee:RL.fee,km:null}:dFee(sh,sub,pos,RK)):{fee:0,km:null};if(df.far){bad={error:'far',km:df.km,max:sh.dk.x};return}const fee=df.fee;O.seq=(+O.seq||0)+1;
         order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{}),...(rp?{rep:rp}:{}),...(RL?{relay:{id:RL.id,name:RL.name,adr:RL.adr}}:{}),...(SL?{slot:SL}:{}),...(FOR?{for:FOR}:{}),...(G?{grp:G}:{}),...bfOf(sub,fee)};
         O.list.push(order);if(O.list.length>800)O.list=O.list.filter(x=>holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
       if(bad&&bad.error==='far')return L.err(res,400,'far');if(bad)return L.err(res,409,bad.error==='stock'?'stock':'item');if(!ok||!order)return L.err(res,503,'busy');

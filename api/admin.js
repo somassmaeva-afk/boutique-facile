@@ -69,6 +69,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         if(c.cw){const W=X.cw;for(const k of['on','ca','da','keep'])if(c.cw[k]!=null)W[k]=!!c.cw[k];if(c.cw.min!=null)W.min=Math.max(-1e7,Math.min(1e7,Math.round(+c.cw.min||0)))}
         /* tarif de livraison pour toutes les boutiques (par monnaie) */
         if(c.lv&&typeof c.lv==='object'){const f=(v,lo,hi)=>Math.max(lo,Math.min(hi,Math.round((+String(v==null?'':v).replace(',','.')||0)*10)/10));
+          if(c.lv.g&&typeof c.lv.g==='object'){if(c.lv.g.on!=null)X.lv.g.on=!!c.lv.g.on;if(c.lv.g.max!=null)X.lv.g.max=Math.round(f(c.lv.g.max,0,1e6))}
           if(c.lv.r!=null){const r=f(c.lv.r,0,2);X.lv.r=r>=1?r:1.3}
           if(c.lv.t&&typeof c.lv.t==='object'){const t={};for(const k of L.LV_CURS){const T=c.lv.t[k];if(!T||typeof T!=='object')continue;const o={b:Math.round(f(T.b,0,1e7)),i:f(T.i,0,100),k:Math.round(f(T.k,0,1e6)),x:f(T.x,0,500)};if(o.b>0||o.k>0)t[k]=o}
             if(!t.CFA)return L.err(res,400,'lv');X.lv.t=t}}
@@ -87,7 +88,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
           for(const sid in AD){const r=shops.find(x=>x.id===sid)||{};const F=fees[sid]=fees[sid]||{sid,shop:r.name||'',tel:r.tel||'',fp:r.fp||[],m:{}};for(const mon in AD[sid]){const x=F.m[mon]=F.m[mon]||{n:0,ca:0,da:0,wait:0};x.af=(x.af||0)+AD[sid][mon]}}}catch(e){}
         const ra=await L.kv1('HGETALL','bf:payreq')||[],reqs=[];for(let i=0;i<ra.length;i+=2){try{reqs.push(JSON.parse(ra[i+1]))}catch(e){}}reqs.sort((x,y)=>(x.st==='att'?0:1)-(y.st==='att'?0:1)||y.t-x.t);
         return L.ok(res,{cfg:M,plans,est,paying:shops.filter(r=>r.status==='active'&&!(r.exp&&now>r.exp)&&r.plan&&!['gratuit','essai'].includes(r.plan)).length,shops:shops.length,
-          founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),fp:require('./_fedapay.js').status(),vcfg:await require('./video.js').vcfg(),cw:await require('./_cw.js').list().catch(()=>[]),ai:await require('./ai.js').usage(),now})}
+          founders:M.found.on?shops.filter(L.founder).length:0,fees:Object.values(fees),reqs:reqs.slice(0,300),rt:{key:require('./_route.js').key()?1:0,used:await require('./_route.js').used()},fp:require('./_fedapay.js').status(),vcfg:await require('./video.js').vcfg(),cw:await require('./_cw.js').list().catch(()=>[]),ai:await require('./ai.js').usage(),now})}
       if(a==='m_fee'){const r=await L.getShop(String(b.sid||''));if(!r)return L.err(res,404,'shop');const mons=(Array.isArray(b.mons)?b.mons:[]).filter(x=>/^\d{4}-\d{2}$/.test(String(x))).slice(0,24);if(!mons.length)return L.err(res,400,'mons');
         await markPaid(r,mons,'Frais de service réglés : '+mons.join(', ')+(b.amt?' · '+n(b.amt,0,1e9,0):''));return L.ok(res,{ok:true,fp:r.fp})}
       /* correction à la main du portefeuille d'un livreur (motif obligatoire, gardé dans son historique) */
