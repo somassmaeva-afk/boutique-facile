@@ -194,10 +194,19 @@ function pushCard(){const s=pushState();if(s==='on')return'';
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.t==='push'&&cur&&ME)load()});
 
 /* ---------- installer l'application sur l'écran d'accueil ---------- */
-let instEv=window.__bip||null;if(instEv)lsS('lv:installed',0);addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;lsS('lv:installed',0);instBtns()});
-const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
-const own=(()=>{try{if(/[?&]app=1\b/.test(location.search))sessionStorage.setItem('lv:own','1');return sessionStorage.getItem('lv:own')==='1'}catch(e){return false}})();
-const canInst=()=>!(standalone&&own)&&!(!standalone&&lsJ('lv:installed',0)&&!instEv);
+let instEv=window.__bip||null;if(instEv)lsS('lv:installed',0);addEventListener('beforeinstallprompt',e=>{e.preventDefault();instEv=e;relApp=false;lsS('lv:installed',0);instBtns()});
+const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+/* ouverte depuis son icône ? (tous les modes d’affichage des téléphones et ordinateurs, iPhone compris) */
+const inApp=()=>['standalone','fullscreen','minimal-ui','window-controls-overlay'].some(m=>{try{return matchMedia('(display-mode: '+m+')').matches}catch(e){return false}})||navigator.standalone===true||document.referrer.startsWith('android-app://');let standalone=inApp();
+/* sans ?app=1 (iPhone, ouverture par une alerte, ancienne icône…), elle est à nous sauf si Pro ou Marché s'est ouvert dans cette fenêtre */
+const own=(()=>{try{const S=sessionStorage;if(/[?&]app=1\b/.test(location.search))S.setItem('lv:own','1');return S.getItem('lv:own')==='1'||!['pro:own','mk:own'].some(k=>S.getItem(k)==='1')}catch(e){return true}})();
+/* déjà installée : retenu sur l'appareil (installation, ou ouverture depuis l'icône) ; le navigateur peut aussi le dire lui-même */
+let relApp=false;const instOk=()=>{const v=lsJ('lv:installed',0);return v===1||v===true||(v>1&&Date.now()-v<60*864e5)};
+const canInst=()=>!(standalone&&own)&&!(!standalone&&(relApp||instOk())&&!instEv);
+const instChk=()=>{standalone=inApp();if(standalone&&own)lsS('lv:installed',Date.now());instBtns()};
+['standalone','fullscreen','minimal-ui','window-controls-overlay'].forEach(m=>{try{matchMedia('(display-mode: '+m+')').addEventListener('change',instChk)}catch(e){}});
+if(standalone&&own)lsS('lv:installed',Date.now());
+if(!standalone&&navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(l=>{if(l&&l.length){relApp=true;instBtns()}}).catch(()=>{});
 function instBtns(){const b=$('#instb');if(b)b.hidden=!canInst();document.querySelectorAll('.instc').forEach(c=>{if(!canInst())c.remove()})}
 const instCard=()=>canInst()?`<button type="button" class="instc" data-act="inst"><img src="/livreur-192.png" alt=""><span><b>Installer l’application Livreur</b><small>Une icône sur votre écran d’accueil et les alertes des nouvelles courses.</small></span><span class="go">Installer</span></button>`:'';
 function instHelp(){const and=/android/i.test(navigator.userAgent);

@@ -6593,15 +6593,22 @@ try{Object.assign(MK_H,{recu:'Colis reçu par le client',verse:'Argent versé pa
 #piOv .ok{width:100%;border:0;border-radius:15px;padding:14px;font:inherit;font-weight:800;color:#fff;background:linear-gradient(135deg,#4f5bd5,#7a4fd5);margin-top:12px;cursor:pointer}
 </style><script>
 /* installer l'application Pro (gestion de la boutique) : bouton toujours visible tant qu'elle n'est pas installée */
-{const st=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true,J=k=>{try{return localStorage.getItem(k)}catch(e){return null}},P=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
- const own=(()=>{try{if(/[?&]app=1\b/.test(location.search)||(st&&location.pathname==='/'))sessionStorage.setItem('pro:own','1');return sessionStorage.getItem('pro:own')==='1'}catch(e){return st}})();
+{const inApp=()=>['standalone','fullscreen','minimal-ui','window-controls-overlay'].some(m=>{try{return matchMedia('(display-mode: '+m+')').matches}catch(e){return false}})||navigator.standalone===true||document.referrer.startsWith('android-app://');
+ let st=inApp();const J=k=>{try{return localStorage.getItem(k)}catch(e){return null}},P=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+ /* sans ?app=1 (iPhone, ouverture par une alerte…), l'application ouverte est Pro sauf si Marché ou Livreur s'est ouvert dans cette fenêtre */
+ const own=(()=>{try{const S=sessionStorage;if(/[?&]app=1\b/.test(location.search)||(st&&location.pathname==='/'))S.setItem('pro:own','1');return S.getItem('pro:own')==='1'||!['mk:own','lv:own'].some(k=>S.getItem(k)==='1')}catch(e){return true}})();
  const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),and=/android/i.test(navigator.userAgent);let ev=null;
- const can=()=>!(st&&own)&&!(!st&&J('pro:installed')==='1'&&!ev);
+ /* déjà installée : retenu sur l'appareil (installation, ou ouverture depuis l'icône) ; le navigateur peut aussi le dire lui-même */
+ let rel=false;const ok=()=>{const v=+J('pro:installed')||0;return v===1||(v>1&&Date.now()-v<60*864e5)};
+ const mark=()=>{st=inApp();if(st&&own)P('pro:installed',String(Date.now()))};mark();
+ const can=()=>!(st&&own)&&!(!st&&(rel||ok())&&!ev);
+ ['standalone','fullscreen','minimal-ui','window-controls-overlay'].forEach(m=>{try{matchMedia('(display-mode: '+m+')').addEventListener('change',()=>{mark();show()})}catch(e){}});
+ if(!st&&navigator.getInstalledRelatedApps)navigator.getInstalledRelatedApps().then(l=>{if(l&&l.length){rel=true;show()}}).catch(()=>{});
  let F=null;const show=()=>{const b=document.getElementById('proInst');if(b)b.hidden=!can();
    /* sur l'écran de connexion l'en-tête est caché : bouton flottant à la place */
    const hv=b&&b.offsetParent!==null&&b.getBoundingClientRect().width>0;if(!F){F=document.createElement('button');F.type='button';F.id='proInstF';F.textContent='⬇ Installer l’application';document.body.appendChild(F)}F.hidden=!can()||hv};
  setInterval(show,1500);
- addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;P('pro:installed','0');show()});
+ addEventListener('beforeinstallprompt',e=>{e.preventDefault();ev=e;rel=false;P('pro:installed','0');show()});
  addEventListener('appinstalled',()=>{P('pro:installed','1');ev=null;show()});
  function help(){const ios=`<h3>Sur iPhone ou iPad (Safari)</h3><ol><li>Touchez le bouton <span class="k">Partager ⬆️</span>.</li><li>Touchez <span class="k">Sur l’écran d’accueil ➕</span>.</li><li>Touchez <span class="k">Ajouter</span>.</li></ol><p><small>Sur iPhone, l’installation se fait seulement depuis Safari.</small></p>`,
    an=`<h3>Sur Android (Chrome)</h3><ol><li>Touchez le menu <span class="k">⋮</span> en haut à droite.</li><li>Touchez <span class="k">Installer l’application</span> ou <span class="k">Ajouter à l’écran d’accueil</span>.</li><li>Confirmez avec <span class="k">Installer</span>.</li></ol>`;
