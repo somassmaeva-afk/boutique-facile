@@ -16,7 +16,7 @@ const step=(o,st,by,n)=>{o.h=Array.isArray(o.h)?o.h:[];o.h.push({st,t:Date.now()
 async function shopOfKey(k){if(!/^[A-Z2-9]{20}$/.test(String(k||'')))return null;const ko=await L.keyOf(k);if(!ko)return null;
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns);if(!sid)return null;const r=await L.getShop(sid);if(!r)return null;return{ns:ko.ns,role:ko.r,sid,r}}
 async function courOf(c){c=cleanCode(c);if(c.length!==10)return null;const v=await L.kv1('HGET','bf:cour',cKey(c));if(!v)return null;try{const o=JSON.parse(v);return o&&o.cid&&!o.x?o:null}catch(e){return null}}
-const pubCour=x=>({id:x.cid,name:x.name,tel:x.tel||'',t:x.t,...(x.pl?{pl:x.pl}:{}),...(x.phv?{ph:phUrl(x)}:{})});
+const pubCour=x=>({id:x.cid,...(x.ind?{ind:x.ind}:{}),name:x.name,tel:x.tel||'',t:x.t,...(x.pl?{pl:x.pl}:{}),...(x.phv?{ph:phUrl(x)}:{})});
 /* photo du livreur (servie comme une image) et note donnée par les clients */
 const phUrl=x=>x&&x.phv?'/api/ops?a=cph&id='+encodeURIComponent(x.cid)+'&v='+x.phv:'';
 async function rates(ids){const out={};if(!ids.length)return out;const v=await L.kv1('HMGET','bf:crt',...ids)||[];ids.forEach((id,i)=>{try{const o=JSON.parse(v[i]||'null');if(o&&o.n>0)out[id]={n:o.n,a:Math.round(o.s/o.n*10)/10}}catch(e){}});return out}
@@ -46,10 +46,12 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     const buf=Buffer.from(m[2],'base64');res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, immutable');res.end(buf);return}catch(e){return L.err(res,500,'server')}}
   if(req.method!=='POST')return L.err(res,405,'method');
   try{const b=L.body(req),a=String(b.a||''),ip=ipOf(req);
+    /* conducteurs en ligne, courses de A à B (colis et personnes) */
+    if(a.startsWith('r_'))return await require('./_ride.js').api(a,b,req,res);
     /* ---------- boutique : gestion des livreurs (administrateur seulement) ---------- */
     /* ---------- boutique : état des livreurs en direct, alerte d'une nouvelle course (administrateur ou vendeur) ---------- */
     if(a==='cstat'||a==='cping'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');const CL=await cList(S.ns);
-      if(a==='cstat'){const st=await cState(CL.map(x=>x.cid)),R=await rates(CL.map(x=>x.cid)),on=CW.cfg().on,B=on?await CW.bals(CL.map(x=>CW.widOf(x))):{};return L.ok(res,{list:CL.map(x=>({...pubCour(x),...st[x.cid],...(R[x.cid]?{rt:R[x.cid]}:{}),...(on?{cwlow:CW.okBal(B[CW.widOf(x)]||0,0)?0:1}:{})})),now:Date.now()})}
+      if(a==='cstat'){const st=await cState(CL.map(x=>x.cid)),R=await rates(CL.map(x=>x.cid)),on=CW.cfg().on,B=on?await CW.bals(CL.map(x=>CW.widOf(x))):{};const PR=await require('./_ride.js').presOf(CL.map(x=>x.ind).filter(Boolean));return L.ok(res,{list:CL.map(x=>({...pubCour(x),...(x.ind&&PR[x.ind]?{ride:PR[x.ind]}:{}),...st[x.cid],...(R[x.cid]?{rt:R[x.cid]}:{}),...(on?{cwlow:CW.okBal(B[CW.widOf(x)]||0,0)?0:1}:{})})),now:Date.now()})}
       if(await L.limited('cping:'+S.ns,300,86400))return L.err(res,429,'too_many');const x=CL.find(c=>c.cid===String(b.cid||''));if(!x)return L.err(res,404,'cour');
       const O=await orders(S.ns,S.sid),o=(O.list||[]).find(z=>isO(z)&&z.id===String(b.oid||''));if(!o||!isO(o.cour)||o.cour.id!==x.cid)return L.ok(res,{sent:-2});/* pas encore enregistrée : l'alerte partira à l'enregistrement */
       let n=0;try{n=await AL.courNew(S.ns,S.sid,o)}catch(e){}
@@ -67,17 +69,21 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='ireg'||a==='iget'||a==='idel'){if(await L.limited('ir:'+ip,30,3600))return L.err(res,429,'too_many');const dg=String(b.tel||'').replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
       const pin=String(b.pin||'');if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const h=L.sha('indep:'+dg);let r=null;try{r=JSON.parse(await L.kv1('HGET','bf:indep',h)||'null')}catch(e){}
       if(r){if(await L.limited('irf:'+h,8,3600))return L.err(res,429,'locked');if(!L.same(r.pin.h,L.pwHash(pin,r.pin.s)))return L.err(res,401,'pin');await L.kv1('DEL','bf:rl:irf:'+h)}else if(a!=='ireg')return L.err(res,404,'none');
-      if(a==='idel'){await L.kv1('HDEL','bf:indep',h);return L.ok(res,{ok:true})}
-      if(a==='ireg'){const name=s(b.name,60);if(name.length<2)return L.err(res,400,'name');const salt=r?r.pin.s:L.rnd(8);
+      if(a==='idel'){await L.kv1('HDEL','bf:indep',h);await require('./_ride.js').forget(h);return L.ok(res,{ok:true})}
+      if(a==='ireg'){const was=r?{name:r.name,veh:r.veh,pl:r.pl}:null,name=s(b.name,60);if(name.length<2)return L.err(res,400,'name');const salt=r?r.pin.s:L.rnd(8);
         r={...(r||{}),h,name,tel:s(b.tel,30).replace(/[^\d+ ]/g,''),city:s(b.city,60),country:s(b.country,40),zone:s(b.zone,160),pl:s(b.pl,20).toUpperCase(),veh:['moto','velo','voiture','tricycle','pied'].includes(b.veh)?b.veh:'moto',on:b.on!==false,pin:r?r.pin:{s:salt,h:L.pwHash(pin,salt)},t:(r&&r.t)||Date.now(),u:Date.now(),cids:(r&&r.cids)||[]};
-        if(r.city.length<2)return L.err(res,400,'city');await L.kv1('HSET','bf:indep',h,JSON.stringify(r))}
+        if(r.city.length<2)return L.err(res,400,'city');await L.kv1('HSET','bf:indep',h,JSON.stringify(r));await require('./_ride.js').changed(h,was,r)}
       const R=await rates(r.cids||[]),rt=Object.values(R).reduce((a,x)=>({n:a.n+x.n,s:a.s+x.a*x.n}),{n:0,s:0});return L.ok(res,{me:{name:r.name,tel:r.tel,city:r.city,country:r.country,zone:r.zone,pl:r.pl,veh:r.veh,on:r.on,shops:(r.cids||[]).length,rt:rt.n?{n:rt.n,a:Math.round(rt.s/rt.n*10)/10}:null}})}
     if(a==='ilist'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(S.role!=='a')return L.err(res,403,'role');if(await L.limited('il:'+S.ns,120,3600))return L.err(res,429,'too_many');
       let T=null;try{T=JSON.parse(await L.kv1('HGET',S.ns+':d','team')||'null')}catch(e){}const h0=(T&&T.shop)||{},nm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim(),city=nm(h0.city),ctry=nm(h0.country);
       const all=await L.kv1('HGETALL','bf:indep')||[],L0=[];for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);if(r&&r.on!==false&&(!ctry||!r.country||nm(r.country)===ctry))L0.push(r)}catch(e){}}
+      const PR=await require('./_ride.js').presOf(L0.map(r=>r.h));
       const ids=[...new Set(L0.flatMap(r=>r.cids||[]))],R=await rates(ids),mine=new Set((await cList(S.ns)).map(x=>x.ind).filter(Boolean));
-      const out=L0.map(r=>{const rt=(r.cids||[]).reduce((a,c)=>R[c]?{n:a.n+R[c].n,s:a.s+R[c].a*R[c].n}:a,{n:0,s:0});return{ind:r.h,name:r.name,tel:r.tel,city:r.city,zone:r.zone,pl:r.pl,veh:r.veh,shops:(r.cids||[]).length,rt:rt.n?{n:rt.n,a:Math.round(rt.s/rt.n*10)/10}:null,here:city&&nm(r.city)===city?1:0,mine:mine.has(r.h)?1:0}})
-        .sort((x,y)=>y.here-x.here||((y.rt&&y.rt.a)||0)-((x.rt&&x.rt.a)||0)||y.shops-x.shops).slice(0,100);return L.ok(res,{list:out})}
+      const out=L0.map(r=>{const rt=(r.cids||[]).reduce((a,c)=>R[c]?{n:a.n+R[c].n,s:a.s+R[c].a*R[c].n}:a,{n:0,s:0});return{ind:r.h,name:r.name,tel:r.tel,city:r.city,zone:r.zone,pl:r.pl,veh:r.veh,shops:(r.cids||[]).length,rt:rt.n?{n:rt.n,a:Math.round(rt.s/rt.n*10)/10}:null,here:city&&nm(r.city)===city?1:0,mine:mine.has(r.h)?1:0,...(PR[r.h]||{})}})
+        .sort((x,y)=>(y.on||0)-(x.on||0)||y.here-x.here||((y.rt&&y.rt.a)||0)-((x.rt&&x.rt.a)||0)||y.shops-x.shops).slice(0,100);return L.ok(res,{list:out})}
+    /* livreur demandé par le client pour sa commande : la boutique le retrouve dans l'annuaire, ou parmi ses livreurs */
+    if(a==='ipick'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');const RD=require('./_ride.js'),h=await RD.indOf(b.pid);if(!h)return L.err(res,404,'cour');let r=null;try{r=JSON.parse(await L.kv1('HGET','bf:indep',h)||'null')}catch(e){}if(!r)return L.err(res,404,'cour');
+      const m=(await cList(S.ns)).find(x=>x.ind===h);return L.ok(res,{ind:h,name:r.name,tel:r.tel,cid:m?m.cid:'',...((await RD.presOf([h]))[h]||{})})}
     if(a==='clist'||a==='cadd'||a==='cdel'||a==='cnew'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(S.role!=='a')return L.err(res,403,'role');
       if(a==='clist'){const CL=await cList(S.ns),R=await rates(CL.map(x=>x.cid)),O=await orders(S.ns,S.sid);return L.ok(res,{list:CL.map(x=>({...pubCour(x),...(R[x.cid]?{rt:R[x.cid]}:{}),cash:cashOf(O,x.cid)}))})}
       if(await L.limited('cour:'+S.ns,60,86400))return L.err(res,429,'too_many');
@@ -86,7 +92,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         const code=newCode(),cid='c'+L.rnd(6),x={cid,sid:S.sid,ns:S.ns,name,tel,t:Date.now(),kh:cKey(code)};
         /* livreur indépendant de l'annuaire : sa plaque est reprise et ses notes le suivent d'une boutique à l'autre */
         let IR=null;if(/^[0-9a-f]{64}$/.test(String(b.ind||''))){try{IR=JSON.parse(await L.kv1('HGET','bf:indep',b.ind)||'null')}catch(e){}if(IR){x.pl=IR.pl||'';x.ind=b.ind;IR.cids=[...new Set([...(IR.cids||[]),cid])].slice(-50);await L.kv1('HSET','bf:indep',b.ind,JSON.stringify(IR))}}
-        await L.pipe([['HSET','bf:cour',x.kh,JSON.stringify(x)],['HSET',S.ns+':cour',cid,JSON.stringify(x)]]);return L.ok(res,{cour:pubCour(x),code})}
+        await L.pipe([['HSET','bf:cour',x.kh,JSON.stringify(x)],['HSET',S.ns+':cour',cid,JSON.stringify(x)]]);if(IR)try{await require('./_ride.js').invite(b.ind,code,(await shopName(S.ns,S.sid)).name)}catch(e){}return L.ok(res,{cour:pubCour(x),code})}
       const raw=await L.kv1('HGET',S.ns+':cour',String(b.cid||''));if(!raw)return L.err(res,404,'cour');const x=JSON.parse(raw);
       if(a==='cdel'){await L.pipe([['HDEL','bf:cour',x.kh],['HDEL',S.ns+':cour',x.cid],['HDEL','bf:cpush',x.cid],['HDEL','bf:cst',x.cid],['HDEL','bf:cpos',x.cid]]);return L.ok(res,{ok:true})}
       /* nouveau code : l'ancien ne marche plus */
