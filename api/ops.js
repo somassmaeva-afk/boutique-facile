@@ -27,7 +27,7 @@ async function cList(ns){const all=await L.kv1('HGETALL',ns+':cour')||[],out=[];
 async function orders(ns,sid){const v=await L.kv1('HGET',ns+':d',sid+'_orders');try{return JSON.parse(v||'null')||{list:[]}}catch(e){return{list:[]}}}
 async function shopName(ns,sid){try{const T=JSON.parse(await L.kv1('HGET',ns+':d','team')||'null');const h=T&&T.shop;return{name:s(h&&h.name,80),tel:h&&h.tel?s(((h.telCode||'')+' '+h.tel).trim(),30):'',cur:s(h&&h.cur||'XOF',4),cmax:Math.max(0,Math.round(+(h&&isO(h.mk)&&h.mk.cmax)||0))}}catch(e){return{name:'',tel:'',cur:'XOF',cmax:0}}}
 /* ce que voit le livreur d'une commande : jamais le code du client */
-const courOrder=o=>({need:(()=>{try{const x=['acceptee','prete','livraison'].includes(o.st)?CW.cut(o):null;return x?x.amt:0}catch(e){return 0}})(),id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
+const courOrder=o=>({need:(()=>{try{const x=['acceptee','prete','livraison'].includes(o.st)?CW.cut(o):null;return x?x.amt:0}catch(e){return 0}})(),id:o.id,no:o.no,t:o.t,st:o.st,client:{name:s(o.client&&o.client.name,60),tel:require('./_msg.js').hide()?'':s(o.client&&o.client.tel,30),adr:s(o.client&&o.client.adr,160)},note:s(o.note,240),
   items:(o.items||[]).map(i=>({name:i.name,qty:i.qty,unit:i.unit,price:i.price})),sub:o.sub,fee:o.fee,km:o.km,pos:isO(o.cpos)?{lat:+o.cpos.lat,lng:+o.cpos.lng}:null,total:o.total,h:(o.h||[]).slice(-12),rem:o.rem||null,
   ok:isO(o.cour)&&o.cour.ok?o.cour.ok:0,lsale:isO(o.lsale)?{no:s(o.lsale.no,20),t:+o.lsale.t||0,...(isO(o.lsale.stamp)?{stamp:o.lsale.stamp}:{}),...(o.lsale.sg?{sg:1}:{})}:null,cw:isO(o.cw)?{amt:+o.cw.amt||0,ca:+o.cw.ca||0,da:+o.cw.da||0,keep:o.cw.keep?1:0}:null,arr:o.arr||0,cash:o.cash||null,done:o.done||0,ready:+o.ready||0,vers:isO(o.vers)?{t:+o.vers.t||0,ref:s(o.vers.ref,40)}:null,relay:isO(o.relay)?o.relay:null,slot:isO(o.slot)?o.slot:null,for:isO(o.for)?o.for:null,grp:o.grp||'',rep:isO(o.rep)?{a:o.rep.a?1:0,p:o.rep.p?1:0}:null});
 const MINE_ST=['acceptee','prete','livraison','remise'];
@@ -97,6 +97,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(a==='cdel'){await L.pipe([['HDEL','bf:cour',x.kh],['HDEL',S.ns+':cour',x.cid],['HDEL','bf:cpush',x.cid],['HDEL','bf:cst',x.cid],['HDEL','bf:cpos',x.cid]]);return L.ok(res,{ok:true})}
       /* nouveau code : l'ancien ne marche plus */
       const code=newCode(),kh=cKey(code),old=x.kh;x.kh=kh;await L.pipe([['HDEL','bf:cour',old],['HSET','bf:cour',kh,JSON.stringify(x)],['HSET',S.ns+':cour',x.cid,JSON.stringify(x)]]);return L.ok(res,{cour:pubCour(x),code})}
+    /* ---------- messagerie et appels (client, boutique, livreur) ---------- */
+    if(a.startsWith('ms_'))return await require('./_msg.js').act(a,b,req,res);
     /* ---------- livreur ---------- */
     if(a==='vapid'){const V=await PU.vapid();return L.ok(res,{key:V.pub})}
     if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep','prof','vers','grp','cw','cwtop','cwpay','csig','linv'].includes(a)){
