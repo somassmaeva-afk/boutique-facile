@@ -13,6 +13,8 @@
      bf:msgi:<adr>   mes conversations (zset)                      bf:msgu:<adr>   non lus par conversation (hash)
      bf:msgf:<id>    photo ou message vocal (r2:adresse ou data:)  bf:msgr2        fichiers R2 à effacer après 180 jours (zset)
      bf:msgrep       conversations signalées (hash)
+     bf:msgup:<id>   envoi direct d'un fichier vers R2, en attente de vérification     bf:msgx:<conv>  réactions (« n°:côté » → emoji)
+   Sortes de messages : x texte · ph photo (o : original HD) · au vocal · fi fichier · st sticker (stickers.js) · loc position · call appel
    Appels : le son et l'image passent directement d'un téléphone à l'autre (WebRTC). Ici, seulement la mise en relation :
      bf:call:<id>    l'appel (hash)   bf:calls:<id>:<0|1>  messages de mise en relation   bf:callin:<adr>  appel qui sonne
    Relais Cloudflare (TURN) quand les réseaux empêchent la liaison directe : variables Vercel CLOUDFLARE_TURN_KEY_ID et CLOUDFLARE_TURN_API_TOKEN.
@@ -97,7 +99,22 @@ async function store(data,m,type){const id=L.rnd(16);let v=data;
   if(MD.on()){try{const ext={jpeg:'jpg',mpeg:'mp3'}[m[1]]||m[1],key='g/'+id+'.'+ext,buf=Buffer.from(m[2],'base64');v='r2:'+await MD.put(key,buf,type+'/'+m[1]);await L.kv1('ZADD','bf:msgr2',String(Date.now()),key);await MD.addUsed(L,null,buf.length,'img')}catch(e){v=data}}
   await L.kv1('SET','bf:msgf:'+id,v,'EX',TTL);return id}
 /* ménage : une fois par jour, les fichiers de plus de 180 jours sont effacés de R2 */
-async function sweep(){if(!MD.on()||!(await L.kv1('SET','bf:msgsw','1','NX','EX','86400')))return;const old=await L.kv1('ZRANGEBYSCORE','bf:msgr2','0',String(Date.now()-180*L.DAY),'LIMIT','0','100')||[];if(old.length){await MD.del(old);await L.kv1('ZREM','bf:msgr2',...old)}}
+async function sweep(){if(!MD.on()||!(await L.kv1('SET','bf:msgsw','1','NX','EX','86400')))return;const old=await L.kv1('ZRANGEBYSCORE','bf:msgr2','0',String(Date.now()-180*L.DAY),'LIMIT','0','100')||[];if(old.length){await MD.del(old);await L.kv1('ZREM','bf:msgr2',...old);if(old.length===100)await L.kv1('EXPIRE','bf:msgsw','300')}}
+/* ---------- fichiers du téléphone : liste fermée de types, contenu vérifié (un programme renommé en .pdf est refusé) ---------- */
+const FMAX=50e6,FDAY=300e6,at=(b,o,x)=>b.subarray(o,o+x.length/2).toString('hex')===x,OLE=b=>at(b,0,'d0cf11e0a1b11ae1'),ZIP=b=>at(b,0,'504b0304'),FTYP=b=>b.toString('latin1',4,8)==='ftyp',TXT=b=>!b.includes(0)&&!/^\s*(<|#!|MZ)/.test(b.toString('latin1',0,64)),OX='application/vnd.openxmlformats-officedocument.';
+const FT={pdf:['application/pdf',b=>b.toString('latin1',0,1024).includes('%PDF-')],doc:['application/msword',OLE],xls:['application/vnd.ms-excel',OLE],ppt:['application/vnd.ms-powerpoint',OLE],docx:[OX+'wordprocessingml.document',ZIP],xlsx:[OX+'spreadsheetml.sheet',ZIP],pptx:[OX+'presentationml.presentation',ZIP],odt:['application/vnd.oasis.opendocument.text',ZIP],ods:['application/vnd.oasis.opendocument.spreadsheet',ZIP],
+  txt:['text/plain',TXT],csv:['text/csv',TXT],jpg:['image/jpeg',b=>at(b,0,'ffd8ff')],png:['image/png',b=>at(b,0,'89504e470d0a1a0a')],webp:['image/webp',b=>at(b,0,'52494646')&&b.toString('latin1',8,12)==='WEBP'],gif:['image/gif',b=>b.toString('latin1',0,4)==='GIF8'],heic:['image/heic',FTYP],
+  mp4:['video/mp4',FTYP],mov:['video/quicktime',FTYP],webm:['video/webm',b=>at(b,0,'1a45dfa3')],'3gp':['video/3gpp',FTYP],mp3:['audio/mpeg',b=>b.toString('latin1',0,3)==='ID3'||(b[0]===255&&(b[1]&0xe0)===0xe0)],m4a:['audio/mp4',FTYP],ogg:['audio/ogg',b=>b.toString('latin1',0,4)==='OggS'],wav:['audio/wav',b=>at(b,0,'52494646')],aac:['audio/aac',b=>b[0]===255&&(b[1]&0xf0)===0xf0]};
+const fName=x=>{const n=s(x,200).replace(/[\\/:*?"<>|\u202a-\u202e\u2066-\u2069\u200e\u200f]/g,' ').replace(/\s+/g,' ').trim(),m=n.match(/^(.*)\.([A-Za-z0-9]{1,5})$/);if(!m)return null;let e=m[2].toLowerCase();if(e==='jpeg')e='jpg';if(e==='heif')e='heic';return Object.hasOwn(FT,e)?{n:(m[1].trim().slice(0,70)||'fichier')+'.'+e,e}:null};
+/* le téléphone a fini son envoi : taille et contenu vérifiés, sinon le fichier est effacé */
+async function upDone(id,me,cv){if(!/^[0-9a-f]{32}$/.test(String(id||'')))return null;const[u0,done]=await L.pipe([['GET','bf:msgup:'+id],['EXISTS','bf:msgf:'+id]]),u=J(u0,null);if(!u||u.me!==me||u.cv!==cv)return null;if(+done)return u;
+  const h=await MD.head(u.key);if(!h)return{wait:1};const b=h.size>0&&h.size<=Math.min(FMAX,u.sz)?await MD.peek(u.key):null;
+  if(!b||!FT[u.e][1](b)){await MD.del(u.key);await L.pipe([['DEL','bf:msgup:'+id],['ZREM','bf:msgr2',u.key]]);return null}
+  await L.pipe([['SET','bf:msgf:'+id,'r2:'+MD.urlOf(u.key),'EX',TTL],['ZADD','bf:msgr2',String(Date.now()),u.key]]);await MD.addUsed(L,null,h.size,'img');u.sz=h.size;await L.kv1('SET','bf:msgup:'+id,JSON.stringify(u),'EX','86400');return u}
+/* fichier d'une conversation : photos, vidéos et sons s'affichent ; le reste se télécharge */
+function fileOut(v,id,l,dl){const x=parse(l).find(y=>y.m===id||y.o===id)||{},url=MD.R2_REF.test(v)?v.slice(3):'';if(!url)return{d:v};if(x.k!=='fi'&&!dl)return{u:url};const key=MD.keyOfUrl(url);
+  return!dl&&/^(image|video|audio)\//.test((FT[String(x.n||'').split('.').pop()]||[''])[0])?{u:url}:key?{u:MD.presignGet(key,x.n||(x.k==='au'?'message-vocal.':'photo-')+id.slice(0,6)+(x.k==='au'?key.split('.').pop():'.jpg'))}:{u:url}}
+const RX=['👍','❤️','😂','😮','😢','🙏','🔥','👏'];
 /* ---------- appels ---------- */
 let ICE=null;
 async function ice(){const stun={urls:['stun:stun.cloudflare.com:3478','stun:stun.l.google.com:19302']};if(!turnOn())return[stun];if(ICE&&Date.now()-ICE.t<30*6e4)return ICE.v;
@@ -168,25 +185,41 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
     if(n>since)list=parse(await L.kv1('LRANGE',k.l,String(-Math.min(120,n-since)),'-1')).filter(x=>x.i>since);
     const rk=C.side?'rb':'ra';if(n&&(+h[rk]||0)<n&&!b.bg)await L.pipe([['HSET',k.m,rk,String(n)],['HDEL','bf:msgu:'+C.me,cv]]);
     if(!C.peer)C.peer=s(h[C.side?'na':'nb'],40)||'Client';
-    return L.ok(res,{cv,side:C.side,n,list,...(call?{call}:{}),rd:+h[C.side?'ra':'rb']||0,peer:{n:C.peer,r:C.pr},no:C.no,old:C.old,nc:C.nc||0,bk:C.k==='pp'?(C.bl?C.side:-1):h.bk===undefined||h.bk===''?-1:+h.bk,c:G.call?1:0,vd:G.video?1:0})}
+    return L.ok(res,{cv,side:C.side,n,list,...(call?{call}:{}),rd:+h[C.side?'ra':'rb']||0,...(+h.xv&&+h.xv!==+b.xv?{xv:+h.xv,rx:hOf(await L.kv1('HGETALL','bf:msgx:'+cv))}:{}),up:MD.on()?1:0,peer:{n:C.peer,r:C.pr},no:C.no,old:C.old,nc:C.nc||0,bk:C.k==='pp'?(C.bl?C.side:-1):h.bk===undefined||h.bk===''?-1:+h.bk,c:G.call?1:0,vd:G.video?1:0})}
   if(a==='ms_file'){const id=String(b.f||'');if(!/^[0-9a-f]{32}$/.test(id))return L.err(res,400,'f');
     /* seulement un fichier de cette conversation */
-    if(!(await L.kv1('LRANGE',k.l,'0','-1')||[]).some(x=>String(x).includes('"m":"'+id+'"')))return L.err(res,404,'f');
-    const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,'f');return L.ok(res,MD.R2_REF.test(v)?{u:v.slice(3)}:{d:v})}
+    const l=await L.kv1('LRANGE',k.l,'0','-1')||[];if(!l.some(x=>String(x).includes('"m":"'+id+'"')||String(x).includes('"o":"'+id+'"')))return L.err(res,404,'f');
+    const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,await L.kv1('EXISTS','bf:msgup:'+id)?'wait':'f');return L.ok(res,fileOut(v,id,l,b.dl))}
+  /* photo HD arrivée : elle devient lisible (son aperçu est déjà parti) */
+  if(a==='ms_upok'){const u=await upDone(b.f,C.me,cv);return u&&!u.wait?L.ok(res,{ok:1}):L.err(res,u?409:400,u?'wait':'ftype')}
   if(a==='ms_block'&&C.k==='pp'){await PE.block(me.p,C.pid,!!b.on);M.delete('pp:'+me.p+C.pid);return L.ok(res,{bk:b.on?C.side:-1})}
   if(a==='ms_block'){const h=hOf(await L.kv1('HGETALL',k.m)),cur=h.bk===undefined||h.bk===''?-1:+h.bk;if(!h.n)return L.err(res,404,'conv');if(cur>=0&&cur!==C.side)return L.err(res,403,'blocked');await L.kv1('HSET',k.m,'bk',b.on?String(C.side):'');return L.ok(res,{bk:b.on?C.side:-1})}
   if(a==='ms_rep'){const why=s(b.why,200);if(why.length<3)return L.err(res,400,'why');if(await L.limited('msr:'+one,10,86400))return L.err(res,429,'too_many');
     if(C.k==='pp'){const[P,Q]=await Promise.all([PE.cardOf(me.p),PE.cardOf(C.pid)]);if(!P||!Q)return L.err(res,404,'conv');await PE.report(me.p,C.pid,P,Q,why);return L.ok(res,{ok:1})}
     if(!+(await L.kv1('EXISTS',k.l)))return L.err(res,404,'conv');await L.kv1('HSET','bf:msgrep',cv,JSON.stringify({cv,t:Date.now(),why,by:C.mr,n:nameOf(C),peer:C.peer||'Client',pr:C.pr,no:C.no,shop:C.S.name}));return L.ok(res,{ok:1})}
-  if(a!=='ms_send'&&a!=='ms_call')return L.err(res,400,'action');
+  if(!['ms_send','ms_call','ms_up','ms_react'].includes(a))return L.err(res,400,'action');
   if(C.old)return L.err(res,403,'old');if(C.nc)return L.err(res,403,C.bl?'blocked':'nc');
   const[bk,ex]=await L.pipe([['HGET',k.m,'bk'],['EXISTS',k.l]]);if(bk!=null&&bk!=='')return L.err(res,403,'blocked');
   if(C.ref[0]==='v'&&C.ref.length===21&&!+ex){/* premier message d'un visiteur : seulement vers une boutique ouverte sur le Marché, et jamais dans l'autre sens */
     if(C.side||a==='ms_call'||!(C.S.mk||((await shopOf(C.sid,true))||{}).mk)||(await require('./_trust.js').hidden())[C.sid])return L.err(res,403,'to');if(await L.limited('msv:'+ip,12,86400))return L.err(res,429,'too_many')}
+  /* réaction à un message : une par personne, vide pour l'enlever */
+  if(a==='ms_react'){const i=Math.round(+b.i||0),e=String(b.e||'');if(e&&!RX.includes(e))return L.err(res,400,'e');if(i<1||i>(+(await L.kv1('HGET',k.m,'n'))||0))return L.err(res,404,'i');if(await L.limited('msx:'+C.me,60,300))return L.err(res,429,'too_many');
+    const X='bf:msgx:'+cv,f=i+':'+C.side,r=await L.pipe([e?['HSET',X,f,e]:['HDEL',X,f],['EXPIRE',X,TTL],['HINCRBY',k.m,'xv','1']]);return L.ok(res,{xv:+r[2]||0})}
+  /* envoi direct d'un fichier du téléphone vers R2 : place réservée, adresse valable 20 minutes */
+  if(a==='ms_up'){if(!MD.on())return L.err(res,503,'r2');if(!+ex)return L.err(res,403,'first');const F=fName(b.n),sz=Math.round(+b.sz||0);if(!F)return L.err(res,400,'ftype');if(!(sz>0&&sz<=FMAX))return L.err(res,400,'fbig');
+    if(await L.limited('msu:'+C.me,60,86400))return L.err(res,429,'quota');const Q='bf:rl:msb:'+C.me,[tot]=await L.pipe([['INCRBY',Q,String(sz)],['EXPIRE',Q,'86400','NX']]);if(+tot>FDAY){await L.kv1('DECRBY',Q,String(sz));return L.err(res,429,'quota')}
+    const id=L.rnd(16),key='g/'+id+'.'+F.e,type=FT[F.e][0];await MD.cors(L);await L.pipe([['SET','bf:msgup:'+id,JSON.stringify({me:C.me,cv,key,e:F.e,n:F.n,sz}),'EX','86400'],['ZADD','bf:msgr2',String(Date.now()-179*L.DAY),key]]);
+    return L.ok(res,{f:id,put:MD.presignPut(key,type),type})}
   if(a==='ms_send'){if(await L.limited('msg:'+C.me,40,300))return L.err(res,429,'too_many');let msg=null;
     if(b.ph||b.au){const m=String(b.ph||b.au).match(b.ph?PH:AU);if(!m||m[2].length>900000)return L.err(res,400,'data');if(await L.limited('msf:'+C.me,80,86400))return L.err(res,429,'too_many');
+      let hd='';if(b.ph&&/^[0-9a-f]{32}$/.test(String(b.o||''))){const u=J(await L.kv1('GET','bf:msgup:'+b.o),null);if(u&&u.me===C.me&&u.cv===cv&&u.e==='jpg')hd=b.o}
       const id=await store(String(b.ph||b.au),m,b.ph?'image':'audio');
-      msg=b.ph?{k:'ph',m:id,...(+b.w>0&&+b.h>0?{w:Math.min(4000,Math.round(+b.w)),h:Math.min(4000,Math.round(+b.h))}:{})}:{k:'au',m:id,d:Math.max(1,Math.min(120,Math.round(+b.dur||1))),wv:(Array.isArray(b.wv)?b.wv:[]).slice(0,40).map(x=>Math.max(0,Math.min(9,Math.round(+x||0)))).join('')}}
+      msg=b.ph?{k:'ph',m:id,...(+b.w>0&&+b.h>0?{w:Math.min(4000,Math.round(+b.w)),h:Math.min(4000,Math.round(+b.h))}:{}),...(hd?{o:hd}:{})}:{k:'au',m:id,d:Math.max(1,Math.min(120,Math.round(+b.dur||1))),wv:(Array.isArray(b.wv)?b.wv:[]).slice(0,40).map(x=>Math.max(0,Math.min(9,Math.round(+x||0)))).join('')}}
+    else if(b.st){if(!/^[a-z0-9]{2,16}$/.test(String(b.st)))return L.err(res,400,'st');msg={k:'st',s:String(b.st),x:'Sticker'}}
+    else if(isO(b.loc)){const la=+b.loc.la,lo=+b.loc.lo;if(!(Math.abs(la)<=85&&Math.abs(lo)<=180)||(!la&&!lo))return L.err(res,400,'loc');msg={k:'loc',la:+la.toFixed(6),lo:+lo.toFixed(6),ac:Math.max(1,Math.min(99999,Math.round(+b.loc.ac||0))),x:'📍 Position'}}
+    else if(b.up){const u=await upDone(b.up,C.me,cv);if(!u||u.wait)return L.err(res,400,u?'wait':'ftype');msg={k:'fi',m:String(b.up),n:u.n,z:u.sz,x:'📎 '+u.n}}
+    else if(b.fd){/* petit fichier, quand R2 n'est pas réglé */const F=fName(b.n),m=String(b.fd).match(/^[A-Za-z0-9+/=]{1,900000}$/);if(!m)return L.err(res,400,'fbig');const B=Buffer.from(String(b.fd),'base64');if(!F||!FT[F.e][1](B.subarray(0,4096)))return L.err(res,400,'ftype');if(await L.limited('msf:'+C.me,80,86400))return L.err(res,429,'quota');
+      const id=L.rnd(16);await L.kv1('SET','bf:msgf:'+id,'data:'+FT[F.e][0]+';base64,'+b.fd,'EX',TTL);msg={k:'fi',m:id,n:F.n,z:B.length,x:'📎 '+F.n}}
     else{const x=s(b.x,1000);if(!x)return L.err(res,400,'empty');msg={k:'x',x}}
     if(/^[\w-]{6,24}$/.test(String(b.q||''))){/* le même envoi répété après une coupure n'est enregistré qu'une fois */
       msg.q=String(b.q);const dk='bf:msgq:'+L.sha(C.me+'|'+b.q).slice(0,24);if(!(await L.kv1('SET',dk,'1','NX','EX','600')))return L.ok(res,{dup:1})}
@@ -211,6 +244,6 @@ async function admin(a,b,res){
     else{const key=String(b.key||'');if(!/^[\w-]{4,40}\|[\w-]{4,40}$/.test(key)||!+(await L.kv1('HEXISTS','bf:disp',key)))return L.err(res,403,'disp');L0=await L.kv1('ZRANGE','bf:msgi:o:'+key,'0','9')||[]}
     const out=[];for(const cv of L0){const[h,l]=await L.pipe([['HGETALL',K(cv).m],['LRANGE',K(cv).l,'0','-1']]);const H=hOf(h);out.push({cv,na:H.na||'Client',nb:H.nb||(cv.includes('|cl:')?'Livreur':'Boutique'),no:H.no||'',list:parse(l)})}return L.ok(res,{list:out})}
   if(a==='ms_afile'){const cv=String(b.cv||''),id=String(b.f||''),key=cv.split('|').slice(0,2).join('|');const[r,d,l]=await L.pipe([['HEXISTS','bf:msgrep',cv],['HEXISTS','bf:disp',key],['LRANGE',K(cv).l,'0','-1']]);
-    if((!+r&&!+d)||!/^[0-9a-f]{32}$/.test(id)||!(l||[]).some(x=>String(x).includes('"m":"'+id+'"')))return L.err(res,403,'f');const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,'f');return L.ok(res,MD.R2_REF.test(v)?{u:v.slice(3)}:{d:v})}
+    if((!+r&&!+d)||!/^[0-9a-f]{32}$/.test(id)||!(l||[]).some(x=>String(x).includes('"m":"'+id+'"')||String(x).includes('"o":"'+id+'"')))return L.err(res,403,'f');const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,'f');return L.ok(res,fileOut(v,id,l))}
   return L.err(res,400,'action')}
 module.exports={act,admin,cfg,hide,who,convOf};

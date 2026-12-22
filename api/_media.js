@@ -30,6 +30,11 @@ function sign(method,path,query,headers,day,amz){const hk=Object.keys(headers).s
 function presignPut(key,type,sec=1200){const{amz,day}=stamp(),path=pathOf(key),H={host:HOST(),'content-type':type};
   const q={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':AK()+'/'+day+'/auto/s3/aws4_request','X-Amz-Date':amz,'X-Amz-Expires':String(sec),'X-Amz-SignedHeaders':'content-type;host'};
   const{sig,cq}=sign('PUT',path,q,H,day,amz);return'https://'+HOST()+path+'?'+cq+'&X-Amz-Signature='+sig}
+/* adresse de lecture temporaire : le fichier est téléchargé sous son nom, jamais exécuté dans l'application */
+function presignGet(key,name,sec=43200){const{amz,day}=stamp(),path=pathOf(key),q={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':AK()+'/'+day+'/auto/s3/aws4_request','X-Amz-Date':amz,'X-Amz-Expires':String(sec),'X-Amz-SignedHeaders':'host','response-content-disposition':"attachment; filename*=UTF-8''"+enc(name)};
+  const{sig,cq}=sign('GET',path,q,{host:HOST()},day,amz);return'https://'+HOST()+path+'?'+cq+'&X-Amz-Signature='+sig}
+/* premiers octets d'un fichier : pour vérifier que son contenu correspond à son type */
+async function peek(key,n=4096){const r=await req('GET',key,{extra:{range:'bytes=0-'+(n-1)}});if(!r.ok)return null;return Buffer.from(await r.arrayBuffer()).subarray(0,n)}
 /* requête signée depuis le serveur */
 async function req(method,key,{body,type,query,extra}={}){const{amz,day}=stamp(),path=key==null?'/'+enc(BK()):pathOf(key);
   const H={host:HOST(),'x-amz-date':amz,'x-amz-content-sha256':'UNSIGNED-PAYLOAD',...(type?{'content-type':type}:{}),...(extra||{})};
@@ -61,4 +66,4 @@ const R2_REF=/^r2:/;
 /* ---------- comptes : espace vidéo pris par boutique ou créateur (vidéos et miniatures), total des photos chez R2 ---------- */
 async function used(L,sid){return Math.max(0,+(await L.kv1('HGET','bf:mused',sid))||0)}
 async function addUsed(L,sid,bytes,where){const n=Math.round(+bytes||0);if(!n)return;const P=[['HINCRBY','bf:mtot',where||'r2',String(n)]];if(sid)P.push(['HINCRBY','bf:mused',sid,String(n)]);await L.pipe(P).catch(()=>{})}
-module.exports={on,presignPut,urlOf,keyOfUrl,head,put,putData,del,cors,corsState,used,addUsed,R2_REF,DATA_RE,pub:PUB};
+module.exports={on,presignPut,presignGet,peek,urlOf,keyOfUrl,head,put,putData,del,cors,corsState,used,addUsed,R2_REF,DATA_RE,pub:PUB};

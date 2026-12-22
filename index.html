@@ -1357,7 +1357,7 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
 <main id="view"><p class="mute" style="padding:30px 0">Chargement…</p></main>
 <footer class="foot"><i aria-hidden="true"></i><span>Boutique Facile · ventes, stock, factures et bénéfices</span><span id="footInfo"></span><span class="copy" data-notr>© 2026 MESMIN — Tous droits réservés</span></footer>
 </div></div>
-<div id="cart"></div><script src="/messages.js?v=8" defer></script>
+<div id="cart"></div><script src="/messages.js?v=9" defer></script>
 <button id="fab" data-act="voice" aria-label="Parler à l'assistant"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Parler</span></button>
 <nav class="tabs" aria-label="Menu">
 <div class="brand"><span class="logo">B</span>Boutique Facile</div>
@@ -5813,7 +5813,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.c
 {const _so=saOther;saOther=function(){if(SA.tab==='ppl')return`<div id="msAdm">${msPpl()}</div>`;return(SA.tab==='disp'?`<div id="msAdm">${msAdm()}</div>`:'')+_so.apply(this,arguments)}}
 document.addEventListener('change',async e=>{const t=e.target;if(!t.dataset||!t.dataset.msa)return;t.disabled=true;try{MSA=await saCall('ms_set',{[t.dataset.msa]:t.checked});toast('Enregistré ✓')}catch(x){toast('Impossible pour l’instant.')}const el=$('#msAdm');if(el)el.innerHTML=SA.tab==='ppl'?msPpl():msAdm()});
 document.addEventListener('click',async e=>{const b=e.target.closest&&e.target.closest('[data-msb],[data-bfaf]');if(!b)return;b.disabled=true;try{
-    if(b.dataset.bfaf){const j=await saCall('ms_afile',{cv:b.dataset.cv,f:b.dataset.bfaf}),x=document.createElement(b.textContent.includes('Photo')?'img':'audio');x.src=j.u||j.d;x.style.maxWidth='100%';x.controls=true;b.replaceWith(x);return}
+    if(b.dataset.bfaf){const j=await saCall('ms_afile',{cv:b.dataset.cv,f:b.dataset.bfaf}),x=document.createElement(b.textContent.startsWith('📎')?'a':b.textContent.includes('Photo')?'img':'audio');if(x.tagName==='A'){x.href=j.u||j.d;x.download=b.textContent.slice(2).trim();x.textContent=b.textContent;x.target='_blank';x.rel='noopener'}x.src=j.u||j.d;x.style.maxWidth='100%';x.controls=true;b.replaceWith(x);return}
     if(b.dataset.msb==='pers'){const on=!MSA.cfg.pers;b.setAttribute('aria-checked',on);MSA=await saCall('ms_set',{pers:on});toast(on?'Appels entre tous : allumé ✓':'Appels entre tous : éteint ✓');setTimeout(()=>{const el=$('#msAdm');if(el&&SA.tab==='ppl')el.innerHTML=msPpl()},320);b.disabled=false;return}
     if(b.dataset.msb==='test'){const j=await saCall('ms_test');toast(j.ok?'✓ Le relais des appels répond.':'Le relais ne répond pas : vérifiez la clé dans Vercel.')}
     else if(b.dataset.msb==='ban'||b.dataset.msb==='unban'){const on=b.dataset.msb==='ban';if(on&&!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer la suspension';b.disabled=false;return}await saCall('ms_pban',{id:b.dataset.v,on:on?1:0});toast(on?'Personne suspendue : elle ne peut plus écrire ni appeler ses contacts.':'Suspension levée.');await msLoad()}
