@@ -1,5 +1,5 @@
 /* Boutique Facile · © 2026 MESMIN — Tous droits réservés. Hors ligne : l'application reste disponible sans internet. */
-const V='bf-v70',CORE=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
+const V='bf-v71',CORE=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
@@ -30,7 +30,7 @@ self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(x)
   e.waitUntil(Promise.all([show().then(()=>k==='call'&&d.call?ring(d,show):0),
     self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>L.forEach(c=>c.postMessage({t:'push',d})))]))});
 /* à quelle application appartient une adresse : Livreur, Marché ou Pro (la racine) */
-const appOf=p=>p.startsWith('/livreur')?'l':p.startsWith('/marche')?'m':'p';
+const appOf=p=>p.startsWith('/reunion')?'r':p.startsWith('/livreur')?'l':p.startsWith('/marche')?'m':'p';
 self.addEventListener('notificationclick',e=>{e.notification.close();const nd=e.notification.data||{};if(e.action==='no'&&nd.call){e.waitUntil(callSt(nd.call,{rk:nd.rk,no:1}).catch(()=>{}));return}
   const url=(e.notification.data&&e.notification.data.url)||'/',app=appOf(url.split(/[?#]/)[0]);
   e.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>{const c=L.find(x=>appOf(new URL(x.url).pathname)===app);

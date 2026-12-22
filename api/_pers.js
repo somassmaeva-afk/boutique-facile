@@ -123,4 +123,4 @@ const report=async(me,to,P,Q,why)=>{const[,n]=await L.pipe([['SADD','bf:prep:'+t
 /* super administrateur : suspendre une personne signalée, ou lever la suspension */
 async function ban(pid,on){if(!PID.test(pid)||!(await cardOf(pid)))return false;await L.pipe(on?[['HSET','bf:pers:'+pid,'ban',String(Date.now())],['SADD','bf:pbans',pid],['HDEL','bf:mpush',pid]]:[['HDEL','bf:pers:'+pid,'ban'],['SREM','bf:pbans',pid]]);return true}
 async function bans(){const ids=await L.kv1('SMEMBERS','bf:pbans')||[];if(!ids.length)return[];const r=await L.pipe(ids.slice(0,100).map(i=>['HMGET','bf:pers:'+i,'nm','ban','tl']));return ids.slice(0,100).map((id,i)=>({id,n:r[i][0]||'',t:+r[i][1]||0,tl:r[i][2]||''}))}
-module.exports={act,ofSes,pair,block,report,cardOf,reset,out,ban,bans,cvOf,url,PID};
+module.exports={nameKo,act,ofSes,pair,block,report,cardOf,reset,out,ban,bans,cvOf,url,PID};
