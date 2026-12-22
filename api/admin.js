@@ -152,9 +152,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       r.log=[...(r.log||[]),{t:now,m:msg}].slice(-30);await L.putShop(r);const o={...r};o.hasSk=!!o.sk;delete o.sk;delete o.tokh;delete o.tfa;delete o.tfaP;delete o.tfaLast;return L.ok(res,{shop:o})}
     /* ---------- suivi de toutes les commandes en ligne, litiges, clients, équipes et livreurs ---------- */
     /* codes secrets oubliés (clients du Marché) à envoyer par WhatsApp quand l'API WhatsApp n'est pas configurée ; valables 15 minutes */
-    if(a==='rstq'){const all=await L.kv1('HGETALL','bf:rstq')||[],list=[],now=Date.now(),old=[];for(let i=0;i<all.length;i+=2){try{const x=JSON.parse(all[i+1]);if(now-x.t>15*6e4)old.push(all[i]);else list.push(x)}catch(e){}}
+    if(a==='rstq'){const all=await L.kv1('HGETALL','bf:rstq')||[],list=[],now=Date.now(),old=[];for(let i=0;i<all.length;i+=2){try{const x=JSON.parse(all[i+1]);if(now-x.t>(x.v?1440:15)*6e4)old.push(all[i]);else list.push(x)}catch(e){}}
       if(old.length)await L.kv1('HDEL','bf:rstq',...old);list.sort((x,y)=>x.t-y.t);return L.ok(res,{list,wa:!!(process.env.WA_TOKEN&&process.env.WA_PHONE_ID)})}
-    if(a==='rstdone'){await L.kv1('HDEL','bf:rstq',String(b.dg||'').replace(/\D/g,''));return L.ok(res,{ok:true})}
+    if(a==='rstdone'){await L.kv1('HDEL','bf:rstq',(String(b.dg||'')[0]==='v'?'v':'')+String(b.dg||'').replace(/\D/g,''));return L.ok(res,{ok:true})}
     if(a==='orders'){const all=await L.kv1('HGETALL','bf:shops')||[],shops=[];for(let i=0;i<all.length;i+=2){try{const r=JSON.parse(all[i+1]);if(r&&r.ns)shops.push(r)}catch(e){}}
       const now=Date.now(),days=Math.max(1,Math.min(120,Math.round(+b.days)||30)),out=[],OPEN=['nouvelle','acceptee','prete','livraison','remise'];
       for(let i=0;i<shops.length;i+=40){const part=shops.slice(i,i+40),vals=await L.pipe(part.map(r=>['HGET',r.ns+':d',r.id+'_orders']));

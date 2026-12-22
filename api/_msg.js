@@ -5,8 +5,10 @@
      sid|v<empreinte>|cb      client et boutique, avant de commander (question depuis la vitrine)
      sid|<commande>|cl:<cid>  client et livreur de cette commande
      sid|-|bl:<cid>           boutique et livreur
-   Qui parle : client = jeton de sa commande (ou jeton de visiteur), boutique = code de synchronisation, livreur = code livreur.
-   Chacun a une adresse : o:sid|commande · v:<empreinte> · s:sid · c:cid
+     pers|<pid>-<pid>|pp      deux personnes en contact, sans commande (api/_pers.js)
+   Qui parle : client = jeton de sa commande (ou jeton de visiteur), boutique = code de synchronisation, livreur = code livreur,
+   personne = session de son compte (ps), en plus de ce qu'elle est dans l'application.
+   Chacun a une adresse : o:sid|commande · v:<empreinte> · s:sid · c:cid · p:pid
      bf:msg:<conv>   messages (liste « n°|json », 300 au plus)     bf:msgm:<conv>  fiche : n, ra, rb (lu jusqu'à), na, nb, no, bk, t
      bf:msgi:<adr>   mes conversations (zset)                      bf:msgu:<adr>   non lus par conversation (hash)
      bf:msgf:<id>    photo ou message vocal (r2:adresse ou data:)  bf:msgr2        fichiers R2 à effacer après 180 jours (zset)
@@ -14,12 +16,12 @@
    Appels : le son et l'image passent directement d'un téléphone à l'autre (WebRTC). Ici, seulement la mise en relation :
      bf:call:<id>    l'appel (hash)   bf:calls:<id>:<0|1>  messages de mise en relation   bf:callin:<adr>  appel qui sonne
    Relais Cloudflare (TURN) quand les réseaux empêchent la liaison directe : variables Vercel CLOUDFLARE_TURN_KEY_ID et CLOUDFLARE_TURN_API_TOKEN.
-   Réglages (bf:money, msg) : on · call · video · hide (masquer les numéros de téléphone) */
-const L=require('./_lib.js'),PU=require('./_push.js'),MD=require('./_media.js');
+   Réglages (bf:money, msg) : on · call · video · hide (masquer les numéros de téléphone) · pers et pv (contacts, api/_pers.js) */
+const L=require('./_lib.js'),PU=require('./_push.js'),MD=require('./_media.js'),PE=require('./_pers.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,n);
 const J=(x,d)=>{try{const v=JSON.parse(x);return v==null?d:v}catch(e){return d}};
-const DEF={on:true,call:true,video:true,hide:false};
+const DEF={on:true,call:true,video:true,hide:false,pers:false,pv:true};
 const cfg=()=>({...DEF,...(isO(L.moneyNow().msg)?L.moneyNow().msg:{})});
 const hide=()=>{const C=cfg();return!!(C.on&&C.hide)};
 const TTL=String(180*86400),RING=45,CALL_EX='7200';
@@ -40,7 +42,13 @@ async function ordOf(sid,oid,fresh){if(!SID.test(sid)||!SID.test(oid))return nul
   const x={id:oid,no:s(o.no,20),st:o.st,tkh:String(o.tkh||''),cn:s(o.client&&o.client.name,60)||'Client',cid:c?String(c.id||''):'',cname:c?s(c.name,60):'',end:['remise','livree','refusee'].includes(o.st)?+(o.done||(o.rem&&o.rem.t)||o.t)||1:0};
   await L.kv1('SET',K,JSON.stringify(x),'EX','60');return x}
 /* ---------- qui parle ? ---------- */
-async function who(b,quick){const me={addr:new Set(),role:'',ord:{},cour:{}},ms=quick?6e4:1500;
+async function who(b,quick){const me=await who0(b,quick);if(!b.ps||!cfg().pers)return me;
+  const x=await memo('p:'+L.sha(b.ps),quick?6e4:1500,()=>PE.ofSes(b.ps).then(x=>x&&x.on?{pid:x.pid}:null));if(!x)return me;const m=me||{addr:new Set(),role:'p',ord:{},cour:{}};m.p=x.pid;m.addr.add('p:'+x.pid);return m}
+/* deux personnes en contact : on lit tant qu'on en fait partie, on n'écrit et n'appelle que si les deux sont d'accord (nc : pas en contact) */
+async function pairOf(me,cv,fresh){const m=cv.match(/^pers\|(p[0-9a-f]{20})-(p[0-9a-f]{20})\|pp$/);if(!m||m[1]>=m[2]||(me.p!==m[1]&&me.p!==m[2]))return null;const side=me.p===m[1]?0:1,mine=me.p,other=m[2-side],k='pp:'+mine+other;
+  if(fresh)M.delete(k);const x=await memo(k,4000,()=>PE.pair(mine,other));if(!x)return null;
+  return{cv,sid:'pers',ref:'',k:'pp',cid:'',S:{name:'Entre contacts'},no:'',old:0,side,me:'p:'+mine,to:'p:'+other,name:x.na,peer:x.nb,pr:'p',mr:'p',nc:x.ok?0:1,bl:x.bl?1:0,pid:other}}
+async function who0(b,quick){const me={addr:new Set(),role:'',ord:{},cour:{}},ms=quick?6e4:1500;
   if(b.k){const k=String(b.k);if(!/^[A-Z2-9]{20}$/.test(k))return null;const x=await memo('k:'+L.sha(k),ms,async()=>{const ko=await L.keyOf(k);if(!ko)return null;const sid=await L.kv1('HGET','bf:nsmap',ko.ns);return sid?{sid}:null});
     if(!x||!(await shopOf(x.sid)))return null;me.role='s';me.sid=x.sid;me.addr.add('s:'+x.sid);return me}
   if(Array.isArray(b.cs)){me.role='c';for(const c0 of b.cs.slice(0,6)){const c=String(c0||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==10)continue;
@@ -53,7 +61,7 @@ async function who(b,quick){const me={addr:new Set(),role:'',ord:{},cour:{}},ms=
     const okk=await memo(k,36e5,async()=>{const x=await ordOf(o.s,o.o);return x&&L.same(x.tkh,h)?1:0});if(okk){me.ord[o.s+'|'+o.o]=1;me.addr.add('o:'+o.s+'|'+o.o)}}));
   return me.addr.size?me:null}
 /* ---------- une conversation : les deux personnes, et de quel côté je suis ---------- */
-async function convOf(me,cv,fresh){const m=String(cv||'').match(/^([\w-]{4,40})\|([\w-]{1,40})\|(cb|cl|bl)(?::(c[0-9a-f]{12}))?$/);if(!m)return null;const[,sid,ref,k,cid]=m;if((k==='cb')!==!cid)return null;
+async function convOf(me,cv,fresh){if(String(cv||'').startsWith('pers|'))return pairOf(me,String(cv),fresh);const m=String(cv||'').match(/^([\w-]{4,40})\|([\w-]{1,40})\|(cb|cl|bl)(?::(c[0-9a-f]{12}))?$/);if(!m)return null;const[,sid,ref,k,cid]=m;if((k==='cb')!==!cid)return null;
   const S=await shopOf(sid);if(!S)return null;let a='',b='',na='',nb='',ra='',rb='',no='',old=0;
   if(k==='bl'){if(ref!=='-')return null;a='s:'+sid;b='c:'+cid;na=S.name;ra='s';rb='c';
     const c=J(await memo('cn:'+sid+cid,6e4,()=>L.kv1('HGET',S.ns+':cour',cid)),null);if(!c||c.x)return null;nb=s(c.name,60)}
@@ -77,7 +85,7 @@ async function add(C,msg,quiet){const k=K(C.cv),t=Date.now(),mine=C.side?'rb':'r
   return{i:n,f:C.side,t,...msg}}
 /* alerte sur le téléphone de l'autre, même application fermée */
 const APP={m:'/marche?v=mine',s:'/pro',c:'/livreur'};
-async function push(C,m){const to=C.to,id=to.slice(2),url=APP[C.pr]+(m.call?'#bfcall='+m.call:'#bfm='+encodeURIComponent(C.cv)),d={ttl:86400,tag:'g-'+L.sha(C.cv).slice(0,20),kind:'msg',cv:C.cv,...m,url};
+async function push(C,m){const to=C.to,id=to.slice(2),h=m.call?'#bfcall='+m.call:'#bfm='+encodeURIComponent(C.cv),d={ttl:86400,tag:'g-'+L.sha(C.cv).slice(0,20),kind:'msg',cv:C.cv,...m,...(C.pr==='p'?PE.url(h):{url:APP[C.pr]+h})};
   try{if(to[0]==='s')return await PU.pushTo(id,d,'bf:spush');if(to[0]==='c')return await PU.pushTo(id,d);
     return to[0]==='o'?(await PU.pushTo(id,d,'bf:mpush')||await PU.pushTo(id,d,'bf:opush')):await PU.pushTo(id,d,'bf:mpush')}catch(e){return 0}}
 const nameOf=C=>C.name||'Client',whoOf=C=>C.mr==='c'?'🛵 '+nameOf(C):C.mr==='s'?'🏪 '+nameOf(C):nameOf(C);
@@ -101,24 +109,26 @@ async function endCall(id,c,C,why){if(!(+(await L.kv1('HSETNX','bf:call:'+id,'en
   await add(X,{k:'call',v:+c.vid?1:0,st,d:dur},!!on||st==='no');
   if(!on)await push(X,{title:'📵 '+(st==='no'?'Appel refusé':'Appel manqué')+' · '+whoOf(X),body:(X.no?'Commande '+X.no+' · ':'')+(st==='no'?'Touchez pour écrire un message.':'Touchez pour rappeler.'),tag:'call-'+id.slice(0,20),end:id})}
 /* appel qui sonne pour moi */
-async function inCall(me,id){if(!id)return null;const c=await callOf(id);if(!c||c.st!=='ring')return null;const C=await convOf(me,c.cv);return C&&C.side!==+c.side?{id,cv:c.cv,vid:+c.vid,n:C.peer||'Client',r:C.pr,no:C.no}:null}
+async function inCall(me,id){if(!id)return null;const c=await callOf(id);if(!c||c.st!=='ring')return null;const C=await convOf(me,c.cv);return C&&!C.nc&&C.side!==+c.side?{id,cv:c.cv,vid:+c.vid,n:C.peer||'Client',r:C.pr,no:C.no}:null}
 async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
   if(!G.on)return L.err(res,403,'off');
   const me=await who(b,a==='ms_poll');if(!me)return L.err(res,403,'who');const one=[...me.addr][0];
   /* y a-t-il du nouveau ? (messages non lus, appel qui sonne) */
-  if(a==='ms_poll'){const A=[...me.addr],r=await L.pipe([['MGET',...A.map(x=>'bf:callin:'+x)],...A.map(x=>['HVALS','bf:msgu:'+x])]);let n=0;r.slice(1).forEach(l=>(l||[]).forEach(x=>{n+=Math.max(0,+x||0)}));
+  if(a==='ms_poll'){const A=[...me.addr],r=await L.pipe([['MGET',...A.map(x=>'bf:callin:'+x)],...A.map(x=>['HVALS','bf:msgu:'+x]),...(me.p?[['ZCARD','bf:prq:'+me.p]]:[])]);let n=0;const rq=me.p?+r.pop()||0:0;r.slice(1).forEach(l=>(l||[]).forEach(x=>{n+=Math.max(0,+x||0)}));
     const id=(r[0]||[]).find(Boolean);const call=await inCall(me,id);
-    return L.ok(res,{n,...(call?{call}:{}),c:G.call?1:0,vd:G.video?1:0})}
+    return L.ok(res,{n:n+rq,rq,...(call?{call}:{}),c:G.call?1:0,vd:G.video?1:0,pr:G.pers?1:0})}
   if(a==='ms_list'){const A=[...me.addr],r=await L.pipe(A.flatMap(x=>[['ZREVRANGE','bf:msgi:'+x,'0','59','WITHSCORES'],['HGETALL','bf:msgu:'+x]])),T={},U={};
     A.forEach((x,i)=>{const z=r[i*2]||[];for(let j=0;j<z.length;j+=2)T[z[j]]=Math.max(T[z[j]]||0,+z[j+1]);Object.assign(U,hOf(r[i*2+1]))});
     const ids=Object.keys(T).sort((x,y)=>T[y]-T[x]).slice(0,60),H=ids.length?await L.pipe(ids.map(c=>['HGETALL',K(c).m])):[],list=[];
-    ids.forEach((cv,i)=>{const h=hOf(H[i]);if(!h.n)return;const[sid,ref,k0]=cv.split('|'),k=k0.slice(0,2),cid=k0.slice(3),a0=k==='bl'?'s:'+sid:ref[0]==='v'&&ref.length===21?'v:'+ref:'o:'+sid+'|'+ref,side=me.addr.has(a0)?0:1;
+    ids.forEach((cv,i)=>{const h=hOf(H[i]);if(!h.n)return;const[sid,ref,k0]=cv.split('|');if(k0==='pp'){const sd=ref.slice(0,21)===me.p?0:1;list.push({cv,n:s(sd?h.na:h.nb,80),r:'p',no:'',x:h.pv||'',t:T[cv],u:Math.max(0,+U[cv]||0),sid,cid:''});return}const k=k0.slice(0,2),cid=k0.slice(3),a0=k==='bl'?'s:'+sid:ref[0]==='v'&&ref.length===21?'v:'+ref:'o:'+sid+'|'+ref,side=me.addr.has(a0)?0:1;
       list.push({cv,n:s(side?h.na:h.nb,80),r:side?(k==='bl'?'s':'m'):(k==='cb'?'s':'c'),no:h.no||'',x:h.pv||'',t:T[cv],u:Math.max(0,+U[cv]||0),sid,cid})});
     /* nom de l'autre quand il n'a pas encore écrit */
     await Promise.all(list.filter(x=>!x.n).map(async x=>{const C=await convOf(me,x.cv).catch(()=>null);x.n=C&&C.peer||'Client'}));
     try{await sweep()}catch(e){}return L.ok(res,{list})}
   /* ce téléphone reçoit les messages et les appels de ses commandes et questions (client) */
-  if(a==='ms_psub'){if(me.role!=='m')return L.err(res,403,'who');if(await L.limited('msp:'+one,40,86400))return L.err(res,429,'too_many');let n=0;for(const x of me.addr)if(await PU.addSub(x.slice(2),b.sub,'bf:mpush'))n++;return n?L.ok(res,{n}):L.err(res,400,'sub')}
+  if(a==='ms_psub'&&b.po){/* contacts : ce téléphone, avec l'application où il faut ouvrir l'alerte */
+    if(!me.p)return L.err(res,403,'who');if(await L.limited('msp:p:'+me.p,40,86400))return L.err(res,429,'too_many');return await PU.addSub(me.p,b.sub,'bf:mpush',{ap:['m','p','l'].includes(b.ap)?b.ap:'m'})?L.ok(res,{n:1}):L.err(res,400,'sub')}
+  if(a==='ms_psub'){if(me.role!=='m')return L.err(res,403,'who');if(await L.limited('msp:'+one,40,86400))return L.err(res,429,'too_many');let n=0;for(const x of me.addr)if(x[0]!=='p'&&await PU.addSub(x.slice(2),b.sub,'bf:mpush'))n++;return n?L.ok(res,{n}):L.err(res,400,'sub')}
   if(a==='ms_ice'){if(!G.call)return L.err(res,403,'off');if(await L.limited('msi:'+one,60,3600))return L.err(res,429,'too_many');return L.ok(res,{ice:await ice()})}
   /* ---------- appel en cours ---------- */
   if(a==='ms_cget'||a==='ms_csig'||a==='ms_cans'||a==='ms_cend'){const id=String(b.id||''),c=await callOf(id);if(!c)return L.err(res,404,'call');const C=await convOf(me,c.cv);if(!C)return L.err(res,403,'who');
@@ -141,21 +151,23 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
   /* ---------- dans une conversation ---------- */
   /* question d'un client avant de commander : la conversation porte son empreinte de visiteur, calculée ici */
   let cv=String(b.cv||'');if(me.v&&/^[\w-]{4,40}\|v\|cb$/.test(cv))cv=cv.replace('|v|','|'+me.v+'|');
-  const C=await convOf(me,cv);if(!C)return L.err(res,404,'conv');if(!C.name&&C.mr==='m')C.name=s(b.nm,40);const k=K(cv);
+  const C=await convOf(me,cv,cv.startsWith('pers|')&&a!=='ms_get'&&a!=='ms_file');if(!C)return L.err(res,404,'conv');if(!C.name&&C.mr==='m')C.name=s(b.nm,40);const k=K(cv);
   if(a==='ms_get'){const since=Math.max(0,Math.round(+b.since||0)),[h0,ci]=await L.pipe([['HGETALL',k.m],['GET','bf:callin:'+C.me]]),h=hOf(h0),n=+h.n||0,call=await inCall(me,ci);let list=[];
     if(n>since)list=parse(await L.kv1('LRANGE',k.l,String(-Math.min(120,n-since)),'-1')).filter(x=>x.i>since);
     const rk=C.side?'rb':'ra';if(n&&(+h[rk]||0)<n&&!b.bg)await L.pipe([['HSET',k.m,rk,String(n)],['HDEL','bf:msgu:'+C.me,cv]]);
     if(!C.peer)C.peer=s(h[C.side?'na':'nb'],40)||'Client';
-    return L.ok(res,{cv,side:C.side,n,list,...(call?{call}:{}),rd:+h[C.side?'ra':'rb']||0,peer:{n:C.peer,r:C.pr},no:C.no,old:C.old,bk:h.bk===undefined||h.bk===''?-1:+h.bk,c:G.call?1:0,vd:G.video?1:0})}
+    return L.ok(res,{cv,side:C.side,n,list,...(call?{call}:{}),rd:+h[C.side?'ra':'rb']||0,peer:{n:C.peer,r:C.pr},no:C.no,old:C.old,nc:C.nc||0,bk:C.k==='pp'?(C.bl?C.side:-1):h.bk===undefined||h.bk===''?-1:+h.bk,c:G.call?1:0,vd:G.video?1:0})}
   if(a==='ms_file'){const id=String(b.f||'');if(!/^[0-9a-f]{32}$/.test(id))return L.err(res,400,'f');
     /* seulement un fichier de cette conversation */
     if(!(await L.kv1('LRANGE',k.l,'0','-1')||[]).some(x=>String(x).includes('"m":"'+id+'"')))return L.err(res,404,'f');
     const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,'f');return L.ok(res,MD.R2_REF.test(v)?{u:v.slice(3)}:{d:v})}
+  if(a==='ms_block'&&C.k==='pp'){await PE.block(me.p,C.pid,!!b.on);M.delete('pp:'+me.p+C.pid);return L.ok(res,{bk:b.on?C.side:-1})}
   if(a==='ms_block'){const h=hOf(await L.kv1('HGETALL',k.m)),cur=h.bk===undefined||h.bk===''?-1:+h.bk;if(!h.n)return L.err(res,404,'conv');if(cur>=0&&cur!==C.side)return L.err(res,403,'blocked');await L.kv1('HSET',k.m,'bk',b.on?String(C.side):'');return L.ok(res,{bk:b.on?C.side:-1})}
   if(a==='ms_rep'){const why=s(b.why,200);if(why.length<3)return L.err(res,400,'why');if(await L.limited('msr:'+one,10,86400))return L.err(res,429,'too_many');
+    if(C.k==='pp'){const[P,Q]=await Promise.all([PE.cardOf(me.p),PE.cardOf(C.pid)]);if(!P||!Q)return L.err(res,404,'conv');await PE.report(me.p,C.pid,P,Q,why);return L.ok(res,{ok:1})}
     if(!+(await L.kv1('EXISTS',k.l)))return L.err(res,404,'conv');await L.kv1('HSET','bf:msgrep',cv,JSON.stringify({cv,t:Date.now(),why,by:C.mr,n:nameOf(C),peer:C.peer||'Client',pr:C.pr,no:C.no,shop:C.S.name}));return L.ok(res,{ok:1})}
   if(a!=='ms_send'&&a!=='ms_call')return L.err(res,400,'action');
-  if(C.old)return L.err(res,403,'old');
+  if(C.old)return L.err(res,403,'old');if(C.nc)return L.err(res,403,C.bl?'blocked':'nc');
   const[bk,ex]=await L.pipe([['HGET',k.m,'bk'],['EXISTS',k.l]]);if(bk!=null&&bk!=='')return L.err(res,403,'blocked');
   if(C.ref[0]==='v'&&C.ref.length===21&&!+ex){/* premier message d'un visiteur : seulement vers une boutique ouverte sur le Marché, et jamais dans l'autre sens */
     if(C.side||a==='ms_call'||!(C.S.mk||((await shopOf(C.sid,true))||{}).mk)||(await require('./_trust.js').hidden())[C.sid])return L.err(res,403,'to');if(await L.limited('msv:'+ip,12,86400))return L.err(res,429,'too_many')}
@@ -178,8 +190,9 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
 /* ---------- super administrateur ---------- */
 async function admin(a,b,res){
   if(a==='ms_get'||a==='ms_set'){if(a==='ms_set'){const M0=J(await L.kv1('GET','bf:money'),{}),c={...DEF,...(isO(M0.msg)?M0.msg:{})};for(const k of Object.keys(DEF))if(b[k]!=null)c[k]=!!b[k];M0.msg=c;await L.kv1('SET','bf:money',JSON.stringify(M0));await L.money(true)}else await L.money(true);
-    const r=hOf(await L.kv1('HGETALL','bf:msgrep'));return L.ok(res,{cfg:cfg(),turn:turnOn()?1:0,rep:Object.values(r).map(x=>J(x,null)).filter(Boolean).sort((x,y)=>y.t-x.t).slice(0,100)})}
+    const r=hOf(await L.kv1('HGETALL','bf:msgrep'));return L.ok(res,{cfg:cfg(),turn:turnOn()?1:0,wa:require('./_wa.js').on()?1:0,bans:await PE.bans(),np:+(await L.kv1('SCARD','bf:pall'))||0,rep:Object.values(r).map(x=>J(x,null)).filter(Boolean).sort((x,y)=>y.t-x.t).slice(0,100)})}
   if(a==='ms_test'){ICE=null;const v=await ice();return L.ok(res,{ok:v.some(x=>[].concat(x.urls||[]).some(u=>/^turns?:/.test(u)))?1:0})}
+  if(a==='ms_pban'){if(!(await PE.ban(String(b.id||''),!!b.on)))return L.err(res,404,'id');return L.ok(res,{ok:1})}
   if(a==='ms_done'){await L.kv1('HDEL','bf:msgrep',String(b.cv||''));return L.ok(res,{ok:1})}
   /* messages d'une conversation : seulement si elle est signalée, ou si la commande a un litige */
   if(a==='ms_conv'){let L0=[];if(b.cv){if(!(await L.kv1('HEXISTS','bf:msgrep',String(b.cv))))return L.err(res,403,'rep');L0=[String(b.cv)]}

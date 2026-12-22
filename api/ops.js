@@ -99,6 +99,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const code=newCode(),kh=cKey(code),old=x.kh;x.kh=kh;await L.pipe([['HDEL','bf:cour',old],['HSET','bf:cour',kh,JSON.stringify(x)],['HSET',S.ns+':cour',x.cid,JSON.stringify(x)]]);return L.ok(res,{cour:pubCour(x),code})}
     /* ---------- messagerie et appels (client, boutique, livreur) ---------- */
     if(a.startsWith('ms_'))return await require('./_msg.js').act(a,b,req,res);
+    /* contacts entre toutes les personnes : numéro vérifié, demandes, blocage */
+    if(a.startsWith('mp_'))return await require('./_pers.js').act(a,b,req,res);
     /* ---------- livreur ---------- */
     if(a==='vapid'){const V=await PU.vapid();return L.ok(res,{key:V.pub})}
     if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep','prof','vers','grp','cw','cwtop','cwpay','csig','linv'].includes(a)){

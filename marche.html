@@ -541,7 +541,7 @@ nav.tabs button[data-vt] svg{color:var(--hot)}
 @media(prefers-reduced-motion:reduce){.vmap .vmk{transition:none}.vmap .vmk-p{animation:none}}
 </style></head><body>
 <header class="top"><a href="/marche"><span class="mk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></span><span>Marché<small>Boutique Facile</small></span></a><span class="sp"></span><button type="button" id="instb" class="instb" data-act="inst" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Installer</button><button type="button" id="ptsb" class="ptc" data-act="tab" data-v="acct" hidden></button><button type="button" id="langb" class="hb2 lgb" data-lang="en" data-notr aria-label="Langue : English">EN</button><button type="button" id="bellb" class="hb2" data-act="tab" data-v="notifs" aria-label="Alertes"></button></header>
-<script src="/messages.js?v=2" defer></script>
+<script src="/messages.js?v=3" defer></script>
 <div class="card inst" id="inst" hidden></div><main id="v"><p class="mute">Chargement…</p></main><footer class="pro"><a href="/pro">🏪 Vous êtes commerçant ? Gérez votre boutique et vendez en ligne ›</a></footer><div class="bar" id="bar" hidden></div>
 <script>
 {const QR=(()=>{
@@ -1350,7 +1350,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   else if(a==='pdfdl'||a==='pdfsh'){pdfOut(id,a==='pdfsh')}
   else if(a==='acct'){go('acct')}
   else if(a==='accback'){accStep='mail';accV()}
-  else if(a==='logout'){api('logout',{ses:SES()},true).catch(()=>{});lsS('mk:ses','');lsS('mk:acct',null);lsS('mk:orders',[]);hdr();accV()}
+  else if(a==='logout'){if(window.BFM&&BFM.ready)BFM.out();else api('logout',{ses:SES()},true).catch(()=>{});lsS('mk:ses','');lsS('mk:acct',null);lsS('mk:orders',[]);hdr();accV()}
   else if(a==='cplink'){const u=location.origin+'/marche';(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Lien copié : collez-le dans Chrome ou Safari')).catch(()=>toast(u))}
   else if(a==='noinst'){lsS('mk:noinst',1);instBar()}
   else if(a==='cat'){cat=el.dataset.v;document.querySelectorAll('.chip[data-act=cat]').forEach(c=>c.setAttribute('aria-pressed',c===el));el.scrollIntoView({inline:'center',block:'nearest',behavior:'smooth'});drawGrid(true)}
@@ -2035,7 +2035,7 @@ async function msgPush(){if(!mPushOk())return false;if(Notification.permission==
   const ops=d=>fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.ok?r.json():Promise.reject(r.status));
   try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub){const{key}=await ops({a:'vapid'});sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8m(key)})}
     await ops({a:'ms_psub',v:msgV(),os:msgO().map(x=>({s:x.sid,o:x.id,k:x.tk})),sub:sub.toJSON()});lsS('mk:msgp',{h,t:Date.now()});return true}catch(e){return false}}
-document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'m',creds:()=>({v:msgV(),os:msgO().map(x=>({s:x.sid,o:x.id,k:x.tk}))}),name:()=>lsJ('mk:me',{}).name||'',pushOn:msgPush,busy:()=>msgLive().length>0,
+document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'m',creds:()=>({v:msgV(),os:msgO().map(x=>({s:x.sid,o:x.id,k:x.tk}))}),name:()=>lsJ('mk:me',{}).name||'',pushOn:msgPush,busy:()=>msgLive().length>0,ses:{get:SES,set:(tk,u)=>{lsS('mk:ses',tk||'');if(tk&&u)setUser(u);else lsS('mk:acct',null);hdr()}},
   contacts:()=>msgLive().flatMap(x=>{const o=(MINE||[]).find(y=>y.id===x.id&&y.sid===x.sid);return[{cv:x.sid+'|'+x.id+'|cb',n:x.shop,r:'s',no:x.no},...(o&&o.cour&&o.cour.cid?[{cv:x.sid+'|'+x.id+'|cl:'+o.cour.cid,n:o.cour.name,r:'c',no:x.no}]:[])]}),
   mount:b=>{const r=$('#bellb');r.parentNode.insertBefore(b,r)}});
   if(msgLive().length&&mPushOk()&&Notification.permission==='granted')setTimeout(msgPush,6000)});

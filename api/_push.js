@@ -36,6 +36,6 @@ async function subsOf(cid,H='bf:cpush'){try{const a=JSON.parse(await L.kv1('HGET
 async function addSub(cid,s,H='bf:cpush',extra){const sub=cleanSub(s);if(!sub)return false;const a=(await subsOf(cid,H)).filter(x=>x.endpoint!==sub.endpoint);a.push(extra?{...sub,...extra}:sub);await L.kv1('HSET',H,cid,JSON.stringify(a.slice(-(MAX[H]||5))));return true}
 async function delSub(cid,endpoint,H){const a=await subsOf(cid,H),b=a.filter(x=>x.endpoint!==endpoint);if(b.length!==a.length)await L.kv1('HSET',H,cid,JSON.stringify(b));return a.length-b.length}
 async function pushTo(cid,msg,H='bf:cpush'){const a=await subsOf(cid,H);if(!a.length)return 0;let n=0;const keep=[];
-  await Promise.all(a.map(async s=>{let st=0;try{st=await send1(s,msg)}catch(e){st=0}if(st>=200&&st<300)n++;if(st!==404&&st!==410)keep.push(s)}));
+  await Promise.all(a.map(async s=>{let st=0;try{st=await send1(s,msg.urls?{...msg,urls:undefined,url:msg.urls[s.ap]||msg.url}:msg)}catch(e){st=0}if(st>=200&&st<300)n++;if(st!==404&&st!==410)keep.push(s)}));
   if(keep.length!==a.length)await L.kv1('HSET',H,cid,JSON.stringify(keep));return n}
 module.exports={vapid,encrypt,jwt,cleanSub,addSub,delSub,pushTo,subsOf,send1,b64u,ub64};
