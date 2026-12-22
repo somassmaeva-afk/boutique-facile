@@ -19,8 +19,10 @@ async function keep(ns,n,cur,nv){if(cur==null||cur===nv)return;try{await guard(n
   try{const[has]=await L.pipe([['HEXISTS',HK(ns,day),n]]);if(!has){await L.pipe([['HSETNX',HK(ns,day),n,gz(cur)],['EXPIRE',HK(ns,day),String(KEEP*86400)],['SADD',HD(ns),day],['EXPIRE',HD(ns),String((KEEP+10)*86400)]])}
     if(seen.size>5000)seen.clear();seen.set(mk,1)}catch(e){}}
 /* ---------- B. garde-fou : une liste de 20 éléments ou plus perd plus de la moitié de ses éléments d'un coup ---------- */
+/* nom de liste affiché au super administrateur : lettres, chiffres et . : _ - seulement */
+const kName=k=>String(k==null?'':k).replace(/[^\w:.-]/g,'').slice(0,40)||'?';
 function drops(a,b){const out=[];let A,B;try{A=JSON.parse(a);B=JSON.parse(b)}catch(e){return out}if(!isO(A))return out;
-  for(const k of Object.keys(A)){const x=A[k];if(!Array.isArray(x)||x.length<20)continue;const y=isO(B)&&Array.isArray(B[k])?B[k].length:0;if(y<x.length/2)out.push({k,from:x.length,to:y})}return out}
+  for(const k of Object.keys(A)){const x=A[k];if(!Array.isArray(x)||x.length<20)continue;const y=isO(B)&&Array.isArray(B[k])?B[k].length:0;if(y<x.length/2)out.push({k:kName(k),from:x.length,to:y})}return out.slice(0,20)}
 async function guard(ns,n,cur,nv){const d=drops(cur,nv);if(!d.length)return;const t=Date.now(),p='g'+t,sid=await L.kv1('HGET','bf:nsmap',ns);
   await L.pipe([['HSET',HK(ns,p),n,gz(cur)],['EXPIRE',HK(ns,p),String(KEEP*86400)],['SADD',HD(ns),p],['EXPIRE',HD(ns),String((KEEP+10)*86400)],
     ['LPUSH','bf:guard',JSON.stringify({t,sid:sid||'',ns,n,p,d})],['LTRIM','bf:guard','0','199']])}
