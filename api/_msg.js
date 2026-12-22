@@ -125,7 +125,7 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
   /* y a-t-il du nouveau ? (messages non lus, appel qui sonne) */
   if(a==='ms_poll'){const A=[...me.addr],r=await L.pipe([['MGET',...A.map(x=>'bf:callin:'+x)],...A.map(x=>['HVALS','bf:msgu:'+x]),...(me.p?[['ZCARD','bf:prq:'+me.p]]:[])]);let n=0;const rq=me.p?+r.pop()||0:0;r.slice(1).forEach(l=>(l||[]).forEach(x=>{n+=Math.max(0,+x||0)}));
     const id=(r[0]||[]).find(Boolean);const call=await inCall(me,id);
-    return L.ok(res,{n:n+rq,rq,...(call?{call}:{}),c:G.call?1:0,vd:G.video?1:0,pr:G.pers?1:0,mt:require('./_meet.js').flag(me.sid)})}
+    return L.ok(res,{n:n+rq,rq,...(call?{call}:{}),c:G.call?1:0,vd:G.video?1:0,pr:G.pers?1:0,mt:await require('./_meet.js').flagOf(me.sid)})}
   if(a==='ms_list'){const A=[...me.addr],r=await L.pipe(A.flatMap(x=>[['ZREVRANGE','bf:msgi:'+x,'0','59','WITHSCORES'],['HGETALL','bf:msgu:'+x]])),T={},U={};
     A.forEach((x,i)=>{const z=r[i*2]||[];for(let j=0;j<z.length;j+=2)T[z[j]]=Math.max(T[z[j]]||0,+z[j+1]);Object.assign(U,hOf(r[i*2+1]))});
     const ids=Object.keys(T).sort((x,y)=>T[y]-T[x]).slice(0,60),H=ids.length?await L.pipe(ids.map(c=>['HGETALL',K(c).m])):[],list=[];
