@@ -1356,7 +1356,7 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
 <main id="view"><p class="mute" style="padding:30px 0">Chargement…</p></main>
 <footer class="foot"><i aria-hidden="true"></i><span>Boutique Facile · ventes, stock, factures et bénéfices</span><span id="footInfo"></span><span class="copy" data-notr>© 2026 MESMIN — Tous droits réservés</span></footer>
 </div></div>
-<div id="cart"></div><script src="/messages.js?v=6" defer></script>
+<div id="cart"></div><script src="/messages.js?v=7" defer></script>
 <button id="fab" data-act="voice" aria-label="Parler à l'assistant"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Parler</span></button>
 <nav class="tabs" aria-label="Menu">
 <div class="brand"><span class="logo">B</span>Boutique Facile</div>
@@ -5729,7 +5729,7 @@ navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{
 /* ---------- messagerie et appels (messages.js) : clients et livreurs, avec trace dans l'application ---------- */
 const bfB=(cv,n,r,lab,only)=>!SYNC_OK()||!shop.sk?'':window.BFM&&BFM.ready?BFM.btns(cv,n,r,lab,only):`<div data-bfb="${esc(JSON.stringify([cv,n,r,lab||'',only?1:0]))}"></div>`;
 Object.assign(D,{'Écrire au client':'Message the customer','Écrire au livreur':'Message the courier'});
-document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'p',creds:()=>stage==='app'&&shop&&shop.sk&&SYNC_OK()?{k:shop.sk}:null,name:()=>shop.name,uid:()=>user?user.id:'',pushOn:async()=>almPushOn(false),busy:()=>mkOpen().length>0,
+document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'p',creds:()=>stage==='app'&&shop&&shop.sk&&SYNC_OK()?{k:shop.sk}:null,name:()=>shop.name,uid:()=>user?user.id:'',pushOn:async()=>almPushOn(false),auto:()=>localStorage.getItem(almPK())!=='0',busy:()=>mkOpen().length>0,
   contacts:()=>[...mkOpen().slice().reverse().map(o=>({cv:shop.id+'|'+o.id+'|cb',n:(o.client&&o.client.name)||'Client',r:'m',no:o.no})),...mkCours().map(c=>({cv:shop.id+'|-|bl:'+c.id,n:c.name,r:'c'}))],mount:b=>{const a=document.querySelector('.topin .hd-x');b.hidden=true;a.parentNode.insertBefore(b,a)}})});
 /* super administrateur : réglages, relais des appels, conversations signalées et messages d'une commande en litige */
 let MSA=null;

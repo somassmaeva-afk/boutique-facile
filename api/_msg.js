@@ -88,6 +88,8 @@ const APP={m:'/marche?v=mine',s:'/pro',c:'/livreur'};
 async function push(C,m){const to=C.to,id=to.slice(2),h=m.call?'#bfcall='+m.call:'#bfm='+encodeURIComponent(C.cv),d={ttl:86400,tag:'g-'+L.sha(C.cv).slice(0,20),kind:'msg',cv:C.cv,...m,...(C.pr==='p'?PE.url(h):{url:APP[C.pr]+h})};
   try{if(to[0]==='s')return await PU.pushTo(id,d,'bf:spush');if(to[0]==='c')return await PU.pushTo(id,d);
     return to[0]==='o'?(await PU.pushTo(id,d,'bf:mpush')||await PU.pushTo(id,d,'bf:opush')):await PU.pushTo(id,d,'bf:mpush')}catch(e){return 0}}
+/* l'autre a-t-il un téléphone enregistré ? (alerte non partie : panne passagère, et non alertes éteintes) */
+const known=async to=>{const id=to.slice(2);for(const H of to[0]==='s'?['bf:spush']:to[0]==='c'?['bf:cpush']:to[0]==='o'?['bf:mpush','bf:opush']:['bf:mpush'])if((await PU.subsOf(id,H)).length)return true;return false};
 const nameOf=C=>C.name||'Client',whoOf=C=>C.mr==='c'?'🛵 '+nameOf(C):C.mr==='s'?'🏪 '+nameOf(C):nameOf(C);
 /* ---------- photos et messages vocaux ---------- */
 const PH=/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/,AU=/^data:audio\/(webm|mp4|ogg|mpeg|aac);base64,([A-Za-z0-9+/=]+)$/;
@@ -196,7 +198,7 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
   const id=L.rnd(12),rk=L.rnd(16);await L.pipe([['HSET','bf:call:'+id,'cv',cv,'side',String(C.side),'vid',String(vid),'st','ring','t',String(Date.now()),'cdev',dev,'to',C.to,'rk',rk],['EXPIRE','bf:call:'+id,CALL_EX],['RPUSH','bf:calls:'+id+':1',JSON.stringify({t:'o',sdp:off})],['EXPIRE','bf:calls:'+id+':1',CALL_EX]]);
   if(!(await L.kv1('SET','bf:callin:'+C.to,id,'NX','EX',String(RING+5)))){await L.kv1('DEL','bf:call:'+id,'bf:calls:'+id+':1');return L.err(res,409,'busy')}
   const n=await push(C,ringMsg(C,id,vid,rk,RING));
-  return L.ok(res,{id,ring:n})}
+  return L.ok(res,{id,ring:n||(await known(C.to)?-1:0)})}
 /* ---------- super administrateur ---------- */
 async function admin(a,b,res){
   if(a==='ms_get'||a==='ms_set'){if(a==='ms_set'){const M0=J(await L.kv1('GET','bf:money'),{}),c={...DEF,...(isO(M0.msg)?M0.msg:{})};for(const k of Object.keys(DEF))if(b[k]!=null)c[k]=!!b[k];M0.msg=c;await L.kv1('SET','bf:money',JSON.stringify(M0));await L.money(true)}else await L.money(true);

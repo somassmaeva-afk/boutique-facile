@@ -1,5 +1,5 @@
 /* Boutique Facile · © 2026 MESMIN — Tous droits réservés. Hors ligne : l'application reste disponible sans internet. */
-const V='bf-v76',CORE=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
+const V='bf-v77',CORE=['/','/manifest.webmanifest','/icon-192.png','/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
@@ -9,8 +9,11 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;c
   if(r.mode==='navigate'){const app=u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/pro',key=app?'/':u.pathname,direct=u.pathname==='/reunion';/* une réunion a besoin d'internet : jamais une ancienne page, même si le réseau est lent */
     const net=fetch(r).then(res=>{if(res.ok&&/text\/html/.test(res.headers.get('content-type')||'')){const cp=res.clone();caches.open(V).then(c=>c.put(key,cp))}return res});
     e.waitUntil(net.then(()=>{},()=>{}));
+    /* réseau lent : l'ancienne copie a été montrée ; quand la nouvelle arrive, la page propose de se mettre à jour */
+    let old='';const ver=x=>x.headers.get('etag')||x.headers.get('last-modified')||'';
+    e.waitUntil(net.then(async res=>{if(!res.ok||!old||!ver(res)||ver(res)===old)return;const c=await self.clients.get(e.resultingClientId);if(c)c.postMessage({t:'new'})}).catch(()=>{}));
     e.respondWith(caches.match(key).then(m=>{if(direct)return net.catch(()=>m||caches.match('/'));if(!m)return net.catch(()=>caches.match('/'));
-      return Promise.race([net.then(res=>res.ok?res:m,()=>m),new Promise(ok=>setTimeout(()=>ok(m),2500))])}));return}
+      return Promise.race([net.then(res=>res.ok?res:m,()=>m),new Promise(ok=>setTimeout(()=>{old=ver(m);ok(m)},2500))])}));return}
   if(u.origin===location.origin||/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)){e.respondWith(caches.match(r).then(m=>m||fetch(r).then(res=>{if(res.ok||res.type==='opaque'){const cp=res.clone();caches.open(V).then(c=>c.put(r,cp))}return res})))}});
 /* alertes envoyées par le serveur : affichées même application fermée, avec le son et la vibration du téléphone
    shop : boutique (nouvelle commande, rappel, retard) · cour : livreur (nouvelle course) · cli : client (sa commande avance) */
