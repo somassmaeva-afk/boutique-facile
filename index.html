@@ -2248,7 +2248,9 @@ function camLive1(x,ms){return new Promise(r=>{const t=x.getVideoTracks()[0];if(
   const iv=setInterval(()=>{if(!v.videoWidth)return;seen=true;try{g.drawImage(v,0,0,32,24);const d=g.getImageData(0,0,32,24).data;let mx=0;for(let i=0;i<d.length;i+=4){const l=d[i]+d[i+1]+d[i+2];if(l>mx)mx=l}if(mx>45)end('ok')}catch(e){end('ok')}},200);
   const tm=setTimeout(()=>end(seen?'noir':false),ms);v.play().catch(()=>{})})}
 /* ordinateur : 1080p à 30 images/s (les pilotes Windows décrochent souvent au-delà) ; téléphone : jusqu'à 4K, puis 1080p ; puis sans exigence de taille */
-async function camTry(v){const Q=camMob()?[{width:{ideal:4096},height:{ideal:2160},frameRate:{ideal:30}},{width:{ideal:1920},height:{ideal:1080}}]:[{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}];
+/* Android (ImageCapture) : aperçu en 1080p, la photo est prise ensuite en pleine définition du capteur (takePhoto). Sur plusieurs Android,
+   un aperçu 4K reste NOIR à l'écran alors que la caméra filme bien : on ne demande plus la 4K pour l'aperçu. iPhone (sans ImageCapture) : 4K puis 1080p */
+async function camTry(v){const HD={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},Q=camMob()&&!window.ImageCapture?[{width:{ideal:4096},height:{ideal:2160},frameRate:{ideal:30}},HD]:[HD];
   const L0=[...Q.map(z=>({...v,...z})),v];for(let k=0;k<L0.length;k++){const q=L0[k];let x=null;try{x=await navigator.mediaDevices.getUserMedia({video:q,audio:false})}catch(e){if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))throw e;if(CAM)CAM.err=e;continue}
     const ok=await camLive1(x,3000);if(ok==='ok')return x;camStopS(x);if(ok==='noir'){if(CAM)CAM.black=1;if(k<L0.length-1)k=L0.length-2}}return null}/* noir en haute définition : on essaie tout de suite sans exigence de taille */
 async function camStream(want){const C=CAM;let s=null;const sv=lsJ(CAM_K,null),svId=sv&&sv.m?sv.id:'';
@@ -2330,9 +2332,9 @@ async function camTake(){const C=CAM;if(!C||C.busy)return;const v=C.v;if(!v.vide
   try{const fr=[];for(let k=0;k<3;k++){fr.push(camGrab(v));if(k<2)await new Promise(r=>setTimeout(r,120))}
     const sc=fr.map(camSharp);let bi=sc.indexOf(Math.max(...sc)),best=fr[bi],bs=sc[bi];
     /* photo pleine définition du capteur quand le navigateur la donne (souvent plus grande que la vidéo) */
-    if(C.ic&&!C.front){try{const pc=await Promise.race([C.ic.getPhotoCapabilities().catch(()=>null),new Promise(r=>setTimeout(()=>r(null),1200))]),mw=pc&&pc.imageWidth&&pc.imageWidth.max;
+    if(C.ic&&!C.front){try{const pc=await Promise.race([C.ic.getPhotoCapabilities().catch(()=>null),new Promise(r=>setTimeout(()=>r(null),2000))]),mw=pc&&pc.imageWidth&&pc.imageWidth.max;
       if(mw&&mw>v.videoWidth*1.15){const tp=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('lent')),ms))]);/* sur certains ordinateurs, takePhoto ne répond jamais */
-      const ph=await camBlobCv(await tp(C.ic.takePhoto({imageWidth:mw}),2500));const ps=camSharp(ph);if(ps>=bs*.7){best=ph;bs=ps}}}catch(e){}}
+      const ph=await camBlobCv(await tp(C.ic.takePhoto({imageWidth:mw}),4500));const ps=camSharp(ph);if(ps>=bs*.7){best=ph;bs=ps}}}catch(e){}}
     fr.forEach(f=>{if(f!==best)camFree(f)});
     if(CAM!==C)return;
     if(bs<14){C.busy=false;C.last=best;camHint('');camMsg(L('La photo semble floue. Tenez l’appareil bien droit, à 30 cm de l’article, puis reprenez.'),`<div class="cam-mb"><button type="button" class="btn" data-cam="keep">${esc(L('Garder quand même'))}</button><button type="button" class="btn hot" data-cam="again">${esc(L('Reprendre'))}</button></div>`);return}
