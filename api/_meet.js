@@ -1,9 +1,9 @@
 /* Boutique Facile · réunions vidéo à plusieurs (page /reunion) · © 2026 MESMIN — Tous droits réservés
    Le son et l'image passent par Cloudflare RealtimeKit. Ici : qui peut créer une réunion, le lien, la salle d'attente, les limites et les outils.
    Une personne reçoit sa clé d'entrée seulement quand l'organisateur est là et l'a acceptée : attendre ne coûte rien.
-     bf:mt:<code>    la réunion (hash) : t titre, by créateur, n son nom, at date prévue, w salle d'attente, k g|c (réunion | conférence), lg langue,
+     bf:mt:<code>    la réunion (hash) : t titre, by créateur, n son nom, at date prévue, k g|c (réunion | conférence), lg langue,
                      tr texte et résumé, hk clé de l'organisateur, cf salle Cloudflare, on début, end fin, lock, rec, rt, g groupes (JSON), og anciens groupes
-     bf:mtp:<code>   personnes (hash) : pid → {n, st: w attend | ok | no refusé | x exclu, r: h|co|p|v, gr groupe, t, cp}
+     bf:mtp:<code>   personnes (hash) : pid → {n, st: w attend | ok | l parti | no refusé | x exclu | d remplacé, o accepté le, j page ouverte, r: h|co|p|v, gr groupe, t, cp}
      bf:mts:<code>   dernière présence (hash) : pid → ms          bf:mtr:<code>  texte et résumé gardés après la réunion
      bf:mtl:<adr>    mes réunions (zset)     bf:mtlive  salles ouvertes (zset)     bf:mtat  réunions prévues, à rappeler (zset)
      bf:mtk          application et rôles créés chez Cloudflare                    bf:mtu:<AAAAMM>  consommation : s secondes × personnes, rec, n, o:<adr>
@@ -21,6 +21,8 @@ const DEF={on:false,who:'list',list:[],max:10,cmax:50,dur:60,sim:1,cap:10000,con
 const NUM={max:[2,100],cmax:[2,500],dur:[5,720],sim:[1,20],cap:[0,1e7]},BOOL=['on','conf','poll','board','grp','blur','files','rec','tr','cap2'];
 const cfg=()=>({...DEF,...(isO(L.moneyNow().meet)?L.moneyNow().meet:{})});
 const ABC='abcdefghjkmnpqrstuvwxyz23456789',CODE=/^[a-hjkmnp-z2-9]{10}$/,G=/^[0-9a-f]{32}$/;
+/* version de la page /reunion : une page plus ancienne propose de s'actualiser */
+const VR=5,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
 const newCode=()=>{let c='';for(let i=0;i<10;i++)c+=ABC[L.crypto.randomInt(0,ABC.length)];return c};
 const codeOf=x=>{const c=String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');return CODE.test(c)?c:''};
 const pidOf=g=>G.test(String(g||''))?L.sha('mtg:'+g).slice(0,16):'';
@@ -60,7 +62,7 @@ async function maker(b){let me=null;try{me=await require('./_msg.js').who(b)}cat
     return{by:'s:'+me.sid,n:s(r.name,60),can:C.who==='all'||C.who==='shops'||(C.who==='paid'?paid:C.list.includes(me.sid))?1:0}}
   if(me.p)return{by:'p:'+me.p,n:s(((await require('./_pers.js').cardOf(me.p))||{}).nm,60),can:C.who==='all'?1:0};
   return null}
-const pubM=(c,M)=>({c,t:M.t,n:M.n,at:+M.at||0,k:M.k||'g',w:M.w==='1'?1:0,tr:M.tr==='1'&&cfg().tr?1:0,on:+M.on||0,end:+M.end||0,ct:+M.ct||0});
+const pubM=(c,M)=>({c,t:M.t,n:M.n,at:+M.at||0,k:M.k||'g',tr:M.tr==='1'&&cfg().tr?1:0,on:+M.on||0,end:+M.end||0,ct:+M.ct||0});
 const capHit=async C=>C.cap>0&&(+(await L.kv1('HGET','bf:mtu:'+mon(),'s'))||0)>=C.cap*60;
 const alive=(S,p)=>Date.now()-(+S[p]||0)<FRESH;
 /* fin : la salle est fermée chez Cloudflare, plus personne ne peut y rentrer ; si Cloudflare ne répond pas, la tâche de 5 minutes réessaie */
@@ -86,16 +88,17 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
     if(!ready())return L.err(res,503,'key');if(!me.can)return L.err(res,403,'plan');if(await L.limited('mtn:'+me.by,40,86400))return L.err(res,429,'too_many');if(await capHit(C))return L.err(res,403,'cap');
     const c=newCode(),now=Date.now(),at=Math.round(+b.at||0),t=s(b.t,80)||'Réunion',hk=L.rnd(16),n=me.n||s(b.n,60)||'Organisateur',kk=b.kd==='c'&&C.conf?'c':'g';if(at&&(at<now-36e5||at>now+366*L.DAY))return L.err(res,400,'at');
     const ttl=String(Math.ceil(Math.max(0,at-now)/1000)+KEEP);
-    await L.pipe([['HSET',K(c).m,'t',t,'by',me.by,'n',n,'at',String(at||0),'ct',String(now),'w',b.w===0||b.w===false?'0':'1','k',kk,'lg',b.lg==='en'?'en':'fr','tr',b.tr&&C.tr?'1':'0','hk',hk],['EXPIRE',K(c).m,ttl],['ZADD','bf:mtl:'+me.by,String(at||now),c],['ZREMRANGEBYRANK','bf:mtl:'+me.by,'0','-101'],...(at>now+15*6e4?[['ZADD','bf:mtat',String(at),c]]:[])]);
-    return L.ok(res,{...pubM(c,{t,n,at,k:kk,w:b.w===0||b.w===false?'0':'1',tr:b.tr?'1':'0',ct:now}),hk})}
+    await L.pipe([['HSET',K(c).m,'t',t,'by',me.by,'n',n,'at',String(at||0),'ct',String(now),'k',kk,'lg',b.lg==='en'?'en':'fr','tr',b.tr&&C.tr?'1':'0','hk',hk],['EXPIRE',K(c).m,ttl],['ZADD','bf:mtl:'+me.by,String(at||now),c],['ZREMRANGEBYRANK','bf:mtl:'+me.by,'0','-101'],...(at>now+15*6e4?[['ZADD','bf:mtat',String(at),c]]:[])]);
+    return L.ok(res,{...pubM(c,{t,n,at,k:kk,tr:b.tr?'1':'0',ct:now}),hk})}
   /* ---------- une réunion ---------- */
   const c=codeOf(b.r);if(!c)return L.err(res,404,'room');
   const D=await load(c);if(!D){if(await L.limited('mtx:'+ip,40,3600))return L.err(res,429,'too_many');return L.err(res,404,'room')}
   const{M,P,S}=D,k=K(c),host=!!(b.hk&&M.hk&&L.same(String(b.hk),M.hk)),now=Date.now();
-  if(a==='mt_info')return L.ok(res,{...pubM(c,M),off:C.on?0:1,key:ready()?1:0,host:host?1:0,lim:{max:M.k==='c'?C.cmax:C.max,dur:C.dur},tools:toolsOf(C,M),now});
+  if(a==='mt_info')return L.ok(res,{...pubM(c,M),off:C.on?0:1,key:ready()?1:0,host:host?1:0,lim:{max:M.k==='c'?C.cmax:C.max,dur:C.dur},tools:toolsOf(C,M),vr:VR,now});
   if(a==='mt_res'){if(!host)return L.err(res,403,'host');return await results(c,M,res)}
-  const pid=pidOf(b.g);if(!pid)return L.err(res,400,'g');const me=P[pid],last=+S[pid]||0;
-  if(a==='mt_bye'){if(me&&last>0)await seen(c,M,pid,last,true);return L.ok(res,{ok:1})}
+  const pid=pidOf(b.g);if(!pid)return L.err(res,400,'g');const me=P[pid],last=+S[pid]||0,j0=TOKJ.test(String(b.j||''))?b.j:'';
+  /* q : la personne a touché Quitter, il faudra de nouveau l'accepter. Une ancienne page fermée ne fait pas sortir la nouvelle */
+  if(a==='mt_bye'){if(me&&!(j0&&me.j&&me.j!==j0)){if(me.st==='ok'&&last>0)await seen(c,M,pid,last,true);else if(last>0)await L.kv1('HSET',k.s,pid,String(-now));if(b.q&&me.st==='ok'&&me.r!=='h')await L.kv1('HSET',k.p,pid,JSON.stringify({...me,st:'l',o:0}))}return L.ok(res,{ok:1})}
   if(!C.on){if(M.cf&&!M.end)await close(c,M,'off');return L.err(res,403,'off')}
   if(M.end)return L.err(res,410,'end');if(!ready())return L.err(res,503,'key');
   await idle(c,M,S);const max=M.k==='c'?C.cmax:C.max,endAt=M.on?+M.on+C.dur*6e4:0;if(endAt&&now>endAt){await close(c,M,'time');return L.err(res,410,'time')}
@@ -103,11 +106,16 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
   if(a==='mt_join'){const n=s(b.n,40)||(me&&me.n)||'';if(n.length<2)return L.err(res,400,'name');if(!host&&require('./_pers.js').nameKo(n))return L.err(res,400,'nameko');
     if(me&&me.st==='x'&&!host)return L.err(res,403,'kick');if(me&&me.st==='no'&&!host&&now-me.t<6e4)return L.err(res,403,'no');
     if(!me){if(Object.keys(P).length>=max*8+50)return L.err(res,403,'full');if(!host&&await L.limited('mtj:'+ip,300,3600))return L.err(res,429,'too_many')}
-    const x={...(me||{}),n,r:host?'h':me&&me.r&&me.r!=='h'?me.r:M.k==='c'?'v':'p',t:me&&me.t||now,st:me&&me.st==='ok'||host?'ok':'w'};
-    if(!host){/* on attend l'organisateur ; ensuite, salle d'attente ou entrée directe */
-      if(!M.on||(x.st!=='ok'&&(M.w==='1'||M.lock==='1'))){if(!me||me.st!=='w'||me.n!==n)await L.kv1('HSET',k.p,pid,JSON.stringify({...x,st:M.on||!me||me.st!=='ok'?'w':'ok'}));if(!last||now-last>25000)await L.pipe([['HSET',k.s,pid,String(now)],['EXPIRE',k.p,String(KEEP)],['EXPIRE',k.s,String(KEEP)]]);
-        return L.ok(res,{wait:1,early:M.on?0:1,at:+M.at||0,lock:M.lock==='1'?1:0,now})}
-      x.st='ok'}
+    const x={...(me||{}),n,r:host?'h':me&&me.r&&me.r!=='h'?me.r:M.k==='c'?'v':'p',t:me&&me.t||now,st:'ok'};
+    /* un même nom ne peut pas être deux fois dans la réunion ; l'organisateur qui change de téléphone prend la place de l'ancien */
+    const here=me&&(me.st==='ok'||me.st==='w')&&alive(S,pid),twin=here?[]:Object.keys(P).filter(p=>p!==pid&&(P[p].st==='ok'||P[p].st==='w')&&alive(S,p)&&nmKey(P[p].n)===nmKey(n));
+    if(twin.length&&!host)return L.err(res,409,'same');
+    if(host)for(const p of twin)if(P[p].r==='h'){P[p]={...P[p],st:'d'};await L.pipe([['HSET',k.p,p,JSON.stringify(P[p])],['HSET',k.s,p,'0']]);S[p]='0'}
+    if(!host){/* l'organisateur accepte toujours chaque personne ; seule une coupure de moins de 2 minutes ne redemande pas son accord */
+      const okd=me&&me.st==='ok'&&(now-Math.abs(last)<12e4||now-(+me.o||0)<6e5);
+      if(!M.on||!okd){x.st='w';x.o=0;if(!me||me.st!=='w'||me.n!==n)await L.kv1('HSET',k.p,pid,JSON.stringify(x));if(!last||now-last>25000)await L.pipe([['HSET',k.s,pid,String(now)],['EXPIRE',k.p,String(KEEP)],['EXPIRE',k.s,String(KEEP)]]);
+        return L.ok(res,{wait:1,early:M.on?0:1,at:+M.at||0,lock:M.lock==='1'?1:0,vr:VR,now})}}
+    x.o=0;x.j=j0;
     const inside=Object.keys(P).filter(p=>p!==pid&&P[p].st==='ok'&&alive(S,p)).length;if(inside>=max)return L.err(res,403,'full');
     if(!M.on){if(await capHit(C))return L.err(res,403,'cap');const mine=(await L.kv1('ZRANGE','bf:mtlive','0','-1')||[]).filter(y=>y!==c),W=mine.length?await L.pipe(mine.map(y=>['HMGET',K(y).m,'by','on','end'])):[];
       if(W.filter(w=>w[0]===M.by&&w[1]&&!w[2]).length>=C.sim)return L.err(res,409,'busy')}
@@ -117,18 +125,18 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
     if(!M.on){await L.kv1('HSETNX',k.m,'on',String(now));M.on=await L.kv1('HGET',k.m,'on');await L.pipe([['HINCRBY','bf:mtu:'+mon(),'n','1'],['EXPIRE','bf:mtu:'+mon(),String(400*86400)],['ZREM','bf:mtat',c]])}
     await L.pipe([['HSET',k.p,pid,JSON.stringify(x)],['HSET',k.s,pid,String(now)],['ZADD','bf:mtlive',String(+M.on),c],...[k.m,k.p,k.s].map(y=>['EXPIRE',y,String(KEEP)])]);
     P[pid]=x;S[pid]=String(now);return L.ok(res,{tok:j.data.token,pid,r:x.r,gr,ng:gs.length,left:Math.max(0,Math.round((+M.on+C.dur*6e4-now)/1000)),rec:M.rec?1:0,tools:toolsOf(C,M),...(x.r==='h'||x.r==='co'?hostV(M,P,S):{}),...pubM(c,M),now})}
-  if(!me||me.st!=='ok')return L.err(res,403,me&&me.st==='x'?'kick':'out');
+  if(me&&(me.st==='d'||(me.st==='ok'&&j0&&me.j&&me.j!==j0)))return L.err(res,403,'dup');if(!me||me.st!=='ok')return L.err(res,403,me&&me.st==='x'?'kick':'out');
   /* ---------- je suis là : temps restant, enregistrement, groupe ; l'organisateur voit qui attend ---------- */
-  if(a==='mt_beat'){await seen(c,M,pid,last);S[pid]=String(now);return L.ok(res,state(M,P,S,me,C))}
+  if(a==='mt_beat'){/* état du son et de l'image, sans nom ni adresse : sert à trouver une panne */if(b.d)console.log('reunion',c.slice(0,3),pid.slice(0,4),me.r,String(b.d).replace(/[^\w:=,. -]/g,'').slice(0,160));await seen(c,M,pid,last);S[pid]=String(now);return L.ok(res,state(M,P,S,me,C))}
   if(a!=='mt_op')return L.err(res,400,'action');
   const boss=host||me.r==='h';if(!boss&&me.r!=='co')return L.err(res,403,'host');const op=String(b.op||''),to=String(b.p||''),X=P[to],save=(p,o)=>{P[p]=o;return['HSET',k.p,p,JSON.stringify(o)]};
   if(['ok','no','kick','role'].includes(op)&&!X)return L.err(res,404,'p');
-  if(op==='ok')await L.pipe([save(to,{...X,st:'ok'})]);
-  else if(op==='okall'){const w=Object.keys(P).filter(p=>P[p].st==='w'&&alive(S,p));if(w.length)await L.pipe(w.map(p=>save(p,{...P[p],st:'ok'})))}
+  if(op==='ok')await L.pipe([save(to,{...X,st:'ok',o:now})]);
+  else if(op==='okall'){const w=Object.keys(P).filter(p=>P[p].st==='w'&&alive(S,p));if(w.length)await L.pipe(w.map(p=>save(p,{...P[p],st:'ok',o:now})))}
   else if(op==='no')await L.pipe([save(to,{...X,st:'no',t:now})]);
   else if(op==='kick'){if(X.r==='h'||to===pid)return L.err(res,403,'host');await L.pipe([save(to,{...X,st:'x'}),['HSET',k.s,to,'0']]);if(X.cp&&X.cm){const kt=await kit();await cf('DELETE','/'+kt.app+'/meetings/'+X.cm+'/participants/'+X.cp).catch(()=>{})}}
   else if(op==='role'){if(!boss||X.r==='h'||!['co','p','v'].includes(b.v))return L.err(res,403,'host');await L.pipe([save(to,{...X,r:b.v})])}
-  else if(op==='lock'||op==='wr'){const f=op==='lock'?'lock':'w';M[f]=b.v?'1':'0';await L.kv1('HSET',k.m,f,M[f])}
+  else if(op==='lock'){M.lock=b.v?'1':'0';await L.kv1('HSET',k.m,'lock',M.lock)}
   else if(op==='end'){if(!boss)return L.err(res,403,'host');await close(c,M,'fin');return L.ok(res,{end:1})}
   else if(op==='rec'){if(!C.rec)return L.err(res,403,'off');if(b.v){if(!M.rec){if(!(await L.kv1('SET','bf:mtrl:'+c,'1','NX','EX','8')))return L.err(res,409,'busy');const kt=await kit(),j=await cf('POST','/'+kt.app+'/recordings',{meeting_id:M.cf,max_seconds:Math.max(60,Math.round((endAt-now)/1000))});if(!j.data||!j.data.id)throw new Error('cf');M.rec=j.data.id;M.rt=String(now);await L.kv1('HSET',k.m,'rec',M.rec,'rt',M.rt,'hr','1')}}
     else if(!(await recOff(c,M)))return L.err(res,503,'cf')}
@@ -139,8 +147,8 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
   else if(op==='back'){const W=Object.keys(P).filter(p=>P[p].gr);M.og=JSON.stringify([...J(M.og,[]),...J(M.g,[])].slice(-60));M.g='';await L.pipe([['HSET',k.m,'g','','og',M.og],...W.map(p=>save(p,{...P[p],gr:0}))])}
   else return L.err(res,400,'op');
   return L.ok(res,state(M,P,S,P[pid],C))}
-const hostV=(M,P,S)=>({pp:crew(P,S),lock:M.lock==='1'?1:0,wr:M.w==='1'?1:0});
-const state=(M,P,S,me,C)=>{const ng=J(M.g,[]).length,h=me.r==='h'||me.r==='co';return{left:Math.max(0,Math.round((+M.on+C.dur*6e4-Date.now())/1000)),rec:M.rec?1:0,r:me.r,gr:ng?me.gr||0:0,ng,nx:ng||h?8:30,...(h?hostV(M,P,S):{})}};
+const hostV=(M,P,S)=>({pp:crew(P,S),lock:M.lock==='1'?1:0});
+const state=(M,P,S,me,C)=>{const ng=J(M.g,[]).length,h=me.r==='h'||me.r==='co';return{vr:VR,left:Math.max(0,Math.round((+M.on+C.dur*6e4-Date.now())/1000)),rec:M.rec?1:0,r:me.r,gr:ng?me.gr||0:0,ng,nx:h?5:ng?8:30,...(h?hostV(M,P,S):{})}};
 /* ---------- après la réunion : enregistrements, texte et résumé (gardés 7 jours par Cloudflare ; le texte reste 30 jours ici) ---------- */
 async function txtOf(u){const x=new URL(String(u));if(x.protocol!=='https:'&&!API().startsWith('http://'))return'';const r=await fetch(x,{signal:AbortSignal.timeout(15000)});if(!r.ok)return'';return(await r.text()).slice(0,1500000)}
 /* le texte arrive en JSON ou en tableau CSV selon la version du service */
