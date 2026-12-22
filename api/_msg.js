@@ -102,8 +102,17 @@ async function endCall(id,c,C,why){if(!(+(await L.kv1('HSETNX','bf:call:'+id,'en
   if(!on)await push(X,{title:'📵 '+(st==='no'?'Appel refusé':'Appel manqué')+' · '+whoOf(X),body:(X.no?'Commande '+X.no+' · ':'')+(st==='no'?'Touchez pour écrire un message.':'Touchez pour rappeler.'),tag:'call-'+id.slice(0,20),end:id})}
 /* appel qui sonne pour moi */
 async function inCall(me,id){if(!id)return null;const c=await callOf(id);if(!c||c.st!=='ring')return null;const C=await convOf(me,c.cv);return C&&C.side!==+c.side?{id,cv:c.cv,vid:+c.vid,n:C.peer||'Client',r:C.pr,no:C.no}:null}
+/* notification d'appel : elle sonne, puis on la renvoie toutes les 10 secondes tant que personne n'a répondu */
+const ringMsg=(C,id,vid,rk,left)=>({title:(vid?'🎥 Appel vidéo':'📞 Appel')+' · '+whoOf(C),body:(C.no?'Commande '+C.no+' · ':'')+'Touchez pour répondre.',tag:'call-'+id.slice(0,20),kind:'call',ttl:Math.max(5,Math.round(left)),call:id,rk});
+async function ringAgain(id,c,C){const age=(Date.now()-+c.t)/1000;if(c.st!=='ring'||c.q||age<8||age>RING-3||!(await L.kv1('SET','bf:callr:'+id,'1','NX','EX','10')))return;await push(C,ringMsg(C,id,+c.vid,c.rk||'',RING-age))}
+/* le téléphone qui sonne, application fermée : sonne-t-il encore ? · q : notification écartée, on n'insiste plus · no : bouton « Refuser » (clé rk reçue dans la notification) */
+async function callSt(b,res){const id=String(b.id||''),c=await callOf(id);if(!c)return L.ok(res,{st:'end'});const ok=/^[0-9a-f]{32}$/.test(c.rk||'')&&L.same(c.rk,String(b.rk||''));
+  if(ok&&c.st==='ring'&&b.q)await L.kv1('HSET','bf:call:'+id,'q','1');
+  if(ok&&c.st==='ring'&&b.no){const me={addr:new Set([c.to]),ord:{},cour:{}};if(String(c.to).startsWith('p:'))me.p=c.to.slice(2);if(c.to&&c.to.startsWith('v:'))me.v=c.to.slice(2);const C=await convOf(me,c.cv);if(C){await endCall(id,c,C,'no');return L.ok(res,{st:'end'})}}
+  return L.ok(res,{st:c.st})}
 async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
   if(!G.on)return L.err(res,403,'off');
+  if(a==='ms_cst')return await callSt(b,res);
   const me=await who(b,a==='ms_poll');if(!me)return L.err(res,403,'who');const one=[...me.addr][0];
   /* y a-t-il du nouveau ? (messages non lus, appel qui sonne) */
   if(a==='ms_poll'){const A=[...me.addr],r=await L.pipe([['MGET',...A.map(x=>'bf:callin:'+x)],...A.map(x=>['HVALS','bf:msgu:'+x])]);let n=0;r.slice(1).forEach(l=>(l||[]).forEach(x=>{n+=Math.max(0,+x||0)}));
@@ -134,6 +143,7 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
     if(a==='ms_cget'){if(!own)return L.ok(res,{st:c.st==='ring'?'ring':'end',why:c.st==='on'?'taken':c.why||''});
       const from=Math.max(0,Math.round(+b.n||0)),sg=await L.kv1('LRANGE','bf:calls:'+id+':'+sd,String(from),'-1')||[];
       if(sd===0&&c.st==='ring'&&Date.now()-+c.t>(RING+5)*1000){await endCall(id,c,C,'miss');return L.ok(res,{st:'end',why:'miss',sig:[],n:from})}
+      if(sd===0&&c.st==='ring')try{await ringAgain(id,c,C)}catch(e){}
       return L.ok(res,{st:c.st,why:c.why||'',sig:sg.map(x=>J(x,null)),n:from+sg.length})}
     if(!own)return L.err(res,403,'side');if(c.st==='end')return L.err(res,409,'end');
     const S0=(Array.isArray(b.sig)?b.sig:[]).filter(isO).slice(0,40).map(x=>x.t==='o'||x.t==='a'?{t:x.t,sdp:String(x.sdp||'').slice(0,20000)}:x.t==='i'&&isO(x.c)?{t:'i',c:{candidate:s(x.c.candidate,500),sdpMid:s(x.c.sdpMid,40),sdpMLineIndex:Math.max(0,Math.round(+x.c.sdpMLineIndex||0))}}:null).filter(Boolean);
@@ -171,9 +181,9 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
   /* ---------- appeler ---------- */
   if(!G.call)return L.err(res,403,'off');const dev=s(b.d,40),vid=b.vid&&G.video?1:0,off=isO(b.off)?String(b.off.sdp||''):'';if(!dev||!off||off.length>20000)return L.err(res,400,'sig');
   if(await L.limited('msc:'+C.me,30,3600))return L.err(res,429,'too_many');
-  const id=L.rnd(12);await L.pipe([['HSET','bf:call:'+id,'cv',cv,'side',String(C.side),'vid',String(vid),'st','ring','t',String(Date.now()),'cdev',dev],['EXPIRE','bf:call:'+id,CALL_EX],['RPUSH','bf:calls:'+id+':1',JSON.stringify({t:'o',sdp:off})],['EXPIRE','bf:calls:'+id+':1',CALL_EX]]);
+  const id=L.rnd(12),rk=L.rnd(16);await L.pipe([['HSET','bf:call:'+id,'cv',cv,'side',String(C.side),'vid',String(vid),'st','ring','t',String(Date.now()),'cdev',dev,'to',C.to,'rk',rk],['EXPIRE','bf:call:'+id,CALL_EX],['RPUSH','bf:calls:'+id+':1',JSON.stringify({t:'o',sdp:off})],['EXPIRE','bf:calls:'+id+':1',CALL_EX]]);
   if(!(await L.kv1('SET','bf:callin:'+C.to,id,'NX','EX',String(RING+5)))){await L.kv1('DEL','bf:call:'+id,'bf:calls:'+id+':1');return L.err(res,409,'busy')}
-  const n=await push(C,{title:(vid?'🎥 Appel vidéo':'📞 Appel')+' · '+whoOf(C),body:(C.no?'Commande '+C.no+' · ':'')+'Touchez pour répondre.',tag:'call-'+id.slice(0,20),kind:'call',ttl:RING,call:id});
+  const n=await push(C,ringMsg(C,id,vid,rk,RING));
   return L.ok(res,{id,ring:n})}
 /* ---------- super administrateur ---------- */
 async function admin(a,b,res){
