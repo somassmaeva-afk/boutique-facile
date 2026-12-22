@@ -2300,7 +2300,7 @@ async function camGo(want){const C=CAM;if(!C)return;camStop();C.el.querySelector
   camS=s;const t=s.getVideoTracks()[0],st=t.getSettings?.()||{};if(st.deviceId&&C.pick)lsS(CAM_K,{id:st.deviceId,m:1});C.pick=0;
   if(!C.devs.some(d=>d.label))C.devs=await camDevs();
   const dv=C.devs.find(d=>d.deviceId===st.deviceId),front=st.facingMode==='user'||(!st.facingMode&&dv&&camIsFront(dv))||(!st.facingMode&&C.devs.length===1);
-  C.front=front;C.el.classList.toggle('mir',!!front);
+  C.front=front;/* pas d'aperçu en miroir : ce qu'on voit à l'écran est exactement la photo obtenue, gauche et droite comprises */
   C.el.querySelector('.cam-name').textContent=dv&&dv.label?dv.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i,''):(st.facingMode==='environment'?L('Caméra arrière'):L('Caméra'));
   C.el.querySelectorAll('[data-cam="switch"]').forEach(b=>b.hidden=C.devs.length<2);
   C.v.srcObject=s;await C.v.play().catch(()=>{});
@@ -2329,7 +2329,27 @@ function camLive(){const C=CAM;if(!C)return;const cv=document.createElement('can
     else if(m>235)camHint(L('Trop de lumière : évitez le soleil direct.'));
     else if(mv>14){calm=0;camHint(L('Ne bougez pas…'))}
     else if(++calm>=2)camHint(L('Parfait, prenez la photo.'),true);else camHint('')},500)}
-function camGrab(v){const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);return c}
+/* zone du cadre jaune, en proportions de l'image filmée (0 à 1) : l'aperçu remplit l'écran (object-fit: cover), donc une partie
+   de l'image filmée est hors de l'écran ; on ne garde que ce qui est DANS le cadre, de gauche à droite et de haut en bas */
+function camRect(C){const v=C.v,vw=v.videoWidth,vh=v.videoHeight,R=v.getBoundingClientRect(),F=C.el.querySelector('.cam-fr').getBoundingClientRect();
+  if(!vw||!vh||!R.width||!F.width)return{x:0,y:0,w:1,h:1};const k=Math.max(R.width/vw,R.height/vh),ox=(R.width-vw*k)/2,oy=(R.height-vh*k)/2;
+  let x=(F.left-R.left-ox)/k/vw,y=(F.top-R.top-oy)/k/vh,w=F.width/k/vw,h=F.height/k/vh;
+  x=Math.max(0,x);y=Math.max(0,y);w=Math.min(1-x,w);h=Math.min(1-y,h);return{x,y,w,h}}
+function camCut(src,r){const W=src.width||src.videoWidth,H=src.height||src.videoHeight,sx=Math.round(r.x*W),sy=Math.round(r.y*H),sw=Math.max(1,Math.round(r.w*W)),sh=Math.max(1,Math.round(r.h*H));
+  const c=document.createElement('canvas');c.width=sw;c.height=sh;const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(src,sx,sy,sw,sh,0,0,sw,sh);return c}
+function camGrab(v,r){return camCut(v,r||{x:0,y:0,w:1,h:1})}
+function camRot(src,deg){if(!deg)return src;const c=document.createElement('canvas'),odd=deg%180!==0;c.width=odd?src.height:src.width;c.height=odd?src.width:src.height;const x=c.getContext('2d');
+  x.translate(c.width/2,c.height/2);x.rotate(deg*Math.PI/180);x.drawImage(src,-src.width/2,-src.height/2);return c}
+/* petite image en gris, pour comparer deux vues de la même scène */
+function camTh(src,W,H){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,W,H);const d=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);let m=0;
+  for(let i=0,j=0;j<g.length;i+=4,j++){g[j]=d[i]*.3+d[i+1]*.59+d[i+2]*.11;m+=g[j]}m/=g.length;for(let j=0;j<g.length;j++)g[j]-=m;camFree(c);return g}
+/* la photo du capteur (takePhoto) n'a pas toujours le même sens ni le même format que l'aperçu : on cherche le sens qui ressemble
+   à l'image filmée (la vidéo est le centre de la photo, au format de la vidéo), puis on découpe le même cadre */
+function camAlign(ph,fr){const vw=fr.width,vh=fr.height,TW=48,TH=Math.max(8,Math.round(48*vh/vw)),ref=camTh(fr,TW,TH);
+  const sm=document.createElement('canvas'),k=Math.min(1,400/Math.max(ph.width,ph.height));sm.width=Math.round(ph.width*k);sm.height=Math.round(ph.height*k);sm.getContext('2d').drawImage(ph,0,0,sm.width,sm.height);
+  const fit=c=>{const a=vw/vh;let w=c.width,h=w/a;if(h>c.height){h=c.height;w=h*a}return{x:(c.width-w)/2/c.width,y:(c.height-h)/2/c.height,w:w/c.width,h:h/c.height}};
+  let best=null;for(const deg of[0,90,270,180]){const r=camRot(sm,deg),f=fit(r),t=camTh(camCut(r,f),TW,TH);let d=0;for(let j=0;j<t.length;j++)d+=Math.abs(t[j]-ref[j]);d/=t.length;if(!best||d<best.d)best={deg,d,f};if(r!==sm)camFree(r)}
+  camFree(sm);return best&&best.d<28?best:null}
 /* netteté : variance du laplacien sur une version réduite (même taille pour comparer) */
 function camSharp(src){const W=480,H=Math.max(1,Math.round(W*src.height/src.width)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,W,H);
   const d=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=d[i]*.3+d[i+1]*.59+d[i+2]*.11;
@@ -2337,23 +2357,26 @@ function camSharp(src){const W=480,H=Math.max(1,Math.round(W*src.height/src.widt
 async function camBlobCv(b){const bm=await createImageBitmap(b);const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);bm.close&&bm.close();return c}
 async function camTake(){const C=CAM;if(!C||C.busy)return;const v=C.v;if(!v.videoWidth){toast(L('Patientez, la caméra démarre…'));return}
   C.busy=true;C.el.classList.add('shoot');setTimeout(()=>C.el.classList.remove('shoot'),260);camHint(L('Ne bougez pas…'));
-  try{const fr=[];for(let k=0;k<3;k++){fr.push(camGrab(v));if(k<2)await new Promise(r=>setTimeout(r,120))}
+  const rc=camRect(C);let full=null;
+  try{const fr=[];for(let k=0;k<3;k++){fr.push(camGrab(v,rc));if(k<2)await new Promise(r=>setTimeout(r,120))}full=camGrab(v);
     const sc=fr.map(camSharp);let bi=sc.indexOf(Math.max(...sc)),best=fr[bi],bs=sc[bi];
-    /* photo pleine définition du capteur quand le navigateur la donne (souvent plus grande que la vidéo) */
+    /* photo pleine définition du capteur quand le navigateur la donne (souvent plus grande que la vidéo), recadrée sur le même cadre */
     if(C.ic&&!C.front){try{const pc=await Promise.race([C.ic.getPhotoCapabilities().catch(()=>null),new Promise(r=>setTimeout(()=>r(null),2000))]),mw=pc&&pc.imageWidth&&pc.imageWidth.max;
-      if(mw&&mw>v.videoWidth*1.15){const tp=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('lent')),ms))]);/* sur certains ordinateurs, takePhoto ne répond jamais */
-      const ph=await camBlobCv(await tp(C.ic.takePhoto({imageWidth:mw}),4500));const ps=camSharp(ph);if(ps>=bs*.7){best=ph;bs=ps}}}catch(e){}}
+      if(mw&&mw>Math.max(v.videoWidth,v.videoHeight)*1.15){const tp=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('lent')),ms))]);/* sur certains appareils, takePhoto ne répond jamais */
+      const ph0=await camBlobCv(await tp(C.ic.takePhoto({imageWidth:mw}),4500)),al=camAlign(ph0,full);
+      if(al){const ph1=camRot(ph0,al.deg);if(ph1!==ph0)camFree(ph0);const f=al.f,cut={x:f.x+rc.x*f.w,y:f.y+rc.y*f.h,w:rc.w*f.w,h:rc.h*f.h},ph=camCut(ph1,cut);camFree(ph1);
+        if(ph.width>best.width*1.15){const ps=camSharp(ph);if(ps>=bs*.7){best=ph;bs=ps}else camFree(ph)}else camFree(ph)}else camFree(ph0)}}catch(e){}}
     fr.forEach(f=>{if(f!==best)camFree(f)});
     if(CAM!==C)return;
     if(bs<14){C.busy=false;C.last=best;camHint('');camMsg(L('La photo semble floue. Tenez l’appareil bien droit, à 30 cm de l’article, puis reprenez.'),`<div class="cam-mb"><button type="button" class="btn" data-cam="keep">${esc(L('Garder quand même'))}</button><button type="button" class="btn hot" data-cam="again">${esc(L('Reprendre'))}</button></div>`);return}
-    camDone(best)}finally{if(CAM===C&&!C.last)C.busy=false}}
+    camDone(best)}finally{camFree(full);if(CAM===C&&!C.last)C.busy=false}}
 const camFree=c=>{try{if(c&&c.getContext){c.width=0;c.height=0}}catch(e){}};
 function camDone(cv){const o=CAM&&CAM.o,kind=CAM&&CAM.kind;camClose();
   /* au plus 3840 px (4K) : au-delà, iPhone et petits téléphones manquent de mémoire et l'image s'affiche noire */
   const M=3840,k=Math.min(1,M/Math.max(cv.width,cv.height));if(k<1){const c=document.createElement('canvas');c.width=Math.round(cv.width*k);c.height=Math.round(cv.height*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cv,0,0,c.width,c.height);camFree(cv);cv=c}
   if(o)photoEdit(cv,kind,o.cb,o.onCancel)}
 async function camFocus(e){const C=CAM;if(!C||!camS||!C.caps)return;const fm=C.caps.focusMode||[];if(!fm.includes('single-shot')&&!fm.includes('continuous'))return;
-  const r=C.v.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(C.front)x=1-x;
+  const r=C.v.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
   const f=C.el.querySelector('.cam-focus');f.style.left=(e.clientX-r.left)+'px';f.style.top=(e.clientY-r.top)+'px';f.classList.remove('on');void f.offsetWidth;f.classList.add('on');
   try{await camS.getVideoTracks()[0].applyConstraints({advanced:[{pointsOfInterest:[{x,y}],focusMode:fm.includes('single-shot')?'single-shot':'continuous'}]})}catch(err){}}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cam]');if(!b||!CAM)return;const a=b.dataset.cam;
@@ -5968,11 +5991,18 @@ function autoFix(im){const w=im.width,h=im.height,c=document.createElement('canv
   let lo=Math.min(pct(.005),40),hi=Math.max(pct(.995),150);if(hi-lo<60){lo=0;hi=255}
   const av=cn?(sr+sg+sb)/(3*cn):128,gain=v=>cn&&v?Math.max(.88,Math.min(1.14,1+(av/(v/cn)-1)*.6)):1,gr=gain(sr),gg=gain(sg),gb=gain(sb);
   let ms=0;for(let k=0;k<256;k++)ms+=hist[k]*Math.max(0,Math.min(1,(k-lo)/(hi-lo)));ms/=tot||1;
-  const a=Math.max(0,Math.min(1.1,(.52-ms)*3.2));
+  const a=Math.max(0,Math.min(.8,(.52-ms)*2.6));
   const mk=g=>{const t=new Uint8ClampedArray(256);for(let k=0;k<256;k++){let v=Math.max(0,Math.min(1,(k*g-lo)/(hi-lo)));v+=a*v*(1-v)*(1-v);t[k]=Math.round(v*255)}return t};
   const LR=mk(gr),LG=mk(gg),LB=mk(gb),S=1.07;
-  for(let i=0;i<d.length;i+=4){const r=LR[d[i]],g=LG[d[i+1]],b=LB[d[i+2]],l=(r*77+g*150+b*29)>>8;d[i]=l+(r-l)*S;d[i+1]=l+(g-l)*S;d[i+2]=l+(b-l)*S}
-  x.putImageData(D,0,0);return c}
+  /* zones d'ombre : carte de la lumière autour de chaque point (image réduite puis agrandie en douceur) ; on éclaircit seulement là où c'est sombre */
+  let M=null;try{const sw=Math.max(8,Math.round(w/28)),sh=Math.max(8,Math.round(h/28)),sc=document.createElement('canvas');sc.width=sw;sc.height=sh;const sx=sc.getContext('2d');sx.imageSmoothingQuality='high';sx.drawImage(c,0,0,sw,sh);
+    const sd=sx.getImageData(0,0,sw,sh).data;let dk=0;for(let i=0;i<sd.length;i+=4)if(LG[(sd[i]*77+sd[i+1]*150+sd[i+2]*29)>>8]<110)dk++;
+    if(dk/(sw*sh)>.03){const bc=document.createElement('canvas');bc.width=w;bc.height=h;const bx=bc.getContext('2d',{willReadFrequently:true});bx.imageSmoothingEnabled=true;bx.imageSmoothingQuality='high';bx.drawImage(sc,0,0,w,h);M=bx.getImageData(0,0,w,h).data;bc.width=0}
+    sc.width=0}catch(e){M=null}
+  const FL=new Float32Array(256);for(let k=0;k<256;k++){const t=Math.max(0,(118-k)/118);FL[k]=1+.95*t*t*(3-2*t)}
+  for(let i=0;i<d.length;i+=4){let r=LR[d[i]],g=LG[d[i+1]],b=LB[d[i+2]];if(M){const f=FL[LG[(M[i]*77+M[i+1]*150+M[i+2]*29)>>8]];if(f>1.001){r*=f;g*=f;b*=f}}
+    const l=(r*77+g*150+b*29)/256;d[i]=l+(r-l)*S;d[i+1]=l+(g-l)*S;d[i+2]=l+(b-l)*S}
+  M=null;x.putImageData(D,0,0);return c}
 /* netteté légère, appliquée sur la photo finale */
 function peSharpen(c,amt){const w=c.width,h=c.height;if(w<3||h<3)return;const x=c.getContext('2d',{willReadFrequently:true}),D=x.getImageData(0,0,w,h),s=D.data,o=new Uint8ClampedArray(s),W4=w*4;
   for(let y=1;y<h-1;y++)for(let xx=1;xx<w-1;xx++){const i=(y*w+xx)*4;for(let k=i;k<i+3;k++){const bl=(s[k-4]+s[k+4]+s[k-W4]+s[k+W4]+4*s[k])/8;o[k]=s[k]+(s[k]-bl)*amt}}
