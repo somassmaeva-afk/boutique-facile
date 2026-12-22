@@ -779,7 +779,7 @@ body.ro-mode .tile,body.ro-mode [data-act=addline],body.ro-mode [data-act=askche
 img.ih-logo.ih-img{object-fit:contain;background:#fff;padding:2px;border:1px solid var(--line)}
 #cam{position:fixed;inset:0;z-index:9999;background:#05060d;color:#fff;overscroll-behavior:contain}#cam[hidden]{display:none}
 #cam .cam-in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}
-#cam .cam-bg{position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(34px) brightness(.42) saturate(1.3);pointer-events:none}
+#cam .cam-bg{position:absolute;inset:-6%;width:112%;height:112%;filter:blur(34px) brightness(.42) saturate(1.3);pointer-events:none}
 #cam .cam-view{position:relative;width:min(1000px,94vw);height:min(68vh,calc(94vw*.75));border-radius:26px;overflow:hidden;background:#000;box-shadow:0 30px 80px rgb(0 0 0/.55),0 0 0 1px rgb(255 255 255/.08);touch-action:manipulation}
 #cam video.cam-v{width:100%;height:100%;object-fit:cover;display:block}#cam.mir video{transform:scaleX(-1)}
 #cam .cam-fr{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:18px;box-shadow:0 0 0 200vmax rgb(4 5 14/.5);pointer-events:none;
@@ -2239,12 +2239,20 @@ const camMob=()=>/Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)||(navig
 async function camDevs(){try{return(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput'&&!camIsIR(d))}catch(e){return[]}}
 const camStopS=x=>{try{x&&x.getTracks().forEach(t=>t.stop())}catch(e){}};
 /* l'image arrive vraiment ? (certains pilotes Windows ouvrent la caméra mais n'envoient rien) */
-function camLive1(x,ms){return new Promise(r=>{const t=x.getVideoTracks()[0];if(!t||t.readyState!=='live'){r(false);return}const v=document.createElement('video');v.muted=true;v.playsInline=true;v.srcObject=x;let ok=false;
-  const end=y=>{if(ok)return;ok=true;clearTimeout(tm);v.srcObject=null;r(y)};const tm=setTimeout(()=>end(!!v.videoWidth),ms);v.onloadeddata=()=>end(!!v.videoWidth);v.play().catch(()=>{})})}
-/* ordinateur : 1080p à 30 images/s (les pilotes Windows décrochent souvent au-delà) ; téléphone : jusqu'à 4K ; puis sans exigence de taille */
-async function camTry(v){const big=camMob()?{width:{ideal:4096},height:{ideal:2160},frameRate:{ideal:30}}:{width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}};
-  for(const q of[{...v,...big},v]){let x=null;try{x=await navigator.mediaDevices.getUserMedia({video:q,audio:false})}catch(e){if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))throw e;if(CAM)CAM.err=e;continue}
-    if(await camLive1(x,3500))return x;camStopS(x)}return null}
+/* l'image arrive vraiment, et elle n'est pas toute noire ? (certains pilotes ouvrent la caméra mais n'envoient rien, ou du noir
+   à certaines définitions) → 'ok', 'noir' ou false. La vidéo d'essai est posée dans la page (invisible) : iPhone ne lit pas une vidéo hors de la page */
+function camLive1(x,ms){return new Promise(r=>{const t=x.getVideoTracks()[0];if(!t||t.readyState!=='live'){r(false);return}const v=document.createElement('video');v.muted=true;v.playsInline=true;v.setAttribute('playsinline','');
+  v.style.cssText='position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0;pointer-events:none';document.body.appendChild(v);v.srcObject=x;
+  const c=document.createElement('canvas');c.width=32;c.height=24;const g=c.getContext('2d',{willReadFrequently:true});let done=false,seen=false;
+  const end=y=>{if(done)return;done=true;clearTimeout(tm);clearInterval(iv);v.pause();v.srcObject=null;v.remove();r(y)};
+  const iv=setInterval(()=>{if(!v.videoWidth)return;seen=true;try{g.drawImage(v,0,0,32,24);const d=g.getImageData(0,0,32,24).data;let mx=0;for(let i=0;i<d.length;i+=4){const l=d[i]+d[i+1]+d[i+2];if(l>mx)mx=l}if(mx>45)end('ok')}catch(e){end('ok')}},200);
+  const tm=setTimeout(()=>end(seen?'noir':false),ms);v.play().catch(()=>{})})}
+/* ordinateur : 1080p à 30 images/s (les pilotes Windows décrochent souvent au-delà) ; téléphone : jusqu'à 4K, puis 1080p ; puis sans exigence de taille */
+/* Android (ImageCapture) : aperçu en 1080p, la photo est prise ensuite en pleine définition du capteur (takePhoto). Sur plusieurs Android,
+   un aperçu 4K reste NOIR à l'écran alors que la caméra filme bien : on ne demande plus la 4K pour l'aperçu. iPhone (sans ImageCapture) : 4K puis 1080p */
+async function camTry(v){const HD={width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}},Q=camMob()&&!window.ImageCapture?[{width:{ideal:4096},height:{ideal:2160},frameRate:{ideal:30}},HD]:[HD];
+  const L0=[...Q.map(z=>({...v,...z})),v];for(let k=0;k<L0.length;k++){const q=L0[k];let x=null;try{x=await navigator.mediaDevices.getUserMedia({video:q,audio:false})}catch(e){if(e&&(e.name==='NotAllowedError'||e.name==='SecurityError'))throw e;if(CAM)CAM.err=e;continue}
+    const ok=await camLive1(x,3000);if(ok==='ok')return x;camStopS(x);if(ok==='noir'){if(CAM)CAM.black=1;if(k<L0.length-1)k=L0.length-2}}return null}/* noir en haute définition : on essaie tout de suite sans exigence de taille */
 async function camStream(want){const C=CAM;let s=null;const sv=lsJ(CAM_K,null),svId=sv&&sv.m?sv.id:'';
   if(want)s=await camTry({deviceId:{exact:want}});
   else{if(svId)s=await camTry({deviceId:{exact:svId}});if(!s)s=await camTry({facingMode:{ideal:'environment'}})}
@@ -2254,12 +2262,14 @@ async function camStream(want){const C=CAM;let s=null;const sv=lsJ(CAM_K,null),s
   if(s&&!want&&!svId){const st=s.getVideoTracks()[0].getSettings?.()||{},back=C.devs.find(camIsBack);
     if(st.facingMode!=='environment'&&back&&back.deviceId&&back.deviceId!==st.deviceId){camStopS(s);s=await camTry({deviceId:{exact:back.deviceId}});if(!s&&st.deviceId)s=await camTry({deviceId:{exact:st.deviceId}})}}
   /* rien ne s'ouvre : on essaie chaque caméra une par une, l'arrière d'abord */
-  if(!s)for(const d of[...C.devs].sort((a,b)=>camIsBack(b)-camIsBack(a))){if(!d.deviceId||d.deviceId===want)continue;s=await camTry({deviceId:{exact:d.deviceId}});if(s)break}
+  if(!s&&!(C.black&&C.devs.length<2))for(const d of[...C.devs].sort((a,b)=>camIsBack(b)-camIsBack(a))){if(!d.deviceId||d.deviceId===want)continue;s=await camTry({deviceId:{exact:d.deviceId}});if(s)break}
+  /* toutes les caméras donnent du noir (cache sur l'objectif, touche caméra du clavier…) : on l'ouvre quand même, le message explique quoi faire */
+  if(!s&&C.black)try{s=await navigator.mediaDevices.getUserMedia({video:want?{deviceId:{exact:want}}:{facingMode:{ideal:'environment'}},audio:false})}catch(e){}
   return s}
 function camOpen(o){o=o||{kind:'prod',cb:d=>{const h=$('#f_img'),pv=$('#imgPrev');if(h)h.value=d;if(pv)pv.innerHTML=`<img src="${d}" alt="">`;toast(L('Photo ajoutée au produit.'))}};
   camClose();const kind=o.kind||'item',r=o.ratio||(PE_KIND[kind]&&PE_KIND[kind].ratios[0][1])||1;
   let c=$('#cam');if(!c){c=document.createElement('div');c.id='cam';document.body.appendChild(c)}
-  c.innerHTML=`<div class="cam-in" role="dialog" aria-modal="true" aria-label="${esc(L('Prendre une photo'))}"><video class="cam-bg" playsinline muted aria-hidden="true"></video>
+  c.innerHTML=`<div class="cam-in" role="dialog" aria-modal="true" aria-label="${esc(L('Prendre une photo'))}"><canvas class="cam-bg" width="48" height="36" aria-hidden="true"></canvas>
    <div class="cam-view"><video class="cam-v" playsinline autoplay muted></video>
     <div class="cam-fr" aria-hidden="true"><span class="k1"></span><span class="k2"></span><span class="k3"></span><span class="k4"></span></div>
     <div class="cam-fx" aria-hidden="true"></div><div class="cam-focus" aria-hidden="true"></div>
@@ -2285,7 +2295,7 @@ async function camGo(want){const C=CAM;if(!C)return;camStop();C.el.querySelector
   C.front=front;C.el.classList.toggle('mir',!!front);
   C.el.querySelector('.cam-name').textContent=dv&&dv.label?dv.label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i,''):(st.facingMode==='environment'?L('Caméra arrière'):L('Caméra'));
   C.el.querySelectorAll('[data-cam="switch"]').forEach(b=>b.hidden=C.devs.length<2);
-  C.v.srcObject=s;C.bg.srcObject=s;await C.v.play().catch(()=>{});C.bg.play().catch(()=>{});
+  C.v.srcObject=s;await C.v.play().catch(()=>{});
   const caps=t.getCapabilities?.()||{};C.caps=caps;C.torch=false;
   C.el.querySelector('[data-cam="torch"]').hidden=!caps.torch;
   const z=C.el.querySelector('.cam-zoom');if(caps.zoom&&caps.zoom.max>caps.zoom.min){const zi=z.querySelector('input');zi.min=caps.zoom.min;zi.max=Math.min(caps.zoom.max,caps.zoom.min*8);zi.step=caps.zoom.step||.1;zi.value=st.zoom||caps.zoom.min;z.querySelector('.cam-zv').textContent=(+zi.max).toFixed(0)+'×';z.hidden=false}else z.hidden=true;
@@ -2301,9 +2311,12 @@ function camFit(){const C=CAM;if(!C)return;const vw=C.el.querySelector('.cam-vie
 addEventListener('resize',camFit);
 /* conseils en direct : trop sombre, ça bouge, ou c’est bon */
 function camLive(){const C=CAM;if(!C)return;const cv=document.createElement('canvas');cv.width=48;cv.height=36;const x=cv.getContext('2d',{willReadFrequently:true});let prev=null,calm=0;
-  C.tm=setInterval(()=>{if(CAM!==C||!C.v.videoWidth||C.busy)return;x.drawImage(C.v,0,0,48,36);const d=x.getImageData(0,0,48,36).data;let s=0,df=0;const cur=new Uint8Array(48*36);
+  let dark=0;const bg=C.bg&&C.bg.getContext&&C.bg.getContext('2d');
+  C.tm=setInterval(()=>{if(CAM!==C||!C.v.videoWidth||C.busy)return;x.drawImage(C.v,0,0,48,36);if(bg&&innerWidth>=700)bg.drawImage(cv,0,0);const d=x.getImageData(0,0,48,36).data;let s=0,df=0;const cur=new Uint8Array(48*36);
     for(let i=0,j=0;i<d.length;i+=4,j++){const l=(d[i]*77+d[i+1]*150+d[i+2]*29)>>8;cur[j]=l;s+=l;if(prev)df+=Math.abs(l-prev[j])}
     const m=s/cur.length,mv=prev?df/cur.length:0;prev=cur;
+    /* image toute noire pendant plus de 2 secondes : la caméra n'envoie rien */
+    if(m<6){if(++dark>=4){camHint(C.devs.length>1?L('Écran noir : la caméra n’envoie pas d’image. Ouvrez le cache de l’objectif ou la touche caméra du clavier, ou touchez 🔄 pour changer de caméra.'):L('Écran noir : la caméra n’envoie pas d’image. Ouvrez le cache de l’objectif ou la touche caméra du clavier, ou touchez « Importer ».'));return}}else dark=0;
     if(m<50)camHint(C.caps&&C.caps.torch&&!C.torch?L('Trop sombre : allumez la lampe 🔦 ou rapprochez-vous de la lumière.'):L('Trop sombre : rapprochez-vous d’une fenêtre ou d’une lampe.'));
     else if(m>235)camHint(L('Trop de lumière : évitez le soleil direct.'));
     else if(mv>14){calm=0;camHint(L('Ne bougez pas…'))}
@@ -2312,20 +2325,25 @@ function camGrab(v){const c=document.createElement('canvas');c.width=v.videoWidt
 /* netteté : variance du laplacien sur une version réduite (même taille pour comparer) */
 function camSharp(src){const W=480,H=Math.max(1,Math.round(W*src.height/src.width)),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(src,0,0,W,H);
   const d=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);for(let i=0,j=0;j<g.length;i+=4,j++)g[j]=d[i]*.3+d[i+1]*.59+d[i+2]*.11;
-  let s=0,s2=0,n=0;for(let y=1;y<H-1;y++)for(let xx=1;xx<W-1;xx++){const k=y*W+xx,l=4*g[k]-g[k-1]-g[k+1]-g[k-W]-g[k+W];s+=l;s2+=l*l;n++}const mu=s/n;return s2/n-mu*mu}
+  let s=0,s2=0,n=0;for(let y=1;y<H-1;y++)for(let xx=1;xx<W-1;xx++){const k=y*W+xx,l=4*g[k]-g[k-1]-g[k+1]-g[k-W]-g[k+W];s+=l;s2+=l*l;n++}const mu=s/n;camFree(c);return s2/n-mu*mu}
 async function camBlobCv(b){const bm=await createImageBitmap(b);const c=document.createElement('canvas');c.width=bm.width;c.height=bm.height;c.getContext('2d').drawImage(bm,0,0);bm.close&&bm.close();return c}
 async function camTake(){const C=CAM;if(!C||C.busy)return;const v=C.v;if(!v.videoWidth){toast(L('Patientez, la caméra démarre…'));return}
   C.busy=true;C.el.classList.add('shoot');setTimeout(()=>C.el.classList.remove('shoot'),260);camHint(L('Ne bougez pas…'));
   try{const fr=[];for(let k=0;k<3;k++){fr.push(camGrab(v));if(k<2)await new Promise(r=>setTimeout(r,120))}
     const sc=fr.map(camSharp);let bi=sc.indexOf(Math.max(...sc)),best=fr[bi],bs=sc[bi];
     /* photo pleine définition du capteur quand le navigateur la donne (souvent plus grande que la vidéo) */
-    if(C.ic&&!C.front){try{const pc=await Promise.race([C.ic.getPhotoCapabilities().catch(()=>null),new Promise(r=>setTimeout(()=>r(null),1200))]),mw=pc&&pc.imageWidth&&pc.imageWidth.max;
+    if(C.ic&&!C.front){try{const pc=await Promise.race([C.ic.getPhotoCapabilities().catch(()=>null),new Promise(r=>setTimeout(()=>r(null),2000))]),mw=pc&&pc.imageWidth&&pc.imageWidth.max;
       if(mw&&mw>v.videoWidth*1.15){const tp=(p,ms)=>Promise.race([p,new Promise((_,j)=>setTimeout(()=>j(new Error('lent')),ms))]);/* sur certains ordinateurs, takePhoto ne répond jamais */
-      const ph=await camBlobCv(await tp(C.ic.takePhoto({imageWidth:mw}),2500));const ps=camSharp(ph);if(ps>=bs*.7){best=ph;bs=ps}}}catch(e){}}
+      const ph=await camBlobCv(await tp(C.ic.takePhoto({imageWidth:mw}),4500));const ps=camSharp(ph);if(ps>=bs*.7){best=ph;bs=ps}}}catch(e){}}
+    fr.forEach(f=>{if(f!==best)camFree(f)});
     if(CAM!==C)return;
     if(bs<14){C.busy=false;C.last=best;camHint('');camMsg(L('La photo semble floue. Tenez l’appareil bien droit, à 30 cm de l’article, puis reprenez.'),`<div class="cam-mb"><button type="button" class="btn" data-cam="keep">${esc(L('Garder quand même'))}</button><button type="button" class="btn hot" data-cam="again">${esc(L('Reprendre'))}</button></div>`);return}
     camDone(best)}finally{if(CAM===C&&!C.last)C.busy=false}}
-function camDone(cv){const o=CAM&&CAM.o,kind=CAM&&CAM.kind;camClose();if(o)photoEdit(cv,kind,o.cb,o.onCancel)}
+const camFree=c=>{try{if(c&&c.getContext){c.width=0;c.height=0}}catch(e){}};
+function camDone(cv){const o=CAM&&CAM.o,kind=CAM&&CAM.kind;camClose();
+  /* au plus 3840 px (4K) : au-delà, iPhone et petits téléphones manquent de mémoire et l'image s'affiche noire */
+  const M=3840,k=Math.min(1,M/Math.max(cv.width,cv.height));if(k<1){const c=document.createElement('canvas');c.width=Math.round(cv.width*k);c.height=Math.round(cv.height*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cv,0,0,c.width,c.height);camFree(cv);cv=c}
+  if(o)photoEdit(cv,kind,o.cb,o.onCancel)}
 async function camFocus(e){const C=CAM;if(!C||!camS||!C.caps)return;const fm=C.caps.focusMode||[];if(!fm.includes('single-shot')&&!fm.includes('continuous'))return;
   const r=C.v.getBoundingClientRect();let x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;if(C.front)x=1-x;
   const f=C.el.querySelector('.cam-focus');f.style.left=(e.clientX-r.left)+'px';f.style.top=(e.clientY-r.top)+'px';f.classList.remove('on');void f.offsetWidth;f.classList.add('on');
