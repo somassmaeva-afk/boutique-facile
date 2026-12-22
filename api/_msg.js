@@ -24,7 +24,7 @@ const J=(x,d)=>{try{const v=JSON.parse(x);return v==null?d:v}catch(e){return d}}
 const DEF={on:true,call:true,video:true,hide:false,pers:false,pv:true};
 const cfg=()=>({...DEF,...(isO(L.moneyNow().msg)?L.moneyNow().msg:{})});
 const hide=()=>{const C=cfg();return!!(C.on&&C.hide)};
-const TTL=String(180*86400),RING=45,CALL_EX='7200';
+const TTL=String(180*86400),RING=45,CALL_EX='86400';
 const SID=/^[\w-]{4,40}$/,CID=/^c[0-9a-f]{12}$/,CAL=/^[0-9a-f]{24}$/;
 const TK={id:()=>process.env.CLOUDFLARE_TURN_KEY_ID||'',tok:()=>process.env.CLOUDFLARE_TURN_API_TOKEN||''};
 const turnOn=()=>!!(TK.id().trim()&&TK.tok().trim());
@@ -99,7 +99,7 @@ async function sweep(){if(!MD.on()||!(await L.kv1('SET','bf:msgsw','1','NX','EX'
 /* ---------- appels ---------- */
 let ICE=null;
 async function ice(){const stun={urls:['stun:stun.cloudflare.com:3478','stun:stun.l.google.com:19302']};if(!turnOn())return[stun];if(ICE&&Date.now()-ICE.t<30*6e4)return ICE.v;
-  try{const r=await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/'+encodeURIComponent(TK.id().trim())+'/credentials/generate-ice-servers',{method:'POST',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+TK.tok().trim(),'Content-Type':'application/json'},body:JSON.stringify({ttl:10800})});
+  try{const r=await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/'+encodeURIComponent(TK.id().trim())+'/credentials/generate-ice-servers',{method:'POST',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+TK.tok().trim(),'Content-Type':'application/json'},body:JSON.stringify({ttl:86400})});
     if(!r.ok)throw new Error('turn '+r.status);const j=await r.json(),v=(Array.isArray(j.iceServers)?j.iceServers:[j.iceServers]).filter(isO);ICE={t:Date.now(),v};return v}catch(e){console.error('turn',e&&e.message);return[stun]}}
 const callOf=async id=>{if(!CAL.test(String(id||'')))return null;const c=hOf(await L.kv1('HGETALL','bf:call:'+id));return c.cv?c:null};
 /* fin d'un appel : une seule fois, gardée comme trace dans la conversation */
