@@ -9,8 +9,11 @@ self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;c
   if(r.mode==='navigate'){const app=u.pathname==='/'||u.pathname==='/index.html'||u.pathname==='/pro',key=app?'/':u.pathname,direct=u.pathname==='/reunion';/* une réunion a besoin d'internet : jamais une ancienne page, même si le réseau est lent */
     const net=fetch(r).then(res=>{if(res.ok&&/text\/html/.test(res.headers.get('content-type')||'')){const cp=res.clone();caches.open(V).then(c=>c.put(key,cp))}return res});
     e.waitUntil(net.then(()=>{},()=>{}));
+    /* réseau lent : l'ancienne copie a été montrée ; quand la nouvelle arrive, la page propose de se mettre à jour */
+    let old='';const ver=x=>x.headers.get('etag')||x.headers.get('last-modified')||'';
+    e.waitUntil(net.then(async res=>{if(!res.ok||!old||!ver(res)||ver(res)===old)return;const c=await self.clients.get(e.resultingClientId);if(c)c.postMessage({t:'new'})}).catch(()=>{}));
     e.respondWith(caches.match(key).then(m=>{if(direct)return net.catch(()=>m||caches.match('/'));if(!m)return net.catch(()=>caches.match('/'));
-      return Promise.race([net.then(res=>res.ok?res:m,()=>m),new Promise(ok=>setTimeout(()=>ok(m),2500))])}));return}
+      return Promise.race([net.then(res=>res.ok?res:m,()=>m),new Promise(ok=>setTimeout(()=>{old=ver(m);ok(m)},2500))])}));return}
   if(u.origin===location.origin||/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)){e.respondWith(caches.match(r).then(m=>m||fetch(r).then(res=>{if(res.ok||res.type==='opaque'){const cp=res.clone();caches.open(V).then(c=>c.put(r,cp))}return res})))}});
 /* alertes envoyées par le serveur : affichées même application fermée, avec le son et la vibration du téléphone
    shop : boutique (nouvelle commande, rappel, retard) · cour : livreur (nouvelle course) · cli : client (sa commande avance) */

@@ -5729,7 +5729,7 @@ navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',e=>{
 /* ---------- messagerie et appels (messages.js) : clients et livreurs, avec trace dans l'application ---------- */
 const bfB=(cv,n,r,lab,only)=>!SYNC_OK()||!shop.sk?'':window.BFM&&BFM.ready?BFM.btns(cv,n,r,lab,only):`<div data-bfb="${esc(JSON.stringify([cv,n,r,lab||'',only?1:0]))}"></div>`;
 Object.assign(D,{'Écrire au client':'Message the customer','Écrire au livreur':'Message the courier'});
-document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'p',creds:()=>stage==='app'&&shop&&shop.sk&&SYNC_OK()?{k:shop.sk}:null,name:()=>shop.name,uid:()=>user?user.id:'',pushOn:async()=>almPushOn(false),busy:()=>mkOpen().length>0,
+document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'p',creds:()=>stage==='app'&&shop&&shop.sk&&SYNC_OK()?{k:shop.sk}:null,name:()=>shop.name,uid:()=>user?user.id:'',pushOn:async()=>almPushOn(false),auto:()=>localStorage.getItem(almPK())!=='0',busy:()=>mkOpen().length>0,
   contacts:()=>[...mkOpen().slice().reverse().map(o=>({cv:shop.id+'|'+o.id+'|cb',n:(o.client&&o.client.name)||'Client',r:'m',no:o.no})),...mkCours().map(c=>({cv:shop.id+'|-|bl:'+c.id,n:c.name,r:'c'}))],mount:b=>{const a=document.querySelector('.topin .hd-x');b.hidden=true;a.parentNode.insertBefore(b,a)}})});
 /* super administrateur : réglages, relais des appels, conversations signalées et messages d'une commande en litige */
 let MSA=null;
