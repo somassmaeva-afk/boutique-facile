@@ -41,6 +41,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(typeof a==='string'&&a.startsWith('v_'))return await require('./video.js').admin(a,b,res);
     /* messagerie et appels : réglages, conversations signalées */
     if(typeof a==='string'&&a.startsWith('ms_'))return await require('./_msg.js').admin(a,b,res);
+    /* réunions vidéo : réglages, consommation, salles ouvertes */
+    if(typeof a==='string'&&a.startsWith('mt_'))return await require('./_meet.js').admin(a,b,res);
     /* marchés : propositions des commerçants à valider, corrections, ajouts et retraits */
     if(typeof a==='string'&&a.startsWith('p_')){const PL=require('./_places.js'),drop=()=>L.kv1('DEL','bf:places:c');
       const rd=async(K,id)=>{try{return JSON.parse(await L.kv1('HGET',K,id)||'null')}catch(e){return null}};

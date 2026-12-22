@@ -40,7 +40,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   /* rappels des alertes : appelé toutes les 5 minutes par la tâche planifiée (sans effet s'il a tourné il y a moins de 2 minutes) */
-  if(String((req.query&&req.query.a)||'')==='tick'||(req.method==='POST'&&L.body(req).a==='tick')){try{return L.ok(res,await AL.tick())}catch(e){return L.err(res,500,'server')}}
+  if(String((req.query&&req.query.a)||'')==='tick'||(req.method==='POST'&&L.body(req).a==='tick')){try{await require('./_meet.js').sweep()}catch(e){console.error('reunion',e&&e.message)}try{return L.ok(res,await AL.tick())}catch(e){return L.err(res,500,'server')}}
   /* photo d'un livreur (affichée au client pendant le suivi et à la boutique) */
   if(req.method==='GET'&&String((req.query&&req.query.a)||'')==='cph'){try{const id=String(req.query.id||'');if(!/^c[0-9a-f]{12}$/.test(id))return L.err(res,400,'id');const d=await L.kv1('GET','bf:cph:'+id);const m=String(d||'').match(IMG_RE);if(!m)return L.err(res,404,'img');
     const buf=Buffer.from(m[2],'base64');res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, immutable');res.end(buf);return}catch(e){return L.err(res,500,'server')}}
@@ -101,6 +101,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a.startsWith('ms_'))return await require('./_msg.js').act(a,b,req,res);
     /* contacts entre toutes les personnes : numéro vérifié, demandes, blocage */
     if(a.startsWith('mp_'))return await require('./_pers.js').act(a,b,req,res);
+    /* réunions vidéo à plusieurs (page /reunion) */
+    if(a.startsWith('mt_')){try{return await require('./_meet.js').act(a,b,req,res)}catch(e){if(e&&(e.cf||['cf','kit'].includes(e.message)))return L.err(res,503,'cf');throw e}}
     /* ---------- livreur ---------- */
     if(a==='vapid'){const V=await PU.vapid();return L.ok(res,{key:V.pub})}
     if(['login','list','take','deliver','fail','ok','no','arrive','avail','pos','psub','orep','prof','vers','grp','cw','cwtop','cwpay','csig','linv'].includes(a)){
