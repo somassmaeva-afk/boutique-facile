@@ -65,7 +65,7 @@ async function tick(force){await L.money().catch(()=>{});
   const trial=!!process.env.VERCEL_ENV&&process.env.VERCEL_ENV!=='production';
   if(!force&&!(await L.kv1('SET',trial?'bf:tick:essai':'bf:tick','1','NX','EX','110')))return{skip:1};
   /* rapport du soir des patrons qui l'ont demandé (une fois par jour, à l'heure choisie) */
-  let rep=0;if(!trial){try{rep=await require('./_plus.js').reports()}catch(e){}}
+  let rep=0;if(!trial){try{rep=await require('./_plus.js').reports()}catch(e){}/* argent protégé : date d'envoi vue par le serveur, libération au bout du délai */try{await require('./_esc.js').sweep()}catch(e){}}
   const ids=(await L.kv1('HKEYS','bf:mk:idx'))||[];if(!ids.length)return{shops:0,rep};
   const recs=await L.kv1('HMGET','bf:shops',...ids)||[],shops=[];
   /* version d'essai (lien de test) : seules les boutiques d'essai reçoivent les rappels, jamais les vraies boutiques */
