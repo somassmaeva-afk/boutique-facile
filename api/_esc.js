@@ -4,7 +4,9 @@
    - 15 jours (réglable) après la remise au transporteur, sans problème signalé par le client.
    Si la boutique refuse la commande, ou si un problème est signalé, le super administrateur décide : verser à la boutique ou rembourser le client.
    L'argent est envoyé à la main par le super administrateur (Mobile Money), comme les gains des créateurs ; la référence est gardée.
-   bf:esc (hash) « boutique|commande » → {sid, oid, no, amt, tx, ref, st, t, pt (payé), at (remis au transporteur), rt, how, why, vref, lit, shop, stel, cli}
+   bf:esc (hash) « boutique|commande » → {sid, oid, no, amt, tx, ref, st, t, pt (payé), at (remis au transporteur), rt, how, why, vref, lit, shop, stel, cli,
+             tkh (empreinte du code secret du client, notée au paiement), seen (date où le serveur a vu l'envoi pour la première fois)}
+   Les commandes sont modifiables par la boutique : pour l'argent, seuls bf:esc et bf:disp font foi.
    st : att (paiement lancé) · held (payé, argent gardé) · rel (à verser à la boutique) · paid (versé à la boutique) · back (à rembourser) · refd (remboursé)
    bf:vf (hash) : comptes vérifiés par le super administrateur (boutique ou créateur) → {t, n (note)} */
 const L=require('./_lib.js');
@@ -44,7 +46,7 @@ async function start(q,req,res,X){if(req.method!=='POST')return L.err(res,405,'m
   const origin=(/^localhost(:\d+)?$/.test(host)?'http':'https')+'://'+host;
   const sh=s(d.T.shop.name||d.r.name,80);let j;
   try{j=await require('./_fedapay.js').startOrder({sid,oid,no:s(o.no,20),amt,shop:sh},origin)}catch(e){return L.err(res,502,'fedapay')}
-  await put({sid,oid,no:s(o.no,20),amt,tx:j.tx,st:'att',t:Date.now(),shop:sh,stel:s(d.r.tel||'',40),cli:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30)}});
+  await put({sid,oid,no:s(o.no,20),amt,tkh:o.tkh,tx:j.tx,st:'att',t:Date.now(),shop:sh,stel:s(d.r.tel||'',40),cli:{name:s(o.client&&o.client.name,60),tel:s(o.client&&o.client.tel,30)}});
   return L.ok(res,{url:j.url})}
 /* FedaPay a confirmé le paiement (appelé une seule fois par api/_fedapay.js) */
 async function paid(rec,tx){const k=K(rec.sid,rec.oid),now=Date.now();const e=await get(k)||{sid:rec.sid,oid:rec.oid,no:s(rec.no,20),amt:rec.amt,t:rec.t,shop:'',stel:'',cli:{}};
@@ -55,8 +57,8 @@ async function paid(rec,tx){const k=K(rec.sid,rec.oid),now=Date.now();const e=aw
 /* client : « J'ai reçu mon colis » → l'argent est libéré pour la boutique */
 async function recv(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');if(await L.limited('erecv:'+ipOf(req),30,3600))return L.err(res,429,'too_many');
   const sid=String(q.id||''),oid=String(q.o||''),tk=String(q.tk||'');if(!ID_RE.test(sid)||!ID_RE.test(oid)||!TK_RE.test(tk))return L.err(res,400,'bad');
-  const{o}=await orderOf(sid,oid);if(!o||!L.same(o.tkh||'',L.sha(tk)))return L.err(res,404,'order');
-  const e=await get(K(sid,oid));if(!e||e.st!=='held')return L.err(res,409,'state');if(!['livraison','remise','livree'].includes(o.st))return L.err(res,409,'state');
+  const{o}=await orderOf(sid,oid),e=await get(K(sid,oid));if(!o||!L.same((e&&e.tkh)||o.tkh||'',L.sha(tk)))return L.err(res,404,'order');
+  if(!e||e.st!=='held')return L.err(res,409,'state');if(!SHIPPED.includes(o.st))return L.err(res,409,'state');
   e.st='rel';e.rt=Date.now();e.how='client';await put(e);await mirror(e,x=>step(x,'recu','client','Colis reçu : argent libéré pour la boutique'));
   await toShop(sid,{title:'✅ Colis '+e.no+' reçu par le client',body:'Votre argent ('+fmt(e.amt)+') est libéré : Boutique Facile vous l’envoie par Mobile Money.',tag:'e-'+oid});
   return L.ok(res,{esc:{st:e.st,amt:e.amt,rt:e.rt}})}
@@ -65,16 +67,23 @@ async function decorate(sid,out,country){const ex=out.filter(o=>o&&o.mode==='exp
   if(on(country||''))out.forEach(o=>{if(o&&o.mode==='expe'){o.epay=1;if(must){o.emust=1;if(o.ship)o.ship.pay=''}}});
   if(T.cfg().pnum){const pn=await T.payNum(sid);out.forEach(o=>{if(o&&!o.emust)o.pnum=pn})}if(!ex.length)return;
   const v=await L.kv1('HMGET','bf:esc',...ex.map(o=>K(sid,o.id)))||[];ex.forEach((o,i)=>{try{const e=JSON.parse(v[i]||'null');if(e&&e.st!=='att')o.esc={st:e.st,amt:e.amt,pt:e.pt||0,rt:e.rt||0,d:hold()}}catch(x){}})}
+const SHIPPED=['livraison','remise','livree'];
 /* passage régulier : libère l'argent 15 jours après l'envoi sans problème, signale les commandes refusées à rembourser */
 async function sweep(force){if(!force&&!(await L.kv1('SET','bf:escsw','1','NX','EX','600')))return 0;
-  const all=await L.kv1('HGETALL','bf:esc')||[],now=Date.now(),D=hold()*L.DAY;let n=0;
+  const[all0,dl]=await L.pipe([['HGETALL','bf:esc'],['HGETALL','bf:disp']]),all=all0||[],now=Date.now(),D=hold()*L.DAY,DP={};let n=0;
+  for(let i=0;i<(dl||[]).length;i+=2){try{DP[dl[i]]=JSON.parse(dl[i+1])}catch(x){DP[dl[i]]={st:'ouvert'}}}
   for(let i=0;i<all.length;i+=2){let e;try{e=JSON.parse(all[i+1])}catch(x){continue}if(!isO(e))continue;
     if(e.st==='att'){if(now-(+e.t||0)>7*L.DAY)await L.kv1('HDEL','bf:esc',all[i]);continue}
     if(e.st!=='held')continue;const{o}=await orderOf(e.sid,e.oid);if(!o)continue;const S=isO(o.ship)?o.ship:{};let ch=false;
-    if(+S.at&&e.at!==+S.at){e.at=+S.at;ch=true}
-    const lit=!!(o.disp&&o.disp.st==='ouvert');if(!!e.lit!==lit){e.lit=lit?1:0;ch=true}
+    if(!e.tkh&&o.tkh){e.tkh=o.tkh;ch=true}
+    /* délai de libération : compté à partir du moment où le serveur a vu l'envoi, jamais avant */
+    if(+S.at&&!e.seen){e.seen=e.at?Math.max(+e.at,+e.pt||0):now;ch=true}
+    if(!+S.at&&(e.seen||e.at)){delete e.seen;delete e.at;ch=true}
+    const at=+S.at?Math.max(+S.at,e.seen):0;if(at&&e.at!==at){e.at=at;ch=true}
+    /* problème signalé : le registre des problèmes fait foi, la commande ne sert qu'à défaut */
+    const dp=DP[K(e.sid,e.oid)],lit=dp?dp.st==='ouvert':!!(o.disp&&o.disp.st==='ouvert');if(!!e.lit!==lit){e.lit=lit?1:0;ch=true}
     if(o.st==='refusee'||(o.st==='nouvelle'&&now-(+o.t||0)>2*L.DAY)){e.st='back';e.rt=now;e.why=o.st==='refusee'?'Commande refusée par la boutique'+(o.why?' : '+s(o.why,100):''):'Commande jamais acceptée par la boutique';await put(e);await mirror(e);n++;continue}
-    if(!lit&&+S.at&&now-S.at>D){e.st='rel';e.rt=now;e.how='auto';await put(e);await mirror(e,x=>step(x,'recu','Boutique Facile',hold()+' jours après l’envoi sans problème : argent libéré'));
+    if(!lit&&at&&SHIPPED.includes(o.st)&&now-at>D){e.st='rel';e.rt=now;e.how='auto';await put(e);await mirror(e,x=>step(x,'recu','Boutique Facile',hold()+' jours après l’envoi sans problème : argent libéré'));
       await toShop(e.sid,{title:'✅ Commande '+e.no+' : argent libéré',body:fmt(e.amt)+' vous seront envoyés par Mobile Money.',tag:'e-'+e.oid});n++;continue}
     if(ch)await put(e)}
   return n}
