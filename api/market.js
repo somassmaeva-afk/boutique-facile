@@ -111,7 +111,7 @@ async function account(a,q,req,res){
   if(a==='treset2'){if(req.method!=='POST')return L.err(res,405,'method');const dg=String(q.tel||'').replace(/\D/g,'').replace(/^00/,''),e='tel:'+dg,pin=String(q.pin||''),c=String(q.code||'').trim();
     if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const K='bf:mkrst:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}if(!r)return L.err(res,410,'expired');
     if(r.n>=5){await L.kv1('DEL',K);return L.err(res,410,'expired')}if(!L.same(r.h,L.sha('rst:'+c))){r.n++;await L.kv1('SET',K,JSON.stringify(r),'EX','900');return L.err(res,401,'code')}
-    const salt=L.rnd(8);await L.pipe([['SET','bf:mkpin:'+L.sha(e),JSON.stringify({s:salt,h:L.pwHash(pin,salt),t:Date.now()})],['SET','bf:mkrsto:'+L.sha(e),String(Date.now()),'EX',String(30*86400)],['DEL',K],['DEL','bf:rl:mktf:'+L.sha(e)],['HDEL','bf:rstq',dg]]);
+    const salt=L.rnd(8);await L.pipe([['SET','bf:mkpin:'+L.sha(e),JSON.stringify({s:salt,h:L.pwHash(pin,salt),t:Date.now()})],['SET','bf:mkrsto:'+L.sha(e),String(Date.now()),'EX',String(30*86400)],['DEL',K],['DEL','bf:rl:mktf:'+L.sha(e)],['HDEL','bf:rstq',dg]]);try{await require('./_pers.js').reset(e)}catch(x){console.error('pers',x&&x.message)}
     const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);const u=addOrd(await getUser(e),q.orders);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
   if(a==='login'){if(req.method!=='POST')return L.err(res,405,'method');if(!mailOk())return L.err(res,503,'mail');const e=emailOf(q.email);if(!e)return L.err(res,400,'email');
     const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkl:'+ip,20,3600)||await L.limited('mkle:'+L.sha(e),5,3600))return L.err(res,429,'too_many');
@@ -126,7 +126,7 @@ async function account(a,q,req,res){
   const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');
   if(a==='me'){const u=await getUser(e);return L.ok(res,{user:pubUser(u)})}
   if(a==='mesave'){if(req.method!=='POST')return L.err(res,405,'method');const u=addOrd(await getUser(e),q.orders);if(isO(q.prof)){u.name=s(q.prof.name,60);u.tel=s(q.prof.tel,30).replace(/[^\d+ ]/g,'');u.adr=s(q.prof.adr,160)}if(Array.isArray(q.fav))u.fav=cleanFav(q.fav);if(Array.isArray(q.fol))u.fol=cleanFol(q.fol);await putUser(e,u);return L.ok(res,{user:pubUser(u)})}
-  if(a==='logout'){await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
+  if(a==='logout'){try{await require('./_pers.js').out(q.ses,q.ep)}catch(x){}await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
   return L.err(res,400,'action')}
 const ACC=['cfg','login','verify','me','mesave','logout','tlogin','treset1','treset2'];
 /* ---------- parrainage client (api/_ref.js) : code d'invitation et amis invités ---------- */
