@@ -34,6 +34,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(['sf_tget','sf_tcfg','sf_bladd','sf_bldel','sf_lift'].includes(a))return await require('./_trust.js').admin(a,b,res);
     if(typeof a==='string'&&a.startsWith('sf_k'))return await require('./_kyc.js').admin(a,b,res);
     if(typeof a==='string'&&a.startsWith('sf_'))return await require('./_esc.js').admin(a,b,res);
+    /* conducteurs et courses de A à B : dossiers, tarifs, urgences (api/_ride.js) */
+    if(typeof a==='string'&&a.startsWith('sr_'))return await require('./_ride.js').admin(a,b,res);
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     /* vidéos du Marché : mises en avant, modération, tarifs */
     if(typeof a==='string'&&a.startsWith('v_'))return await require('./video.js').admin(a,b,res);
