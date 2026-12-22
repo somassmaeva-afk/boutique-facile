@@ -351,6 +351,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const want=(Array.isArray(q.items)?q.items:[]).slice(0,60);if(!want.length)return L.err(res,400,'items');
       const RK=mode==='livraison'&&!RL&&pos?await roadOf(sh,pos):null;
       const tk=L.rnd(16),code=String(L.crypto.randomInt(100000,1000000)),oid='w'+L.rnd(8);let bad=null,order=null;
+      /* livreur en ligne choisi par le client : la boutique le voit et peut lui confier la course */
+      const WD=mode==='livraison'&&q.drv?await require('./_ride.js').pick(q.drv).catch(()=>null):null;
       /* repère de livraison (note vocale, photo du portail) : gardé à part, la commande n'en porte que la trace */
       let rp=null;if(mode==='livraison'&&isO(q.rep)){try{rp=await PX.repPut(id,oid,q.rep)}catch(e){rp=null}}
       if(await L.limited('mks:'+id,200,86400))return L.err(res,429,'too_many');
@@ -361,7 +363,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         const items=pubItems(d.P,O),by=new Map(items.map(i=>[i.id,i])),lines=[];bad=null;
         for(const w of want){const it=isO(w)&&by.get(String(w.pid));const n=Math.round((+w.qty||0)*1000)/1000;if(!it||!(n>0)){bad={error:'item'};return}if(n>it.avail+1e-9){bad={error:'stock',name:it.name,avail:it.avail};return}const of=OFF[String(w.off||'')],np=of&&of.pid===it.id&&of.price>0&&of.price<it.price?of.price:0;lines.push({pid:it.id,name:it.name,unit:it.unit,qty:n,price:np||it.price,...(np?{neg:it.price}:{})})}
         const sub=Math.round(lines.reduce((a,l)=>a+l.qty*l.price,0)),df=mode==='livraison'?(RL?{fee:RL.fee,km:null}:dFee(sh,sub,pos,RK)):{fee:0,km:null};if(df.far){bad={error:'far',km:df.km,max:sh.dk.x};return}const fee=df.fee;O.seq=(+O.seq||0)+1;
-        order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{}),...(rp?{rep:rp}:{}),...(RL?{relay:{id:RL.id,name:RL.name,adr:RL.adr}}:{}),...(SL?{slot:SL}:{}),...(FOR?{for:FOR}:{}),...(G?{grp:G}:{}),...bfOf(sub,fee)};
+        order={id:oid,no:'W'+String(O.seq).padStart(4,'0'),t:Date.now(),st:'nouvelle',mode,client:{name,tel,adr},note:s(q.note,240),items:lines,sub,fee,total:sub+fee,code,tkh:L.sha(tk),...(df.km!=null?{km:df.km}:{}),...(pos?{cpos:pos}:{}),...(rp?{rep:rp}:{}),...(RL?{relay:{id:RL.id,name:RL.name,adr:RL.adr}}:{}),...(SL?{slot:SL}:{}),...(FOR?{for:FOR}:{}),...(G?{grp:G}:{}),...(WD?{wdrv:WD}:{}),...bfOf(sub,fee)};
         O.list.push(order);if(O.list.length>800)O.list=O.list.filter(x=>holds(x)||Date.now()-(x.t||0)<120*L.DAY).slice(-800);return JSON.stringify(O)});
       if(bad&&bad.error==='far')return L.err(res,400,'far');if(bad)return L.err(res,409,bad.error==='stock'?'stock':'item');if(!ok||!order)return L.err(res,503,'busy');
       try{const e=q.ses&&await sesUser(q.ses);if(e){const u=addOrd(await getUser(e),[{sid:id,id:oid,tk,no:order.no,t:order.t,shop:sh.name,tel:sh.tel,cur:sh.cur}]);if(!u.name)u.name=name;if(!u.tel)u.tel=tel;if(adr)u.adr=adr;await putUser(e,u)}}catch(x){}
