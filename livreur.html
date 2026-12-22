@@ -140,6 +140,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-lang]');if
 <header class="top"><img src="/livreur-192.png" alt=""><div class="who"><b id="hn">Livreur</b><small id="hs">Boutique Facile</small></div>
 <button type="button" class="hb av" data-act="avail" id="avb" hidden><i></i><span>Disponible</span></button><button type="button" class="hb inst" data-act="inst" id="instb" hidden>⬇ Installer</button></header>
 <main id="v"><p class="mute">Chargement…</p></main>
+<script src="/messages.js?v=1" defer></script>
 <nav class="bn" id="bn" hidden></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div><div id="ov"></div>
 <script>
@@ -155,6 +156,7 @@ const dayK=t=>{const d=new Date(t);return d.getFullYear()+'-'+(d.getMonth()+1)+'
 const ago=t=>{const m=Math.max(0,Math.floor((Date.now()-t)/6e4));return m<1?'à l’instant':m<60?'il y a '+m+' min':'il y a '+Math.floor(m/60)+' h'};
 const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',4500)};
 const codes=()=>lsJ('lv:codes',[]);
+const bfB=(cv,n,r,lab,only)=>window.BFM&&BFM.ready?BFM.btns(cv,n,r,lab,only):`<div data-bfb="${esc(JSON.stringify([cv,n,r,lab||'',only?1:0]))}"></div>`;
 const clean=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const api=async(a,o={})=>{const ac=typeof AbortController==='function'?new AbortController():null,to=ac?setTimeout(()=>ac.abort(),20000):0;let r;try{r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,c:cur,...o}),...(ac?{signal:ac.signal}:{})})}catch(e){throw Object.assign(new Error('net'),{code:'net'})}finally{clearTimeout(to)}const j=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(j.error||r.status),{code:j.error||r.status});return j};
 const tel=t=>String(t||'').replace(/[^\d+]/g,''),wa=(t,m)=>{let n=tel(t).replace(/^\+/,'');if(n.startsWith('00'))n=n.slice(2);return'https://wa.me/'+n+'?text='+encodeURIComponent(m)};
@@ -255,7 +257,7 @@ function card(o){const c=o.client,nw=isNew(o),go=o.st==='livraison',done=isDone(
   <div class="row" style="border:0"><span>${done?'Encaissé':'À encaisser à la livraison'}<br><small class="mute">${done?esc(PAY[payOf(o)]):'Espèces ou Mobile Money'}</small></span><span class="tot">${fmt(o.total)}</span></div>
   ${nw?`${o.st==='acceptee'?'<p class="mute"><small>La boutique prépare la commande.</small></p>':'<p class="mute"><small>La commande est prête à la boutique.</small></p>'}<div class="acts"><button class="btn main big" data-act="ok" data-id="${esc(o.id)}">✅ Accepter</button><button class="btn ghost big" data-act="no" data-id="${esc(o.id)}">Refuser</button></div>`
   :done?`<p class="ok">Remise ${o.rem?'à '+esc(hm(o.rem.t))+' ('+esc(o.rem.how||'')+')':''}. ${o.st==='remise'&&payOf(o)==='especes'?'Remettez l’argent à la boutique.':o.st==='remise'?'La boutique vérifie le paiement Mobile Money.':''}</p>`
-  :`<div class="acts">${c.tel?`<a class="btn" href="tel:${esc(tel(c.tel))}">📞 Appeler</a><a class="btn" href="${esc(wa(c.tel,'Bonjour '+c.name+', je suis '+ME.name+', livreur de '+ME.shop+'. '+(go?'J’arrive avec votre commande '+o.no+'.':'Je vais livrer votre commande '+o.no+'.')))}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${c.adr||o.pos?`<a class="btn" href="${esc(routeOf(o))}" target="_blank" rel="noopener">🗺️ Itinéraire</a>`:''}</div>
+  :`${bfB(ME.sid+'|'+o.id+'|cl:'+ME.id,c.name,'m','Écrire au client')}<div class="acts">${c.tel?`<a class="btn" href="tel:${esc(tel(c.tel))}">📞 Appeler</a><a class="btn" href="${esc(wa(c.tel,'Bonjour '+c.name+', je suis '+ME.name+', livreur de '+ME.shop+'. '+(go?'J’arrive avec votre commande '+o.no+'.':'Je vais livrer votre commande '+o.no+'.')))}" target="_blank" rel="noopener">💬 WhatsApp</a>`:''}${c.adr||o.pos?`<a class="btn" href="${esc(routeOf(o))}" target="_blank" rel="noopener">🗺️ Itinéraire</a>`:''}</div>
     <div class="acts">${go?`${o.arr?'':`<button class="btn" data-act="arrive" data-id="${esc(o.id)}">📍 Je suis arrivé</button>`}<button class="btn main big" data-act="deliver" data-id="${esc(o.id)}">✅ Remettre et encaisser</button><button class="btn ghost" data-act="fail" data-id="${esc(o.id)}">Problème</button>`
       :`<button class="btn main big" data-act="take" data-id="${esc(o.id)}">🛵 J’ai le colis, je pars</button>${ME.stel?`<a class="btn ghost" href="tel:${esc(tel(ME.stel))}">📞 Boutique</a>`:''}`}</div>`}
   <details class="tl"><summary>Étapes</summary>${(o.h||[]).map(x=>`<div>${esc(dt(x.t))} · ${esc(STEP[x.st]||x.st)}${x.by?' · '+esc(x.by):''}${x.n?' · '+esc(x.n):''}</div>`).join('')||'—'}</details></div>`}
@@ -575,6 +577,9 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act="x6in
 /* juste après la remise : la facture s'ouvre toute seule */
 const _ld=load;load=function(first){const before=new Set(LIST.filter(o=>o.lsale).map(o=>o.id));return _ld(first).then(r=>{if(first)return r;const n=LIST.find(o=>o.lsale&&!before.has(o.id)&&Date.now()-o.lsale.t<120000);if(n&&!$('#ov').innerHTML)invV(n);return r})};
 })();
+/* ---------- messagerie et appels (messages.js) : client et boutique, sans passer par les numéros ---------- */
+document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'l',creds:()=>{const c=[cur,...codes().map(x=>x.c)].filter((x,i,a)=>x&&a.indexOf(x)===i).slice(0,6);return c.length&&ME?{cs:c}:null},need:'Entrez d’abord votre code livreur.',name:()=>ME?ME.name:'',pushOn:()=>pushOn(false),busy:()=>LIST.some(o=>['acceptee','prete','livraison'].includes(o.st)),
+  contacts:()=>ME?[{cv:ME.sid+'|-|bl:'+ME.id,n:ME.shop,r:'s'},...LIST.filter(o=>['acceptee','prete','livraison'].includes(o.st)).map(o=>({cv:ME.sid+'|'+o.id+'|cl:'+ME.id,n:o.client&&o.client.name||'Client',r:'m',no:o.no}))]:[],mount:b=>{const a=$('#avb');a.parentNode.insertBefore(b,a)}})});
 if(!fromHash()){if(cur)enter(cur,true);else loginV()}
 }
 </script></body></html>

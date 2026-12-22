@@ -1,0 +1,191 @@
+/* Boutique Facile · messagerie et appels audio / vidéo entre client, boutique et livreur · © 2026 MESMIN — Tous droits réservés
+   Personne n'a besoin de donner son numéro : on s'écrit et on s'appelle dans l'application, par internet.
+   Une conversation = « boutique|référence|genre » :
+     sid|<commande>|cb        client et boutique, sur une commande
+     sid|v<empreinte>|cb      client et boutique, avant de commander (question depuis la vitrine)
+     sid|<commande>|cl:<cid>  client et livreur de cette commande
+     sid|-|bl:<cid>           boutique et livreur
+   Qui parle : client = jeton de sa commande (ou jeton de visiteur), boutique = code de synchronisation, livreur = code livreur.
+   Chacun a une adresse : o:sid|commande · v:<empreinte> · s:sid · c:cid
+     bf:msg:<conv>   messages (liste « n°|json », 300 au plus)     bf:msgm:<conv>  fiche : n, ra, rb (lu jusqu'à), na, nb, no, bk, t
+     bf:msgi:<adr>   mes conversations (zset)                      bf:msgu:<adr>   non lus par conversation (hash)
+     bf:msgf:<id>    photo ou message vocal (r2:adresse ou data:)  bf:msgr2        fichiers R2 à effacer après 180 jours (zset)
+     bf:msgrep       conversations signalées (hash)
+   Appels : le son et l'image passent directement d'un téléphone à l'autre (WebRTC). Ici, seulement la mise en relation :
+     bf:call:<id>    l'appel (hash)   bf:calls:<id>:<0|1>  messages de mise en relation   bf:callin:<adr>  appel qui sonne
+   Relais Cloudflare (TURN) quand les réseaux empêchent la liaison directe : variables Vercel CLOUDFLARE_TURN_KEY_ID et CLOUDFLARE_TURN_API_TOKEN.
+   Réglages (bf:money, msg) : on · call · video · hide (masquer les numéros de téléphone) */
+const L=require('./_lib.js'),PU=require('./_push.js'),MD=require('./_media.js');
+const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').trim().slice(0,n);
+const J=(x,d)=>{try{const v=JSON.parse(x);return v==null?d:v}catch(e){return d}};
+const DEF={on:true,call:true,video:true,hide:false};
+const cfg=()=>({...DEF,...(isO(L.moneyNow().msg)?L.moneyNow().msg:{})});
+const hide=()=>{const C=cfg();return!!(C.on&&C.hide)};
+const TTL=String(180*86400),RING=45,CALL_EX='7200';
+const SID=/^[\w-]{4,40}$/,CID=/^c[0-9a-f]{12}$/,CAL=/^[0-9a-f]{24}$/;
+const TK={id:()=>process.env.CLOUDFLARE_TURN_KEY_ID||'',tok:()=>process.env.CLOUDFLARE_TURN_API_TOKEN||''};
+const turnOn=()=>!!(TK.id().trim()&&TK.tok().trim());
+/* petite mémoire du serveur : évite de relire la base à chaque passage (l'application demande souvent s'il y a du nouveau) */
+const M=new Map();
+async function memo(k,ms,f){const x=M.get(k);if(x&&Date.now()-x.t<ms)return x.v;const v=await f();if(M.size>3000)M.clear();if(v)M.set(k,{t:Date.now(),v});return v}
+/* boutique : nom, ouverte ou non */
+const shopOf=(sid,fresh)=>{if(fresh)M.delete('s:'+sid);return memo('s:'+sid,6e4,async()=>{if(!SID.test(sid))return null;const r=await L.getShop(sid);if(!r||!r.ns||r.status==='blocked')return null;
+  const T=J(await L.kv1('HGET',r.ns+':d','team'),null),h=T&&T.shop;return{sid,ns:r.ns,name:s(h&&h.name||r.name,80)||'Boutique',mk:!!(h&&isO(h.mk)&&h.mk.on)}})};
+/* résumé d'une commande, gardé une minute dans la base (la liste complète des commandes est lourde) */
+async function ordOf(sid,oid,fresh){if(!SID.test(sid)||!SID.test(oid))return null;const K='bf:msgo:'+sid+'|'+oid;
+  if(!fresh){const v=await L.kv1('GET',K);if(v)return J(v,null)}
+  const S=await shopOf(sid);if(!S)return null;const O=J(await L.kv1('HGET',S.ns+':d',sid+'_orders'),{}),o=(O.list||[]).find(x=>isO(x)&&x.id===oid);if(!o)return null;
+  const c=isO(o.cour)?o.cour:isO(o.rem)&&o.rem.cid?{id:o.rem.cid,name:o.rem.by}:null;
+  const x={id:oid,no:s(o.no,20),st:o.st,tkh:String(o.tkh||''),cn:s(o.client&&o.client.name,60)||'Client',cid:c?String(c.id||''):'',cname:c?s(c.name,60):'',end:['remise','livree','refusee'].includes(o.st)?+(o.done||(o.rem&&o.rem.t)||o.t)||1:0};
+  await L.kv1('SET',K,JSON.stringify(x),'EX','60');return x}
+/* ---------- qui parle ? ---------- */
+async function who(b,quick){const me={addr:new Set(),role:'',ord:{},cour:{}},ms=quick?6e4:1500;
+  if(b.k){const k=String(b.k);if(!/^[A-Z2-9]{20}$/.test(k))return null;const x=await memo('k:'+L.sha(k),ms,async()=>{const ko=await L.keyOf(k);if(!ko)return null;const sid=await L.kv1('HGET','bf:nsmap',ko.ns);return sid?{sid}:null});
+    if(!x||!(await shopOf(x.sid)))return null;me.role='s';me.sid=x.sid;me.addr.add('s:'+x.sid);return me}
+  if(Array.isArray(b.cs)){me.role='c';for(const c0 of b.cs.slice(0,6)){const c=String(c0||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==10)continue;
+      const C=await memo('c:'+L.sha(c),ms,async()=>{const o=J(await L.kv1('HGET','bf:cour',L.sha('cour:'+c)),null);return o&&o.cid&&!o.x?{cid:o.cid,sid:o.sid,name:s(o.name,60)}:null});
+      if(C){me.cour[C.cid]=C;me.addr.add('c:'+C.cid)}}
+    return me.addr.size?me:null}
+  me.role='m';if(/^[0-9a-f]{32}$/.test(String(b.v||''))){me.v='v'+L.sha('msgv:'+b.v).slice(0,20);me.addr.add('v:'+me.v)}
+  const L0=(Array.isArray(b.os)?b.os:[]).filter(isO).slice(0,20).map(o=>({s:String(o.s||''),o:String(o.o||''),k:String(o.k||'')})).filter(o=>SID.test(o.s)&&SID.test(o.o)&&/^[0-9a-f]{16,40}$/.test(o.k));
+  await Promise.all(L0.map(async o=>{const h=L.sha(o.k),k='t:'+o.s+'|'+o.o+':'+h;/* le jeton d'une commande ne change jamais */
+    const okk=await memo(k,36e5,async()=>{const x=await ordOf(o.s,o.o);return x&&L.same(x.tkh,h)?1:0});if(okk){me.ord[o.s+'|'+o.o]=1;me.addr.add('o:'+o.s+'|'+o.o)}}));
+  return me.addr.size?me:null}
+/* ---------- une conversation : les deux personnes, et de quel côté je suis ---------- */
+async function convOf(me,cv,fresh){const m=String(cv||'').match(/^([\w-]{4,40})\|([\w-]{1,40})\|(cb|cl|bl)(?::(c[0-9a-f]{12}))?$/);if(!m)return null;const[,sid,ref,k,cid]=m;if((k==='cb')!==!cid)return null;
+  const S=await shopOf(sid);if(!S)return null;let a='',b='',na='',nb='',ra='',rb='',no='',old=0;
+  if(k==='bl'){if(ref!=='-')return null;a='s:'+sid;b='c:'+cid;na=S.name;ra='s';rb='c';
+    const c=J(await memo('cn:'+sid+cid,6e4,()=>L.kv1('HGET',S.ns+':cour',cid)),null);if(!c||c.x)return null;nb=s(c.name,60)}
+  else if(/^v[0-9a-f]{20}$/.test(ref)){if(k!=='cb')return null;a='v:'+ref;b='s:'+sid;na='';nb=S.name;ra='m';rb='s'}
+  else{let o=await ordOf(sid,ref,fresh);if(!o)return null;if(k==='cl'&&o.cid!==cid&&!fresh)o=await ordOf(sid,ref,true);if(!o)return null;
+    a='o:'+sid+'|'+ref;na=o.cn;ra='m';no=o.no;
+    /* client et livreur : pendant la course, et un jour après ; client et boutique : 30 jours après la fin */
+    if(k==='cl'){b='c:'+cid;nb=o.cid===cid?o.cname:'Livreur';rb='c';old=o.cid!==cid||(o.end&&Date.now()-o.end>L.DAY)?1:0}else{b='s:'+sid;nb=S.name;rb='s';old=o.end&&Date.now()-o.end>30*L.DAY?1:0}}
+  const side=me.addr.has(a)?0:me.addr.has(b)?1:-1;if(side<0)return null;
+  /* le client a pris un autre livreur : l'ancien ne lit plus la conversation */
+  return{cv:m[0],sid,ref,k,cid:cid||'',S,no,old,side,me:side?b:a,to:side?a:b,name:side?nb:na,peer:side?na:nb,pr:side?ra:rb,mr:side?rb:ra}}
+const K=cv=>({l:'bf:msg:'+cv,m:'bf:msgm:'+cv});
+const hOf=a=>{const o={};for(let i=0;i<(a||[]).length;i+=2)o[a[i]]=a[i+1];return o};
+const parse=raw=>(raw||[]).map(x=>{const i=String(x).indexOf('|'),o=J(String(x).slice(i+1),null);return o?{i:+String(x).slice(0,i),...o}:null}).filter(Boolean);
+/* ajoute un message : numéro, liste et non lus en une seule opération (deux envois au même instant gardent leur ordre) */
+const ADD="local n=redis.call('HINCRBY',KEYS[1],'n',1) redis.call('HSET',KEYS[1],'t',ARGV[2],ARGV[4],n) redis.call('RPUSH',KEYS[2],n..'|'..ARGV[1]) redis.call('LTRIM',KEYS[2],-300,-1) redis.call('EXPIRE',KEYS[1],ARGV[3]) redis.call('EXPIRE',KEYS[2],ARGV[3]) return n";
+async function add(C,msg,quiet){const k=K(C.cv),t=Date.now(),mine=C.side?'rb':'ra';
+  const n=+(await L.kv1('EVAL',ADD,'2',k.m,k.l,JSON.stringify({f:C.side,t,...msg}),String(t),TTL,mine));
+  await L.pipe([['ZADD','bf:msgi:'+C.me,String(t),C.cv],['ZADD','bf:msgi:'+C.to,String(t),C.cv],['EXPIRE','bf:msgi:'+C.me,TTL],['EXPIRE','bf:msgi:'+C.to,TTL],...(quiet?[]:[['HINCRBY','bf:msgu:'+C.to,C.cv,'1'],['EXPIRE','bf:msgu:'+C.to,TTL]]),
+    ['HSET',k.m,'no',C.no,'pv',msg.x?s(msg.x,80):msg.k,...(C.name?[C.side?'nb':'na',C.name]:[])]]);
+  return{i:n,f:C.side,t,...msg}}
+/* alerte sur le téléphone de l'autre, même application fermée */
+const APP={m:'/marche?v=mine',s:'/pro',c:'/livreur'};
+async function push(C,m){const to=C.to,id=to.slice(2),url=APP[C.pr]+(m.call?'#bfcall='+m.call:'#bfm='+encodeURIComponent(C.cv)),d={ttl:86400,tag:'g-'+L.sha(C.cv).slice(0,20),kind:'msg',cv:C.cv,...m,url};
+  try{if(to[0]==='s')return await PU.pushTo(id,d,'bf:spush');if(to[0]==='c')return await PU.pushTo(id,d);
+    return to[0]==='o'?(await PU.pushTo(id,d,'bf:mpush')||await PU.pushTo(id,d,'bf:opush')):await PU.pushTo(id,d,'bf:mpush')}catch(e){return 0}}
+const nameOf=C=>C.name||'Client',whoOf=C=>C.mr==='c'?'🛵 '+nameOf(C):C.mr==='s'?'🏪 '+nameOf(C):nameOf(C);
+/* ---------- photos et messages vocaux ---------- */
+const PH=/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/,AU=/^data:audio\/(webm|mp4|ogg|mpeg|aac);base64,([A-Za-z0-9+/=]+)$/;
+async function store(data,m,type){const id=L.rnd(16);let v=data;
+  if(MD.on()){try{const ext={jpeg:'jpg',mpeg:'mp3'}[m[1]]||m[1],key='g/'+id+'.'+ext,buf=Buffer.from(m[2],'base64');v='r2:'+await MD.put(key,buf,type+'/'+m[1]);await L.kv1('ZADD','bf:msgr2',String(Date.now()),key);await MD.addUsed(L,null,buf.length,'img')}catch(e){v=data}}
+  await L.kv1('SET','bf:msgf:'+id,v,'EX',TTL);return id}
+/* ménage : une fois par jour, les fichiers de plus de 180 jours sont effacés de R2 */
+async function sweep(){if(!MD.on()||!(await L.kv1('SET','bf:msgsw','1','NX','EX','86400')))return;const old=await L.kv1('ZRANGEBYSCORE','bf:msgr2','0',String(Date.now()-180*L.DAY),'LIMIT','0','100')||[];if(old.length){await MD.del(old);await L.kv1('ZREM','bf:msgr2',...old)}}
+/* ---------- appels ---------- */
+let ICE=null;
+async function ice(){const stun={urls:['stun:stun.cloudflare.com:3478','stun:stun.l.google.com:19302']};if(!turnOn())return[stun];if(ICE&&Date.now()-ICE.t<30*6e4)return ICE.v;
+  try{const r=await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/'+encodeURIComponent(TK.id().trim())+'/credentials/generate-ice-servers',{method:'POST',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+TK.tok().trim(),'Content-Type':'application/json'},body:JSON.stringify({ttl:10800})});
+    if(!r.ok)throw new Error('turn '+r.status);const j=await r.json(),v=(Array.isArray(j.iceServers)?j.iceServers:[j.iceServers]).filter(isO);ICE={t:Date.now(),v};return v}catch(e){console.error('turn',e&&e.message);return[stun]}}
+const callOf=async id=>{if(!CAL.test(String(id||'')))return null;const c=hOf(await L.kv1('HGETALL','bf:call:'+id));return c.cv?c:null};
+/* fin d'un appel : une seule fois, gardée comme trace dans la conversation */
+async function endCall(id,c,C,why){if(!(+(await L.kv1('HSETNX','bf:call:'+id,'end',String(Date.now())))))return;
+  const on=+c.on||0,dur=on?Math.round((Date.now()-on)/1000):0,st=on?'ok':why==='no'||why==='busy'?why:'miss',caller=+c.side,X=C.side===caller?C:{...C,side:caller,me:C.to,to:C.me,name:C.peer,peer:C.name,mr:C.pr,pr:C.mr};
+  await L.pipe([['HSET','bf:call:'+id,'why',why,'st','end'],['EVAL',"if redis.call('GET',KEYS[1])==ARGV[1] then return redis.call('DEL',KEYS[1]) end return 0",'1','bf:callin:'+X.to,id]]);
+  await add(X,{k:'call',v:+c.vid?1:0,st,d:dur},!!on||st==='no');
+  if(!on)await push(X,{title:'📵 '+(st==='no'?'Appel refusé':'Appel manqué')+' · '+whoOf(X),body:(X.no?'Commande '+X.no+' · ':'')+(st==='no'?'Touchez pour écrire un message.':'Touchez pour rappeler.'),tag:'call-'+id.slice(0,20),end:id})}
+/* appel qui sonne pour moi */
+async function inCall(me,id){if(!id)return null;const c=await callOf(id);if(!c||c.st!=='ring')return null;const C=await convOf(me,c.cv);return C&&C.side!==+c.side?{id,cv:c.cv,vid:+c.vid,n:C.peer||'Client',r:C.pr,no:C.no}:null}
+async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
+  if(!G.on)return L.err(res,403,'off');
+  const me=await who(b,a==='ms_poll');if(!me)return L.err(res,403,'who');const one=[...me.addr][0];
+  /* y a-t-il du nouveau ? (messages non lus, appel qui sonne) */
+  if(a==='ms_poll'){const A=[...me.addr],r=await L.pipe([['MGET',...A.map(x=>'bf:callin:'+x)],...A.map(x=>['HVALS','bf:msgu:'+x])]);let n=0;r.slice(1).forEach(l=>(l||[]).forEach(x=>{n+=Math.max(0,+x||0)}));
+    const id=(r[0]||[]).find(Boolean);const call=await inCall(me,id);
+    return L.ok(res,{n,...(call?{call}:{}),c:G.call?1:0,vd:G.video?1:0})}
+  if(a==='ms_list'){const A=[...me.addr],r=await L.pipe(A.flatMap(x=>[['ZREVRANGE','bf:msgi:'+x,'0','59','WITHSCORES'],['HGETALL','bf:msgu:'+x]])),T={},U={};
+    A.forEach((x,i)=>{const z=r[i*2]||[];for(let j=0;j<z.length;j+=2)T[z[j]]=Math.max(T[z[j]]||0,+z[j+1]);Object.assign(U,hOf(r[i*2+1]))});
+    const ids=Object.keys(T).sort((x,y)=>T[y]-T[x]).slice(0,60),H=ids.length?await L.pipe(ids.map(c=>['HGETALL',K(c).m])):[],list=[];
+    ids.forEach((cv,i)=>{const h=hOf(H[i]);if(!h.n)return;const[sid,ref,k0]=cv.split('|'),k=k0.slice(0,2),cid=k0.slice(3),a0=k==='bl'?'s:'+sid:ref[0]==='v'&&ref.length===21?'v:'+ref:'o:'+sid+'|'+ref,side=me.addr.has(a0)?0:1;
+      list.push({cv,n:s(side?h.na:h.nb,80),r:side?(k==='bl'?'s':'m'):(k==='cb'?'s':'c'),no:h.no||'',x:h.pv||'',t:T[cv],u:Math.max(0,+U[cv]||0),sid,cid})});
+    /* nom de l'autre quand il n'a pas encore écrit */
+    await Promise.all(list.filter(x=>!x.n).map(async x=>{const C=await convOf(me,x.cv).catch(()=>null);x.n=C&&C.peer||'Client'}));
+    try{await sweep()}catch(e){}return L.ok(res,{list})}
+  /* ce téléphone reçoit les messages et les appels de ses commandes et questions (client) */
+  if(a==='ms_psub'){if(me.role!=='m')return L.err(res,403,'who');if(await L.limited('msp:'+one,40,86400))return L.err(res,429,'too_many');let n=0;for(const x of me.addr)if(await PU.addSub(x.slice(2),b.sub,'bf:mpush'))n++;return n?L.ok(res,{n}):L.err(res,400,'sub')}
+  if(a==='ms_ice'){if(!G.call)return L.err(res,403,'off');if(await L.limited('msi:'+one,60,3600))return L.err(res,429,'too_many');return L.ok(res,{ice:await ice()})}
+  /* ---------- appel en cours ---------- */
+  if(a==='ms_cget'||a==='ms_csig'||a==='ms_cans'||a==='ms_cend'){const id=String(b.id||''),c=await callOf(id);if(!c)return L.err(res,404,'call');const C=await convOf(me,c.cv);if(!C)return L.err(res,403,'who');
+    const sd=C.side===+c.side?0:1,dev=s(b.d,40);/* 0 : celui qui appelle, 1 : celui qui reçoit */
+    if(a==='ms_cans'){if(sd!==1||!dev)return L.err(res,403,'side');if(c.st==='end')return L.err(res,409,'end');
+      /* plusieurs téléphones de la boutique sonnent : le premier qui décroche a l'appel */
+      if(!(+(await L.kv1('HSETNX','bf:call:'+id,'dev',dev)))&&(await L.kv1('HGET','bf:call:'+id,'dev'))!==dev)return L.err(res,409,'taken');
+      await L.pipe([['HSET','bf:call:'+id,'st','on','on',String(Date.now())],['DEL','bf:callin:'+C.me]]);
+      const[sg]=await L.pipe([['LRANGE','bf:calls:'+id+':1','0','-1']]);return L.ok(res,{ice:await ice(),sig:(sg||[]).map(x=>J(x,null)).filter(Boolean),n:(sg||[]).length})}
+    /* seul le téléphone de l'appel peut lire et envoyer la mise en relation */
+    const own=sd===0?c.cdev===dev:c.dev===dev;
+    if(a==='ms_cend'){const why=['fin','no','busy','miss','perm','net'].includes(b.why)?b.why:'fin';if(c.on&&!own)return L.ok(res,{ok:1});await endCall(id,c,C,why);return L.ok(res,{ok:1})}
+    if(a==='ms_cget'){if(!own)return L.ok(res,{st:c.st==='ring'?'ring':'end',why:c.st==='on'?'taken':c.why||''});
+      const from=Math.max(0,Math.round(+b.n||0)),sg=await L.kv1('LRANGE','bf:calls:'+id+':'+sd,String(from),'-1')||[];
+      if(sd===0&&c.st==='ring'&&Date.now()-+c.t>(RING+5)*1000){await endCall(id,c,C,'miss');return L.ok(res,{st:'end',why:'miss',sig:[],n:from})}
+      return L.ok(res,{st:c.st,why:c.why||'',sig:sg.map(x=>J(x,null)),n:from+sg.length})}
+    if(!own)return L.err(res,403,'side');if(c.st==='end')return L.err(res,409,'end');
+    const S0=(Array.isArray(b.sig)?b.sig:[]).filter(isO).slice(0,40).map(x=>x.t==='o'||x.t==='a'?{t:x.t,sdp:String(x.sdp||'').slice(0,20000)}:x.t==='i'&&isO(x.c)?{t:'i',c:{candidate:s(x.c.candidate,500),sdpMid:s(x.c.sdpMid,40),sdpMLineIndex:Math.max(0,Math.round(+x.c.sdpMLineIndex||0))}}:null).filter(Boolean);
+    if(!S0.length)return L.err(res,400,'sig');const KS='bf:calls:'+id+':'+(1-sd);await L.pipe([['RPUSH',KS,...S0.map(x=>JSON.stringify(x))],['LTRIM',KS,'0','399'],['EXPIRE',KS,CALL_EX]]);return L.ok(res,{ok:1})}
+  /* ---------- dans une conversation ---------- */
+  /* question d'un client avant de commander : la conversation porte son empreinte de visiteur, calculée ici */
+  let cv=String(b.cv||'');if(me.v&&/^[\w-]{4,40}\|v\|cb$/.test(cv))cv=cv.replace('|v|','|'+me.v+'|');
+  const C=await convOf(me,cv);if(!C)return L.err(res,404,'conv');if(!C.name&&C.mr==='m')C.name=s(b.nm,40);const k=K(cv);
+  if(a==='ms_get'){const since=Math.max(0,Math.round(+b.since||0)),[h0,ci]=await L.pipe([['HGETALL',k.m],['GET','bf:callin:'+C.me]]),h=hOf(h0),n=+h.n||0,call=await inCall(me,ci);let list=[];
+    if(n>since)list=parse(await L.kv1('LRANGE',k.l,String(-Math.min(120,n-since)),'-1')).filter(x=>x.i>since);
+    const rk=C.side?'rb':'ra';if(n&&(+h[rk]||0)<n&&!b.bg)await L.pipe([['HSET',k.m,rk,String(n)],['HDEL','bf:msgu:'+C.me,cv]]);
+    if(!C.peer)C.peer=s(h[C.side?'na':'nb'],40)||'Client';
+    return L.ok(res,{cv,side:C.side,n,list,...(call?{call}:{}),rd:+h[C.side?'ra':'rb']||0,peer:{n:C.peer,r:C.pr},no:C.no,old:C.old,bk:h.bk===undefined||h.bk===''?-1:+h.bk,c:G.call?1:0,vd:G.video?1:0})}
+  if(a==='ms_file'){const id=String(b.f||'');if(!/^[0-9a-f]{32}$/.test(id))return L.err(res,400,'f');
+    /* seulement un fichier de cette conversation */
+    if(!(await L.kv1('LRANGE',k.l,'0','-1')||[]).some(x=>String(x).includes('"m":"'+id+'"')))return L.err(res,404,'f');
+    const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,'f');return L.ok(res,MD.R2_REF.test(v)?{u:v.slice(3)}:{d:v})}
+  if(a==='ms_block'){const h=hOf(await L.kv1('HGETALL',k.m)),cur=h.bk===undefined||h.bk===''?-1:+h.bk;if(!h.n)return L.err(res,404,'conv');if(cur>=0&&cur!==C.side)return L.err(res,403,'blocked');await L.kv1('HSET',k.m,'bk',b.on?String(C.side):'');return L.ok(res,{bk:b.on?C.side:-1})}
+  if(a==='ms_rep'){const why=s(b.why,200);if(why.length<3)return L.err(res,400,'why');if(await L.limited('msr:'+one,10,86400))return L.err(res,429,'too_many');
+    if(!+(await L.kv1('EXISTS',k.l)))return L.err(res,404,'conv');await L.kv1('HSET','bf:msgrep',cv,JSON.stringify({cv,t:Date.now(),why,by:C.mr,n:nameOf(C),peer:C.peer||'Client',pr:C.pr,no:C.no,shop:C.S.name}));return L.ok(res,{ok:1})}
+  if(a!=='ms_send'&&a!=='ms_call')return L.err(res,400,'action');
+  if(C.old)return L.err(res,403,'old');
+  const[bk,ex]=await L.pipe([['HGET',k.m,'bk'],['EXISTS',k.l]]);if(bk!=null&&bk!=='')return L.err(res,403,'blocked');
+  if(C.ref[0]==='v'&&C.ref.length===21&&!+ex){/* premier message d'un visiteur : seulement vers une boutique ouverte sur le Marché, et jamais dans l'autre sens */
+    if(C.side||a==='ms_call'||!(C.S.mk||((await shopOf(C.sid,true))||{}).mk)||(await require('./_trust.js').hidden())[C.sid])return L.err(res,403,'to');if(await L.limited('msv:'+ip,12,86400))return L.err(res,429,'too_many')}
+  if(a==='ms_send'){if(await L.limited('msg:'+C.me,40,300))return L.err(res,429,'too_many');let msg=null;
+    if(b.ph||b.au){const m=String(b.ph||b.au).match(b.ph?PH:AU);if(!m||m[2].length>900000)return L.err(res,400,'data');if(await L.limited('msf:'+C.me,80,86400))return L.err(res,429,'too_many');
+      const id=await store(String(b.ph||b.au),m,b.ph?'image':'audio');
+      msg=b.ph?{k:'ph',m:id,...(+b.w>0&&+b.h>0?{w:Math.min(4000,Math.round(+b.w)),h:Math.min(4000,Math.round(+b.h))}:{})}:{k:'au',m:id,d:Math.max(1,Math.min(120,Math.round(+b.dur||1))),wv:(Array.isArray(b.wv)?b.wv:[]).slice(0,40).map(x=>Math.max(0,Math.min(9,Math.round(+x||0)))).join('')}}
+    else{const x=s(b.x,1000);if(!x)return L.err(res,400,'empty');msg={k:'x',x}}
+    if(/^[\w-]{6,24}$/.test(String(b.q||''))){/* le même envoi répété après une coupure n'est enregistré qu'une fois */
+      msg.q=String(b.q);const dk='bf:msgq:'+L.sha(C.me+'|'+b.q).slice(0,24);if(!(await L.kv1('SET',dk,'1','NX','EX','600')))return L.ok(res,{dup:1})}
+    const out=await add(C,msg);
+    await push(C,{title:whoOf(C)+(C.no?' · '+C.no:''),body:msg.k==='ph'?'📷 Photo':msg.k==='au'?'🎤 Message vocal ('+msg.d+' s)':s(msg.x,160)});return L.ok(res,{msg:out,cv})}
+  /* ---------- appeler ---------- */
+  if(!G.call)return L.err(res,403,'off');const dev=s(b.d,40),vid=b.vid&&G.video?1:0,off=isO(b.off)?String(b.off.sdp||''):'';if(!dev||!off||off.length>20000)return L.err(res,400,'sig');
+  if(await L.limited('msc:'+C.me,30,3600))return L.err(res,429,'too_many');
+  const id=L.rnd(12);await L.pipe([['HSET','bf:call:'+id,'cv',cv,'side',String(C.side),'vid',String(vid),'st','ring','t',String(Date.now()),'cdev',dev],['EXPIRE','bf:call:'+id,CALL_EX],['RPUSH','bf:calls:'+id+':1',JSON.stringify({t:'o',sdp:off})],['EXPIRE','bf:calls:'+id+':1',CALL_EX]]);
+  if(!(await L.kv1('SET','bf:callin:'+C.to,id,'NX','EX',String(RING+5)))){await L.kv1('DEL','bf:call:'+id,'bf:calls:'+id+':1');return L.err(res,409,'busy')}
+  const n=await push(C,{title:(vid?'🎥 Appel vidéo':'📞 Appel')+' · '+whoOf(C),body:(C.no?'Commande '+C.no+' · ':'')+'Touchez pour répondre.',tag:'call-'+id.slice(0,20),kind:'call',ttl:RING,call:id});
+  return L.ok(res,{id,ring:n})}
+/* ---------- super administrateur ---------- */
+async function admin(a,b,res){
+  if(a==='ms_get'||a==='ms_set'){if(a==='ms_set'){const M0=J(await L.kv1('GET','bf:money'),{}),c={...DEF,...(isO(M0.msg)?M0.msg:{})};for(const k of Object.keys(DEF))if(b[k]!=null)c[k]=!!b[k];M0.msg=c;await L.kv1('SET','bf:money',JSON.stringify(M0));await L.money(true)}else await L.money(true);
+    const r=hOf(await L.kv1('HGETALL','bf:msgrep'));return L.ok(res,{cfg:cfg(),turn:turnOn()?1:0,rep:Object.values(r).map(x=>J(x,null)).filter(Boolean).sort((x,y)=>y.t-x.t).slice(0,100)})}
+  if(a==='ms_test'){ICE=null;const v=await ice();return L.ok(res,{ok:v.some(x=>[].concat(x.urls||[]).some(u=>/^turns?:/.test(u)))?1:0})}
+  if(a==='ms_done'){await L.kv1('HDEL','bf:msgrep',String(b.cv||''));return L.ok(res,{ok:1})}
+  /* messages d'une conversation : seulement si elle est signalée, ou si la commande a un litige */
+  if(a==='ms_conv'){let L0=[];if(b.cv){if(!(await L.kv1('HEXISTS','bf:msgrep',String(b.cv))))return L.err(res,403,'rep');L0=[String(b.cv)]}
+    else{const key=String(b.key||'');if(!/^[\w-]{4,40}\|[\w-]{4,40}$/.test(key)||!+(await L.kv1('HEXISTS','bf:disp',key)))return L.err(res,403,'disp');L0=await L.kv1('ZRANGE','bf:msgi:o:'+key,'0','9')||[]}
+    const out=[];for(const cv of L0){const[h,l]=await L.pipe([['HGETALL',K(cv).m],['LRANGE',K(cv).l,'0','-1']]);const H=hOf(h);out.push({cv,na:H.na||'Client',nb:H.nb||(cv.includes('|cl:')?'Livreur':'Boutique'),no:H.no||'',list:parse(l)})}return L.ok(res,{list:out})}
+  if(a==='ms_afile'){const cv=String(b.cv||''),id=String(b.f||''),key=cv.split('|').slice(0,2).join('|');const[r,d,l]=await L.pipe([['HEXISTS','bf:msgrep',cv],['HEXISTS','bf:disp',key],['LRANGE',K(cv).l,'0','-1']]);
+    if((!+r&&!+d)||!/^[0-9a-f]{32}$/.test(id)||!(l||[]).some(x=>String(x).includes('"m":"'+id+'"')))return L.err(res,403,'f');const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,'f');return L.ok(res,MD.R2_REF.test(v)?{u:v.slice(3)}:{d:v})}
+  return L.err(res,400,'action')}
+module.exports={act,admin,cfg,hide,who,convOf};

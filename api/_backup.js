@@ -56,7 +56,7 @@ function seal(buf){const iv=L.crypto.randomBytes(12),c=L.crypto.createCipheriv('
 function open(buf,key){if(buf.slice(0,5).toString()!=='BFBK1')throw new Error('format');const iv=buf.slice(5,17),tag=buf.slice(17,33),d=L.crypto.createDecipheriv('aes-256-gcm',key||encKey(),iv);
   d.setAuthTag(tag);return Buffer.concat([d.update(buf.slice(33)),d.final()])}
 /* clés qu'on ne copie pas : limites d'essais, sessions, reçus d'envoi des appareils, historique (déjà une copie), état des copies */
-const SKIP=k=>/^bf:(rl|sess|bk):|:hist:|:hd$|:l:[0-9a-f]{32}$|^bf:places:c$|^bf:mk:feed/.test(k);
+const SKIP=k=>/^bf:(rl|sess|bk|calls?|callin|msgo|msgq):|:hist:|:hd$|:l:[0-9a-f]{32}$|^bf:places:c$|^bf:mk:feed/.test(k);
 async function dump(){let cur='0';const keys=[];do{const[n,ks]=await L.kv1('SCAN',cur,'COUNT','1000');cur=String(n);for(const k of ks||[])if(!SKIP(k))keys.push(k)}while(cur!=='0');
   const out={};for(let i=0;i<keys.length;i+=200){const part=keys.slice(i,i+200),ty=await L.pipe(part.map(k=>['TYPE',k]));
     const q=part.map((k,j)=>({string:['GET',k],hash:['HGETALL',k],list:['LRANGE',k,'0','-1'],set:['SMEMBERS',k],zset:['ZRANGE',k,'0','-1','WITHSCORES']})[ty[j]]||null);
