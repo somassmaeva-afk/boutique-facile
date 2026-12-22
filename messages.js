@@ -46,7 +46,10 @@ function css(){if(document.getElementById('bm-css'))return;const[a,b]=GR[O.app]|
 .bm svg,.bm-call svg,.bm-pill svg,.bm-toast svg,.bm-hb svg,.bm-btn svg,.bm-rg svg{width:1.3em;height:1.3em;display:block;flex:none}
 .bm button,.bm-call button,.bm-pill{font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .bm-hb{position:relative;width:40px;height:40px;border:0;border-radius:14px;background:var(--g);color:#fff;display:grid;place-items:center;flex:none;padding:0;cursor:pointer;box-shadow:0 6px 16px -7px var(--a);transition:transform .18s cubic-bezier(.3,1.6,.5,1);font-size:16px}
-.bm-hb.in{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}.bm-hb:active{transform:scale(.88)}.bm-hb.on svg{animation:bmwob .7s ease}
+.bm-hb.in{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1px rgba(255,255,255,.4)}.bm-hb:active{transform:scale(.88)}
+/* Pro sur ordinateur : l'en-tête est blanc, la bulle garde sa couleur */
+@media(min-width:960px){.topin .bm-hb.in{background:var(--g);box-shadow:0 6px 16px -7px var(--a)}}
+.bm-hb.on svg{animation:bmwob .7s ease}
 .bm-hb em,.bm-btn em{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:99px;background:#ff3b5c;color:#fff;font:800 11.5px/20px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px #fff;animation:bmpop .35s cubic-bezier(.3,1.7,.5,1)}
 @keyframes bmwob{20%{transform:rotate(-14deg)}45%{transform:rotate(12deg)}70%{transform:rotate(-6deg)}}@keyframes bmpop{from{transform:scale(0)}}
 .bm-acts{display:flex;gap:8px;margin:8px 0}
@@ -183,6 +186,8 @@ function bodyL(){const b=P.querySelector('.bm-b');b.scrollTop=0;if(TAB==='c'&&CA
 let LAST=null;
 /* réunions vidéo : la page /reunion reçoit qui je suis par la mémoire de l'onglet (jamais dans l'adresse) */
 const mtOk=()=>!!CAN.mt&&(O.app==='p'||(CAN.mt===2&&pOn()));
+/* l'application montre ses propres accès (menu de l'ordinateur, menu du compte) seulement si les réunions sont ouvertes pour cette personne */
+const mtNav=()=>document.documentElement.classList.toggle('bf-mt',mtOk()&&!!O.creds());
 const mtOpen=c=>{const k=O.creds();try{if(k)sessionStorage.setItem('bf:mtc',JSON.stringify({app:O.app,n:O.name?O.name():'',c:k,ps:pOn()?sGet():''}))}catch(e){}location.href='/reunion'+(c?'?r='+c:'')};
 function mtCard(){if(!P||TH||!LS)return;const w=P.querySelector('.bm-b'),o=P.querySelector('.bm-mt');if(!mtOk()){if(o)o.remove();return}if(!w||o)return;w.insertAdjacentHTML('afterbegin',`<button type="button" class="bm-mt" data-k="mt"><i>${ic('vid')}</i><span><b>${esc(T('Réunions vidéo'))}</b><small>${esc(T('Parlez à plusieurs, partagez votre écran'))}</small></span><u>›</u></button>`)}
 function contacts(L){const has=new Set(L.map(x=>x.cv));try{return(O.contacts?O.contacts():[]).filter(x=>x&&x.cv&&!has.has(x.cv)).slice(0,20)}catch(e){return[]}}
@@ -496,7 +501,7 @@ addEventListener('pagehide',()=>{if(CALL&&CALL.id&&!CALL.inc){try{navigator.send
 
 /* ---------- du nouveau ? ---------- */
 let pb=0,ACT=Date.now();addEventListener('pointerdown',()=>{ACT=Date.now()},{passive:true});
-async function poll(){clearTimeout(PT);if(!O)return;const vis=document.visibilityState==='visible';if(vis&&!pb&&O.creds()){pb=1;try{const j=await api('ms_poll');CAN={c:j.c,vd:j.vd,pr:j.pr,mt:j.mt};mtCard();if(!(TAB==='c'&&LS))RQ=j.rq||0;tabsUp();O.off=0;if(CAN.pr&&sGet()&&!lsG('bfm:pon').startsWith(sGet().slice(0,10)))api('mp_me').then(gotCT).catch(()=>{});document.querySelectorAll('.bm-hb').forEach(b=>b.hidden=false);if(!j.call)ringReg();if(j.call)incoming(j.call);if(badge(j.n)&&!P&&!CALL&&!O.fresh){tones([[0,880,.1],[.1,1175,.16]],.16);toast('',{go:()=>openList()})}O.fresh=0}catch(e){if(e.code==='off'){O.off=1;document.querySelectorAll('.bm-hb').forEach(b=>b.hidden=true)}}pb=0}
+async function poll(){clearTimeout(PT);if(!O)return;const vis=document.visibilityState==='visible';if(vis&&!pb&&O.creds()){pb=1;try{const j=await api('ms_poll');CAN={c:j.c,vd:j.vd,pr:j.pr,mt:j.mt};mtCard();mtNav();if(!(TAB==='c'&&LS))RQ=j.rq||0;tabsUp();O.off=0;if(CAN.pr&&sGet()&&!lsG('bfm:pon').startsWith(sGet().slice(0,10)))api('mp_me').then(gotCT).catch(()=>{});document.querySelectorAll('.bm-hb').forEach(b=>b.hidden=false);if(!j.call)ringReg();if(j.call)incoming(j.call);if(badge(j.n)&&!P&&!CALL&&!O.fresh){tones([[0,880,.1],[.1,1175,.16]],.16);toast('',{go:()=>openList()})}O.fresh=0}catch(e){if(e.code==='off'){O.off=1;CAN.mt=0;mtNav();document.querySelectorAll('.bm-hb').forEach(b=>b.hidden=true)}}pb=0}
   /* plus souvent quand une commande est en cours ; sinon les alertes du téléphone suffisent */
   clearTimeout(PT);PT=setTimeout(poll,O.off?3e5:!vis?6e4:P&&!TH?3000:(O.busy&&O.busy()||Date.now()-ACT<18e4?1:3)*('Notification' in window&&Notification.permission==='granted'?12000:7000))}
 /* alerte reçue pendant que l'application est ouverte : on réagit tout de suite, sans attendre */
@@ -506,5 +511,5 @@ function go(h){const m=String(h||'').match(/^#bf(m|call|p|r)=(.+)$/);if(!m)retur
 function init(o){if(O)return;O=o;CAN.pr=lsG('bfm:pr')?1:0;css();upWatch();BFM.ready=true;document.querySelectorAll('[data-bfb]').forEach(x=>{try{x.outerHTML=btns(...JSON.parse(x.dataset.bfb))}catch(e){}});const b=hb();if(o.app!=='m')b.classList.add('in');o.mount(b);const h=location.hash;let n=0;const start=()=>{if(!O.creds()){setTimeout(start,n++<60?1000:4000);return}O.fresh=0;if(/^#bf(m|call|p|r)=/.test(h)){try{history.replaceState(history.state,'',location.pathname+location.search)}catch(e){}go(h)}poll()};setTimeout(start,h.startsWith('#bf')?0:1500)}
 /* conversation montrée au super administrateur (signalement ou litige) */
 const adminH=(c,file)=>{css();return`<div data-notr>${c.list.map(m=>`<div style="margin:6px 0"><b>${esc(m.f?c.nb:c.na)}</b> <small>${esc(new Date(m.t).toLocaleString(LOC,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small><br>${m.k==='ph'||m.k==='au'?`<button type="button" class="btn sm" data-bfaf="${esc(m.m)}" data-cv="${esc(c.cv)}">${m.k==='ph'?'📷 Photo':'🎤 Vocal · '+mmss(m.d)}</button>`:m.k==='call'?(m.v?'🎥 Appel vidéo':'📞 Appel')+' · '+({ok:mmss(m.d),no:'refusé',busy:'occupé'}[m.st]||'manqué'):esc(m.x)}</div>`).join('')||'<p class="mute">Aucun message.</p>'}</div>`};
-window.BFM={init,out:pOut,btns,open:openTh,list:openList,call:startCall,poll,adminH,get can(){return CAN}};
+window.BFM={init,out:pOut,btns,open:openTh,list:openList,meet:()=>mtOpen(),call:startCall,poll,adminH,get can(){return CAN}};
 })();
