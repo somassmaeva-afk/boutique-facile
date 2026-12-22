@@ -541,7 +541,7 @@ nav.tabs button[data-vt] svg{color:var(--hot)}
 @media(prefers-reduced-motion:reduce){.vmap .vmk{transition:none}.vmap .vmk-p{animation:none}}
 </style></head><body>
 <header class="top"><a href="/marche"><span class="mk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 11.2a2 2 0 0 1-2 1.8H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/></svg></span><span>Marché<small>Boutique Facile</small></span></a><span class="sp"></span><button type="button" id="instb" class="instb" data-act="inst" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Installer</button><button type="button" id="ptsb" class="ptc" data-act="tab" data-v="acct" hidden></button><button type="button" id="langb" class="hb2 lgb" data-lang="en" data-notr aria-label="Langue : English">EN</button><button type="button" id="bellb" class="hb2" data-act="tab" data-v="notifs" aria-label="Alertes"></button></header>
-<script src="/messages.js?v=6" defer></script>
+<script src="/messages.js?v=7" defer></script>
 <div class="card inst" id="inst" hidden></div><main id="v"><p class="mute">Chargement…</p></main><footer class="pro"><a href="/pro">🏪 Vous êtes commerçant ? Gérez votre boutique et vendez en ligne ›</a></footer><div class="bar" id="bar" hidden></div>
 <script>
 {const QR=(()=>{
@@ -2031,9 +2031,9 @@ const msgV=()=>{let v=lsJ('mk:msgv','');if(!/^[0-9a-f]{32}$/.test(v)){v=[...cryp
 const msgO=()=>lsJ('mk:orders',[]).filter(x=>x&&x.sid&&x.id&&x.tk).sort((a,b)=>(b.t||0)-(a.t||0)).slice(0,20);
 const msgLive=()=>{const l=lsJ('mk:last',{});return msgO().filter(x=>!['livree','remise','refusee'].includes(l[x.sid+'|'+x.id])&&Date.now()-(x.t||0)<6048e5)};
 async function msgPush(){if(!mPushOk())return false;if(Notification.permission==='default')await Notification.requestPermission();if(Notification.permission!=='granted')return false;
-  const h=msgO().map(x=>x.id).join(),k=lsJ('mk:msgp',{});if(k.h===h&&Date.now()-k.t<864e5)return true;
+  const h=msgO().map(x=>x.id).join(),k=lsJ('mk:msgp',{});
   const ops=d=>fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)}).then(r=>r.ok?r.json():Promise.reject(r.status));
-  try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(!sub){const{key}=await ops({a:'vapid'});sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8m(key)})}
+  try{const reg=await navigator.serviceWorker.ready;let sub=await reg.pushManager.getSubscription();if(sub&&k.h===h&&Date.now()-k.t<864e5)return true;if(!sub){const{key}=await ops({a:'vapid'});sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8m(key)})}
     await ops({a:'ms_psub',v:msgV(),os:msgO().map(x=>({s:x.sid,o:x.id,k:x.tk})),sub:sub.toJSON()});lsS('mk:msgp',{h,t:Date.now()});return true}catch(e){return false}}
 document.addEventListener('DOMContentLoaded',()=>{if(window.BFM)BFM.init({app:'m',creds:()=>({v:msgV(),os:msgO().map(x=>({s:x.sid,o:x.id,k:x.tk}))}),name:()=>lsJ('mk:me',{}).name||'',pushOn:msgPush,busy:()=>msgLive().length>0,ses:{get:SES,set:(tk,u)=>{lsS('mk:ses',tk||'');if(tk&&u)setUser(u);else lsS('mk:acct',null);hdr()}},
   contacts:()=>msgLive().flatMap(x=>{const o=(MINE||[]).find(y=>y.id===x.id&&y.sid===x.sid);return[{cv:x.sid+'|'+x.id+'|cb',n:x.shop,r:'s',no:x.no},...(o&&o.cour&&o.cour.cid?[{cv:x.sid+'|'+x.id+'|cl:'+o.cour.cid,n:o.cour.name,r:'c',no:x.no}]:[])]}),
