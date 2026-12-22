@@ -1468,6 +1468,7 @@ const RU=[
 [/^✓ (.+)$/,(m,a)=>{const t=a.split(' · ').map(x=>trPart(x)??x).join(' · ');return t!==a?'✓ '+t:null}],
 [/^corrigé : (.+)$/,'corrected: $1'],[/^Le code doit avoir 4 à 6 chiffres\.$/,'The code must have 4 to 6 digits.']
 ];
+Object.assign(D,{"Trop facile à deviner (comme 1234, 0000, une année ou votre numéro). Choisissez-en un autre.":"Too easy to guess (like 1234, 0000, a year or your own number). Choose another one.","Votre mot de passe est trop facile à deviner":"Your password is too easy to guess","Changer":"Change","Plus tard":"Later","Votre code PIN est trop facile à deviner":"Your PIN code is too easy to guess","Il marche encore, mais changez-le pour protéger votre boutique.":"It still works, but change it to protect your shop."});
 Object.assign(D,{"Choisir les articles…":"Choose items…","Touchez un article pour choisir la quantité":"Tap an item to choose the quantity","Choisir ›":"Choose ›","Micro":"Mic","Dicter le nom de l’article":"Dictate the item name","Choisir les articles : nom, code ou catégorie":"Choose items: name, code or category","Ajouter à la facture":"Add to invoice","Stock disponible :":"Stock available:","Déjà sur la facture :":"Already on the invoice:","Sous-total":"Subtotal","Entrée ↵ pour ajouter · Échap pour fermer":"Enter ↵ to add · Esc to close","Ajouté à la facture":"Added to invoice","Stock épuisé pour : ":"Out of stock: ","prix de gros":"wholesale price","Indiquez une quantité.":"Enter a quantity.","Touchez une carte pour choisir la quantité · + / − pour ajuster":"Tap a card to choose the quantity · + / − to adjust","Facture":"Invoice","ligne":"line","lignes":"lines","Total":"Total","Quantité":"Quantity"});
 Object.assign(D,{"Argent et sécurité":"Money and security","Boutiques et clients":"Shops and customers","Commandes et livraisons":"Orders and deliveries","Croissance et vidéos":"Growth and videos","Rubriques":"Sections","← Application":"← App","Abonnement":"Subscription","Accès":"Access"});
 Object.assign(D,{"Touchez un bouton : sa fenêtre s’ouvre, avec seulement ce qui le concerne.":"Tap a button: its window opens, with only what it is for.","Retour aux rubriques":"Back to sections"});
@@ -1790,7 +1791,7 @@ async function tfaSetup(){if(!navigator.onLine){toast('Connectez-vous à interne
     ${field('tfc','Code à 6 chiffres','','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code" required')}`,
     async v=>{try{const r=await shopApi('tfa-on',{code:v.tfc});licSave(r);lsS('bf:trust:'+user.id,Date.now()+30*DAY);audit('equipe','Double authentification activée');toast('Double authentification activée.');render()}catch(e){toast(e.code==='bad_totp'?'Code incorrect : vérifiez l’heure du téléphone et réessayez.':'Impossible pour l’instant, réessayez.');return false}},'Activer')}
 function newPinModal(){modal('Choisissez votre nouveau code',`<p class="mute">Votre accès a été réinitialisé avec un code provisoire. Choisissez maintenant votre code personnel (au moins 4 caractères : chiffres et/ou lettres).</p><label for="f_np1">Nouveau code</label><input id="f_np1" name="np1" type="password" minlength="4" maxlength="32" required autocomplete="new-password"><label for="f_np2">Confirmez le code</label><input id="f_np2" name="np2" type="password" minlength="4" maxlength="32" required autocomplete="new-password">`,
-  async v=>{if(v.np1!==v.np2){toast('Les deux codes ne sont pas identiques.');return false}user.salt=newId();user.hash=await hashPin(user.salt,v.np1);delete user.pinReset;save('cfg');audit('equipe','Nouveau code choisi après réinitialisation');toast('Nouveau code enregistré.')},'Enregistrer mon code')}
+  async v=>{if(v.np1!==v.np2){toast('Les deux codes ne sont pas identiques.');return false}if(weakPw(v.np1,user.shown,user.login)){toast(L(PW_EASY));return false}user.salt=newId();user.hash=await hashPin(user.salt,v.np1);delete user.pinReset;save('cfg');audit('equipe','Nouveau code choisi après réinitialisation');toast('Nouveau code enregistré.')},'Enregistrer mon code')}
 function tfaNeed(u){if(!SYNC_OK()||u.role==='vendeur')return null;if(lsJ('bf:trust:'+u.id,0)>Date.now())return null;return cfg.shops.find(s=>s.uid===u.id&&s.tok&&(lsJ('bf:lic:'+s.id,null)||{}).tfa)||null}
 function tfaPrompt(u,sh,done){if(!navigator.onLine){authErr('Double authentification : connectez-vous à internet pour cette première connexion sur cet appareil.');return}
   modal('Code de sécurité',`<p class="mute">Ouvrez votre application d’authentification et saisissez le code à 6 chiffres de « Boutique Facile ».</p>${field('tfc','Code à 6 chiffres','','text','inputmode="numeric" maxlength="6" autocomplete="one-time-code" required')}<label class="check"><input type="checkbox" name="trust" value="1" checked>Faire confiance à cet appareil pendant 30 jours</label>`,
@@ -1807,7 +1808,19 @@ async function saOpen(){closeDrawer();closeM();stage='super';SA.err='';if(locati
   try{if(SA.tok){await saLoad();return}const j=await saCall('state');SA.view=j.exists?'login':'setup';render()}catch(e){if(e.code!=='session'){SA.view='login';SA.err='Serveur injoignable, réessayez.';render()}}}
 const SA_DEV=()=>{try{return localStorage.getItem('bf:sadev')==='1'}catch(e){return false}};
 let SA_TAPS=[];
-async function saLoad(){try{localStorage.setItem('bf:sadev','1')}catch(e){}const[j,o,d]=await Promise.all([saCall('list'),saCall('orders').catch(()=>null),saCall('disputes').catch(()=>null)]);SA.list=j.list;SA.set=j.settings;SA.now=j.now;if(o)SA.O=o.list;if(d)SA.D=d.list;SA.view='dash';render()}
+async function saLoad(){try{localStorage.setItem('bf:sadev','1')}catch(e){}const[j,o,d]=await Promise.all([saCall('list'),saCall('orders').catch(()=>null),saCall('disputes').catch(()=>null)]);SA.list=j.list;SA.set=j.settings;SA.now=j.now;if(o)SA.O=o.list;if(d)SA.D=d.list;SA.view='dash';render();if(saPushIs()&&Date.now()-lsJ('bf:sapush',0)>864e5)saPushOn().catch(()=>{})}
+/* alertes de connexion : ce téléphone est prévenu quand quelqu'un entre dans l'espace super administrateur (api/_sadm.js) */
+const saPushOk=()=>'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
+const saPushIs=()=>saPushOk()&&Notification.permission==='granted'&&lsJ('bf:sapush',0)>0;
+async function saPushOn(){if(!saPushOk()||await Notification.requestPermission()!=='granted')throw 0;const reg=await navigator.serviceWorker.ready;let s=await reg.pushManager.getSubscription();
+  if(!s){const j=await(await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"a":"vapid"}'})).json();s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8b(j.key)})}
+  await saCall('sr_psub',{sub:s.toJSON()});lsS('bf:sapush',Date.now())}
+const saPushNo=()=>/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?'Sur iPhone, ajoutez d’abord l’application à l’écran d’accueil, ouvrez-la depuis là, puis réessayez.':'Alertes impossibles ici : autorisez les notifications du téléphone pour Boutique Facile.';
+const saAlH=()=>saPushIs()?'':`<div class="lic warn" role="status">${ic('lock')}<div class="grow"><b>Soyez prévenu à chaque connexion à cet espace</b><small>Ce téléphone sonnera dès que quelqu’un entre ici, même application fermée.</small></div><button type="button" class="btn sm hot" data-act="sa_alon">Activer</button></div>`;
+const SA_LK={in:'Connexion',rec:'Connexion avec un code de secours',setup:'Espace créé',pass:'Mot de passe changé',code:'Refusé : bon mot de passe, mauvais code à 6 chiffres',try:'Refusé : plusieurs mots de passe faux',out:'Autres appareils déconnectés'};
+function saLogH(J){return`<h2>Connexions à votre espace</h2>${saAlH()}<div class="card">${J?(J.list.slice(0,10).map(x=>`<div class="row"><div class="grow"><b${x.k==='code'||x.k==='try'?' style="color:#c4361d"':''}>${esc(SA_LK[x.k]||x.k)}</b><small>${esc([dstr(x.t),x.dev,[x.city,x.cc].filter(Boolean).join(', ')].filter(Boolean).join(' · '))}</small></div></div>`).join('')||'<p class="mute" style="margin:0">Les prochaines connexions apparaîtront ici.</p>')+`<p class="mute" style="margin:8px 0 0">${J.n?J.n+' appareil(s) reçoivent les alertes. ':'Aucun appareil ne reçoit encore les alertes. '}La ville est approximative.</p>`:'<p class="mute" style="margin:0">Liste indisponible pour l’instant.</p>'}
+  <div class="actions">${saPushIs()?'<button type="button" class="btn" data-act="sa_altest">🔔 Tester l’alerte</button>':''}<button type="button" class="btn red" data-act="sa_outall">Déconnecter tous les autres appareils</button></div>
+  <p class="mute" style="margin:8px 0 0">Une connexion que vous ne reconnaissez pas ? Déconnectez les autres appareils, puis changez votre mot de passe : « Se déconnecter », puis « Identifiant ou mot de passe oublié ? ».</p></div>`}
 function saExit(){stage=user&&shop?'app':'auth';history.replaceState(null,'',location.pathname);render()}
 const saSt=r=>r.status==='blocked'?['Bloquée','out']:r.exp&&SA.now>r.exp?['Expirée','out']:r.status==='trial'?['Essai','low']:['Active','ok'];
 const saDays=r=>r.exp?Math.ceil((r.exp-SA.now)/DAY):null;
@@ -1970,7 +1983,7 @@ const SA_NAV=[['money','Argent et sécurité','#0f9f6e','💰',[['money','Revenu
 function saTabs(){const late=SA.O.filter(saLate).length,dsp=SA.D.filter(x=>x.st==='ouvert').length,pay=SA.M?SA.M.reqs.filter(x=>x.st==='att').length:0;
   const N={shops:[SA.list.length],orders:[SA.O.filter(saOpenO).length],late:[late,1],disp:[dsp,1],ppl:[RQV().length,1],mkts:[SA.P?SA.P.sug.length:0,1],money:[pay,1],safe:[SA.safeN||0,1],rides:[SA.R?SA.R.drv.filter(x=>x.st==='att').length+SA.R.al.filter(x=>x.st==='ouvert').length:0,1],bk:[SA.B&&SA.B.guard?SA.B.guard.filter(x=>Date.now()-x.t<7*DAY).length:0,1]};
   const cur=SA_NAV.find(g=>g[4].some(t=>t[0]===SA.tab))||SA_NAV[1],ct=cur[4].find(t=>t[0]===SA.tab)||cur[4][0];
-  return`${late||dsp?`<div class="lic warn" role="status">${ic('globe')}<div class="grow"><b>${[late?late+' commande(s) en retard':'',dsp?dsp+' problème(s) signalé(s) par des clients':''].filter(Boolean).join(' · ')}</b><small>Relancez la boutique par WhatsApp ou réglez le problème avec le client.</small></div><button type="button" class="btn sm main" data-act="sa_tab" data-v="${late?'late':'disp'}">Voir</button></div>`:''}
+  return`${saAlH()}${late||dsp?`<div class="lic warn" role="status">${ic('globe')}<div class="grow"><b>${[late?late+' commande(s) en retard':'',dsp?dsp+' problème(s) signalé(s) par des clients':''].filter(Boolean).join(' · ')}</b><small>Relancez la boutique par WhatsApp ou réglez le problème avec le client.</small></div><button type="button" class="btn sm main" data-act="sa_tab" data-v="${late?'late':'disp'}">Voir</button></div>`:''}
   <nav class="sa-nav" aria-label="Rubriques">${SA_NAV.map(([gk,gl,gc,gi,T])=>`<section class="sa-grp${SA.win&&T.some(t=>t[0]===SA.tab)?' on':''}" style="--g:${gc}"><h3><span class="sa-gi" aria-hidden="true">${gi}</span>${gl}</h3><div class="sa-btns" role="tablist">${T.map(([k,l,e])=>{const[n,hot]=N[k]||[0];
     return`<button type="button" class="sa-tab" role="tab" data-act="sa_tab" data-v="${k}" aria-pressed="${!!SA.win&&SA.tab===k}" aria-selected="${!!SA.win&&SA.tab===k}"><span class="sa-ti" aria-hidden="true">${e}</span><span class="sa-tl">${l}</span>${n?`<span class="sa-tn${hot?' hot':''}">${n}</span>`:''}</button>`}).join('')}</div></section>`).join('')}</nav>
   <p class="sa-hint">Touchez un bouton : sa fenêtre s’ouvre, avec seulement ce qui le concerne.</p>`}
@@ -2028,6 +2041,9 @@ async function saClick(a,el){const id=el.dataset.id;try{
   if(a==='sa_copy')return navigator.clipboard.writeText(el.dataset.v||'').then(()=>toast('Copié.'),()=>toast('Copie impossible sur cet appareil.'));
   if(a==='sa_open')return saOpen();
   if(a==='sa_tap'){const t=Date.now();SA_TAPS=SA_TAPS.filter(x=>t-x<3000).concat(t);if(SA_TAPS.length>=5){SA_TAPS=[];return saOpen()}return}if(a==='sa_exit')return saExit();
+  if(a==='sa_alon'){el.disabled=true;try{await saPushOn();const j=await saCall('sl_test').catch(()=>({}));if(SF)SF.L=await saCall('sl_get').catch(()=>SF.L);render();toast(j.sent?'Alertes activées : une alerte d’essai vient de partir.':'Alertes activées sur ce téléphone.')}catch(x){el.disabled=false;toast(saPushNo())}return}
+  if(a==='sa_altest'){const j=await saCall('sl_test');return toast(j.sent?'Alerte d’essai envoyée à '+j.sent+' appareil(s).':'L’alerte n’est pas partie : touchez de nouveau « Activer ».')}
+  if(a==='sa_outall'){if(!el.dataset.armed){confirmBtn(el,'Confirmer la déconnexion',()=>saClick(a,el));return}const j=await saCall('sl_out');SA.tok=j.token;try{sessionStorage.setItem('bf:sa',j.token)}catch(e){}if(SF)SF.L=j;render();return toast('Tous les autres appareils sont déconnectés de cet espace.')}
   if(a==='sa_go'){SA.codes=null;return saLoad()}
   if(a==='sa_rec'){SA.err='';SA.view='recover';return render()}
   if(a==='sa_tologin'){SA.err='';SA.view='login';return render()}
@@ -2068,7 +2084,7 @@ async function saSubmit(k,v){SA.err='';if(v.salogin)SA.login=v.salogin;try{
   if(k==='sa_setup2'){const j=await saCall('setup2',{code:v.sacode});SA.tok=j.token;try{sessionStorage.setItem('bf:sa',j.token)}catch(e){}SA.codes=j.recovery;SA.view='codes';return render()}
   if(k==='sa_recover'){if(v.sapw!==v.sapw2){SA.err='Les deux mots de passe ne sont pas identiques.';return render()}const j=await saCall('recover',{setup:v.sarcode,code:v.sacode,password:v.sapw});SA.login=j.login;SA.view='login';SA.err='';render();toast('Mot de passe changé. Votre identifiant est : '+j.login);return}
   if(k==='sa_login'){const j=await saCall('login',{login:v.salogin,password:v.sapw,code:v.sacode});SA.tok=j.token;try{sessionStorage.setItem('bf:sa',j.token)}catch(e){}if(j.left<3)toast('Attention : il vous reste '+j.left+' code(s) de secours.');return saLoad()}
-  }catch(e){SA.err=({bad_code:'Code de création incorrect.',weak:'Identifiant trop court ou mot de passe de moins de 10 caractères.',bad_totp:'Code à 6 chiffres incorrect ou expiré.',bad_login:'Identifiant ou mot de passe incorrect.',too_many:'Trop d’essais : patientez 15 minutes.',exists:'Le compte existe déjà : connectez-vous.',no_super:'Aucun compte : créez-le d’abord.',weak_pw:'Le mot de passe doit avoir au moins 10 caractères.'})[e.code]||'Serveur injoignable, réessayez.';if(e.code==='exists'||e.code==='no_super')SA.view=e.code==='exists'?'login':'setup';render()}}
+  }catch(e){SA.err=({bad_code:'Code de création incorrect.',easy:'Mot de passe trop facile à deviner : choisissez-en un autre.',weak:'Identifiant trop court ou mot de passe de moins de 10 caractères.',bad_totp:'Code à 6 chiffres incorrect ou expiré.',bad_login:'Identifiant ou mot de passe incorrect.',too_many:'Trop d’essais : patientez 15 minutes.',exists:'Le compte existe déjà : connectez-vous.',no_super:'Aucun compte : créez-le d’abord.',weak_pw:'Le mot de passe doit avoir au moins 10 caractères.'})[e.code]||'Serveur injoignable, réessayez.';if(e.code==='exists'||e.code==='no_super')SA.view=e.code==='exists'?'login':'setup';render()}}
 
 /* ---------- v22 : unités fractionnées (sac, litre, kg, gramme) ---------- */
 const FRAC={sac:[[.5,'½ sac'],[.25,'¼ sac'],[.125,'⅛ sac'],[.0625,'1/16 sac']],litre:[[.5,'½ L'],[.25,'¼ L'],[.125,'⅛ L']],kg:[[.5,'500 g'],[.25,'250 g'],[.1,'100 g']],gramme:[[1000,'1 kg'],[500,'500 g'],[250,'250 g'],[100,'100 g']]};
@@ -2384,13 +2400,25 @@ function contactHtml(){const o=cfg.users.find(u=>u.id===shop.uid),tel=telOf(o)||
 
 /* ---------- mot de passe modifiable + téléphone selon le pays ---------- */
 const mustLogin=u=>cfg.shops.some(s=>s.alwaysLogin&&(s.uid===u.id||(u.shops||[]).includes(s.id)));
+/* code trop facile à deviner : suites (1234, abcd), répétitions (0000, 1212), années de naissance, mots courants, ou contenu dans son propre numéro */
+const WEAK_P=new Set('2580,0852,1379,1397,7913,1470,1590,3690,1221,1001,159753,147258,258369,147852,258456,741852,963852,852456,789456,456123,123321,1q2w3e,1q2w3e4r'.split(','));
+const weakSeg=p=>/^(.{1,3})\1+$/.test(p)||p.length>2&&['0123456789012','9876543210987','abcdefghijklmnopqrstuvwxyz','zyxwvutsrqponmlkjihgfedcba','azertyuiopqsdfghjklmwxcvbn','qwertyuiopasdfghjklzxcvbnm'].some(x=>x.includes(p));
+function weakPw(p,...ids){p=String(p==null?'':p).toLowerCase();if(WEAK_P.has(p)||weakSeg(p)||/^(\d)\1(\d)\2((\d)\4)?$/.test(p)||/^(19[3-9]\d|20[0-4]\d)$/.test(p))return true;
+  const g=p.match(/[a-z]+|\d+|[^a-z\d]+/g)||[];if(g.length>1&&g.every(weakSeg))return true;
+  if(/^(azerty|qwerty|password|motdepasse|passe|admin|boutique|boutiquefacile|bonjour|secret|code|vendeur)[\W_]?\d{0,4}$/.test(p))return true;
+  return/^\d{4,}$/.test(p)&&ids.some(x=>String(x||'').replace(/\D/g,'').includes(p))}
 const pwOk=p=>/^\S{4,32}$/.test(String(p||''));
+const PW_EASY='Trop facile à deviner (comme 1234, 0000, une année ou votre numéro). Choisissez-en un autre.';
+/* code déjà choisi mais trop facile : il marche toujours ; on propose seulement de le changer. L'indication porte le « sel » du code : elle disparaît dès qu'il change */
+const weakNote=(k,u,o,p)=>{if(o&&weakPw(p,u.shown,u.login))lsS('bf:easy'+k+':'+u.id,o.salt)};
+function weakBanner(){if(!user||lsJ('bf:easyz:'+user.id,0)>Date.now())return'';const a=lsJ('bf:easyw:'+user.id,''),b=lsJ('bf:easyp:'+user.id,''),w=a&&a===user.salt,p=!w&&b&&user.opin&&b===user.opin.salt;if(!w&&!p)return'';
+  return`<div class="lic warn" role="status">${ic('lock')}<div class="grow"><b>${esc(L(w?'Votre mot de passe est trop facile à deviner':'Votre code PIN est trop facile à deviner'))}</b><small>${esc(L('Il marche encore, mais changez-le pour protéger votre boutique.'))}</small></div><button type="button" class="btn sm hot" data-act="${w?'chpw':'chopin'}">${esc(L('Changer'))}</button><button type="button" class="btn sm" data-act="easyz">${esc(L('Plus tard'))}</button></div>`}
 function chPwModal(){modal('Changer mon mot de passe',`<p class="mute">Votre identifiant reste <b>${esc(user.shown||user.login)}</b>. Choisissez un mot de passe d’au moins 4 caractères (chiffres et/ou lettres). Il servira pour vous connecter sur ce téléphone, un autre téléphone ou un ordinateur.</p>
   <label for="f_op">Mot de passe actuel</label><input id="f_op" name="op" type="password" required autocomplete="current-password">
   <label for="f_np1">Nouveau mot de passe</label><input id="f_np1" name="np1" type="password" minlength="4" maxlength="32" required autocomplete="new-password">
   <label for="f_np2">Confirmez le nouveau mot de passe</label><input id="f_np2" name="np2" type="password" minlength="4" maxlength="32" required autocomplete="new-password">`,
-  async v=>{if(user.hash!==await hashPin(user.salt,v.op)){toast('Mot de passe actuel incorrect.');return false}if(!pwOk(v.np1)){toast('Au moins 4 caractères, sans espace.');return false}if(v.np1!==v.np2){toast('Les deux mots de passe ne sont pas identiques.');return false}
-    user.salt=newId();user.hash=await hashPin(user.salt,v.np1);delete user.pinReset;save('cfg');audit('equipe','Mot de passe modifié');toast('Mot de passe changé. Utilisez-le à votre prochaine connexion.')},'Enregistrer le nouveau mot de passe')}
+  async v=>{if(user.hash!==await hashPin(user.salt,v.op)){toast('Mot de passe actuel incorrect.');return false}if(!pwOk(v.np1)){toast('Au moins 4 caractères, sans espace.');return false}if(v.np1!==v.np2){toast('Les deux mots de passe ne sont pas identiques.');return false}if(weakPw(v.np1,user.shown,user.login)){toast(L(PW_EASY));return false}
+    user.salt=newId();user.hash=await hashPin(user.salt,v.np1);delete user.pinReset;save('cfg');audit('equipe','Mot de passe modifié');render();toast('Mot de passe changé. Utilisez-le à votre prochaine connexion.')},'Enregistrer le nouveau mot de passe')}
 const TEL_LEN={'Bénin':10,'Togo':8,'Côte d’Ivoire':10,'Sénégal':9,'Burkina Faso':8,'Mali':8,'Niger':8,'Cameroun':9,'Guinée':9,'Congo':9,'Gabon':8,'Tchad':8,'France':9,'Belgique':9};
 const telCC=()=>String(shop&&(shop.telCode||DIAL[shop.country])||'').replace(/\D/g,'');
 const telPh=()=>{const n=TEL_LEN[shop&&shop.country];return shop&&shop.country==='Bénin'?'01 97 00 00 00 (10 chiffres)':n?'0'.repeat(n).replace(/(\d\d)(?=\d)/g,'$1 ')+' ('+n+' chiffres)':'+'+telCC()+' …'};
@@ -2437,10 +2465,10 @@ function lockShow(m){if(PIN_OFF()||!user)return;lockMode=m;lockTry=0;const el=$(
   if(lang==='en')trNode(el);el.hidden=false;document.body.style.overflow='hidden';setTimeout(()=>$('#lk1')?.focus(),80)}
 function lockHide(){const el=$('#lock');el.hidden=true;el.innerHTML='';lockMode='';document.body.style.overflow=''}
 async function lockSubmit(){const a=$('#lk1').value.trim(),err=m=>{$('#lkErr').textContent=m};
-  if(lockMode==='check'){const o=user.opin||{};if(o.hash&&o.hash===await hashPin(o.salt,a)){lockHide();lsS('bf:pinreset','');return}lockTry++;$('#lk1').value='';
+  if(lockMode==='check'){const o=user.opin||{};if(o.hash&&o.hash===await hashPin(o.salt,a)){weakNote('p',user,o,a);lockHide();lsS('bf:pinreset','');if(weakBanner()&&stage==='app'&&!typing())render();return}lockTry++;$('#lk1').value='';
     if(lockTry>=5){lockHide();toast('Trop d’essais : reconnectez-vous avec votre mot de passe.');logout();return}err('Code PIN incorrect. Encore '+(5-lockTry)+' essai'+(5-lockTry>1?'s':'')+'.');return}
-  if(!/^\d{4,6}$/.test(a))return err('Le code PIN doit avoir 4 à 6 chiffres.');if(a!==$('#lk2').value.trim())return err('Les deux codes ne sont pas identiques.');
-  const salt=newId();user.opin={salt,hash:await hashPin(salt,a),t:Date.now()};save('cfg');lsS('bf:pinreset','');lockHide();toast('Code PIN enregistré : il sera demandé à chaque ouverture.')}
+  if(!/^\d{4,6}$/.test(a))return err('Le code PIN doit avoir 4 à 6 chiffres.');if(a!==$('#lk2').value.trim())return err('Les deux codes ne sont pas identiques.');if(weakPw(a,user.shown,user.login))return err(L(PW_EASY));
+  const salt=newId();user.opin={salt,hash:await hashPin(salt,a),t:Date.now()};save('cfg');lsS('bf:pinreset','');lockHide();if(stage==='app'&&!typing())render();toast('Code PIN enregistré : il sera demandé à chaque ouverture.')}
 function lockAfterEnter(fromBoot){if(PIN_OFF()||!user)return;const reset=lsJ('bf:pinreset','')===user.id;
   if(!user.opin||reset){if(!fromBoot||!user.opin)lockShow('set');else lockShow('check')}else if(fromBoot)lockShow('check')}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){lockAway=Date.now();return}if(lockAway&&Date.now()-lockAway>3*60e3&&stage==='app'&&user&&user.opin&&!lockMode)lockShow('check');lockAway=0});
@@ -3065,7 +3093,7 @@ function teamHtml(){return`<h2 id="team">Équipe et droits d’accès</h2><div c
   <div class="two" style="margin-top:6px"${shop.remOff?' hidden':''} id="remvBox"><div><label for="f_remv">Remise maximale pour les vendeurs (%)</label><input id="f_remv" type="number" min="0" max="100" value="${shop.remVend??10}"></div></div>
   <div class="actions"><button class="btn main" data-act="addvend">${ic('users')}Ajouter un vendeur</button><button class="btn" data-act="audit">${ic('hist')}Historique des actions</button><button class="btn" data-act="remhist">${ic('hist')}Historique des remises</button></div></div>`}
 function addVend(){modal('Ajouter un vendeur',`<p class="mute">Le vendeur se connecte avec son téléphone (ou e-mail) et son code. Il pourra seulement enregistrer des ventes et voir les prix et le stock.</p>${field('vname','Nom complet du vendeur','','text','required')}${field('vlogin','Téléphone ou e-mail','','text','required')}<label for="f_vpin">Mot de passe du vendeur (au moins 4 caractères)</label><input id="f_vpin" name="vpin" type="text" minlength="4" maxlength="32" required autocomplete="off"><small class="mute">Donnez-le au vendeur : il pourra le changer ensuite dans Mon compte.</small>`,
-  async v=>{const lk=loginKey(v.vlogin);if(!v.vname.trim()||!lk){toast('Remplissez le nom et le téléphone.');return false}if(!pwOk(v.vpin)){toast('Le mot de passe doit avoir au moins 4 caractères (sans espace).');return false}
+  async v=>{const lk=loginKey(v.vlogin);if(!v.vname.trim()||!lk){toast('Remplissez le nom et le téléphone.');return false}if(!pwOk(v.vpin)){toast('Le mot de passe doit avoir au moins 4 caractères (sans espace).');return false}if(weakPw(v.vpin,v.vlogin)){toast(L(PW_EASY));return false}
     let u=cfg.users.find(x=>x.login===lk);if(u&&u.role!=='vendeur'){toast('Ce téléphone est déjà celui d’un administrateur.');return false}
     if(u){u.shops=[...new Set([...(u.shops||[]),shop.id])]}else{const salt=newId();u={id:'u'+newId(),name:v.vname.trim(),login:lk,shown:v.vlogin.trim(),salt,hash:await hashPin(salt,v.vpin),t:Date.now(),role:'vendeur',shops:[shop.id],by:user.id};cfg.users.push(u)}
     save('cfg');audit('equipe','Vendeur ajouté : '+u.name);toast('Vendeur ajouté : '+u.name+'.');render();setTimeout(()=>rubGo('team'))},'Ajouter le vendeur')}
@@ -3106,7 +3134,7 @@ function xAuthForm(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='ven
   ${field('xmax','Montant maximum par vente sans votre accord (0 = sans limite)',+u.xmax||0,'number')}
   <p class="mute">Chaque article non enregistré est noté dans l’historique des actions, avec le nom de la personne qui a donné l’accord.</p>`,
   v=>{u.xs=['auto','pin'].includes(v.xs)?v.xs:'off';u.xmax=Math.max(0,Math.round(num(v.xmax)||0));save('cfg');audit('equipe','Articles non enregistrés pour '+u.name+' : '+XM_L[xMode(u)]+(u.xs==='auto'?(u.xmax?' (maximum '+fmt(u.xmax)+')':' (sans limite)'):''));toast('Réglage enregistré pour '+u.name+'.');render()},'Enregistrer')}
-async function vendPw(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='vendeur')return;const pin=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);
+async function vendPw(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='vendeur')return;let pin;do pin=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);while(weakPw(pin));
   u.salt=newId();u.hash=await hashPin(u.salt,pin);u.pinReset=true;save('cfg');audit('equipe','Code provisoire donné à '+u.name);
   modal('Code provisoire',`<p>Donnez ce code à <b>${esc(u.name)}</b>. Il devra choisir son propre code à sa prochaine connexion.</p><p data-notr style="font-size:30px;font-weight:800;letter-spacing:.12em;text-align:center;font-family:ui-monospace,monospace">${pin}</p><p class="mute">Son ancien code ne fonctionne plus.</p>`,()=>{},'J’ai noté le code')}
 function delVend(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='vendeur')return;u.shops=(u.shops||[]).filter(x=>x!==shop.id);if(!u.shops.length)cfg.users=cfg.users.filter(x=>x!==u);save('cfg');audit('equipe','Vendeur retiré : '+u.name);toast('Accès retiré à '+u.name+'.');render()}
@@ -3271,6 +3299,7 @@ async function doSignup(v){
   if(!name||!lk)return authErr('Remplissez votre nom et votre téléphone ou e-mail.');
   if(!pwOk(v.pin))return authErr('Le mot de passe doit avoir au moins 4 caractères (sans espace).');
   if(v.pin!==v.pin2)return authErr('Les deux codes ne sont pas identiques.');
+  if(weakPw(v.pin,v.login))return authErr(L(PW_EASY));
   if(cfg.users.some(u=>u.login===lk))return authErr('Ce compte existe déjà : choisissez « Connexion ».');
   const salt=newId(),u={id:'u'+newId(),name,login:lk,shown:v.login.trim(),salt,hash:await hashPin(salt,v.pin),t:Date.now()};
   cfg.users.push(u);cfg.shops.forEach(s=>{if(!s.uid)s.uid=u.id});save('cfg');
@@ -3279,6 +3308,7 @@ async function doSignup(v){
 async function doLogin(v){
   const u=cfg.users.find(x=>x.login===loginKey(v.login));
   if(!u||u.hash!==await hashPin(u.salt,v.pin))return authErr('Identifiant ou mot de passe incorrect.');
+  weakNote('w',u,u,v.pin);
   const sh=tfaNeed(u),go=()=>{closeM();user=u;store.set('bf:session',u.id,!!v.keep&&!mustLogin(u));enterApp()};if(sh){tfaPrompt(u,sh,go);return}go();
 }
 function forgot(){
@@ -3287,6 +3317,7 @@ function forgot(){
       if(u.role==='vendeur'){toast('Demandez à l’administrateur de la boutique : il peut vous donner un code provisoire (Mon entreprise › Équipe › Nouveau code).');return false}
       /* sécurité : une boutique synchronisée ne se réinitialise que par le super administrateur (Réinitialiser l’accès) */
       if(cfg.shops.some(s=>s.uid===u.id&&s.sk)){const c=(cfg.shops.filter(s=>s.uid===u.id).map(s=>lsJ('bf:lic:'+s.id,null)).find(l=>l&&l.contact)||{}).contact;toast('Pour protéger votre boutique, le code de l’administrateur ne peut être réinitialisé que par le service Boutique Facile'+(c?' : contactez '+c+'.':'.'));return false}
+      if(!pwOk(v.pin)){toast('Au moins 4 caractères, sans espace.');return false}if(weakPw(v.pin,v.login)){toast(L(PW_EASY));return false}
       u.salt=newId();u.hash=await hashPin(u.salt,v.pin);save('cfg');toast('Nouveau code enregistré. Connectez-vous.')},'Changer mon code');
 }
 function logout(){lockHide();geoStop();vmStop(true);if(shop)audit('deconnexion','Déconnexion');closeDrawer();stopDict();store.del('bf:session');user=null;shop=null;cart={};lineRem={};stage='auth';authTab='login';closeM();render()}
@@ -4612,7 +4643,7 @@ function render(){
    const ub=$('header.top [aria-label="Entreprise et compte"]');if(ub)ub.classList.toggle('on',tab==='entreprise');bkQuickPaint()}
   {if(tab!=='web')webHistDrop();document.querySelectorAll('.tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));const tw=$('#twN');if(tw)tw.textContent=mkOpen().length||''}
   const ccx=$('.cat-chips')?.scrollLeft||0,keepL=[...document.querySelectorAll('#view .mk-pl')].map(e=>e.scrollTop),keepA=rndAnchor(),samePg=pageKey===tab+'/'+(tab==='caisse'?csub:tab==='finance'?fsub:'');
-  $('#view').innerHTML=licBanner()+revokedBanner()+supBanner()+mkBanner()+notifBanner()+geoSellerNote()+vmCard()+({bord:vBord,catalogue:vCatalogue,caisse:vCaisse,web:vWebPage,finance:vFinance,entreprise:vEntreprise})[tab]();document.body.classList.toggle('ro-mode',ro());
+  $('#view').innerHTML=licBanner()+revokedBanner()+weakBanner()+supBanner()+mkBanner()+notifBanner()+geoSellerNote()+vmCard()+({bord:vBord,catalogue:vCatalogue,caisse:vCaisse,web:vWebPage,finance:vFinance,entreprise:vEntreprise})[tab]();document.body.classList.toggle('ro-mode',ro());
   {const cc=$('.cat-chips');if(cc){cc.scrollLeft=ccx;const a=cc.querySelector('[aria-pressed=true]');if(a&&(a.offsetLeft<cc.scrollLeft||a.offsetLeft+a.offsetWidth>cc.scrollLeft+cc.clientWidth))cc.scrollLeft=a.offsetLeft-cc.clientWidth/2+a.offsetWidth/2}}
   {const pk=tab+'/'+(tab==='caisse'?csub:tab==='finance'?fsub:''),v=$('#view');if(pk!==pageKey){pageKey=pk;v.classList.remove('pg-in');void v.offsetWidth;v.classList.add('pg-in');clearTimeout(pageT);pageT=setTimeout(()=>v.classList.remove('pg-in'),900)}}
   if(samePg){document.querySelectorAll('#view .mk-pl').forEach((e,i)=>{if(keepL[i])e.scrollTop=keepL[i]});if(keepA){const a=rndAnchor(keepA.s,keepA.i);if(a){const d=a.e.getBoundingClientRect().top-keepA.y;if(Math.abs(d)>1)scrollBy(0,d)}}}
@@ -6445,6 +6476,7 @@ document.addEventListener('click',e=>{
     case'dupadd':{const p=prod(id),q=+v,c=num(el.dataset.c);if(p&&q>0){doRestock(p,q,c||0);save(K('products'));audit('stock','Article déjà existant : '+qtxt(q,p.unit)+' ajouté(s) au stock de '+p.name);closeM();render();toast(qtxt(q,p.unit)+' ajouté(s) au stock de '+p.name+' · nouveau stock : '+qtxt(p.qty,p.unit)+'.')}break}
     case'dupforce':dupForce=true;$('#modal form')?.requestSubmit();break;
     case'chpw':chPwModal();break;
+    case'easyz':lsS('bf:easyz:'+user.id,Date.now()+7*DAY);render();break;
     case'geoon':{if(el.checked&&(!shop.geo||shop.geo.lat==null)){el.checked=false;toast('Enregistrez d’abord la position de la boutique avec le bouton, depuis la boutique.');break}shop.geo={...(shop.geo||{}),on:!!el.checked};save('cfg');audit('equipe',el.checked?'Alerte GPS des vendeurs activée':'Alerte GPS des vendeurs désactivée');toast(el.checked?'Vous serez prévenu si un vendeur s’éloigne de la boutique.':'Alerte GPS désactivée.');break}
     case'geohere':{if(!navigator.geolocation){toast('La localisation n’est pas disponible sur cet appareil.');break}toast('Recherche de votre position…');navigator.geolocation.getCurrentPosition(p=>{shop.geo={...(shop.geo||{r:200}),lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),acc:Math.round(p.coords.accuracy||0),t:Date.now()};save('cfg');render();toast('Position de la boutique enregistrée (précision environ '+Math.round(p.coords.accuracy||0)+' m).')},e=>toast(e.code===1?'Autorisez la localisation pour ce site dans le navigateur, puis réessayez.':'Position introuvable : sortez près d’une fenêtre et réessayez.'),{enableHighAccuracy:true,timeout:20000,maximumAge:0});break}
     case'rempct':{const r=String(remise||'').trim();remise=/%$/.test(r)?r.replace(/\s*%$/,''):r.replace(/\s+$/,'')+'%';const i=$('#c_rem');if(i){i.value=remise;i.focus();try{const n=remise.replace(/%$/,'').length;i.setSelectionRange(n,n)}catch(e){}}saleRefresh();break}
@@ -6950,7 +6982,7 @@ let SF=null,SFL=0,SFQ='';
 const _stS=saTabs;saTabs=function(){SA.safeN=SF?SF.list.filter(e=>e.st==='rel'||e.st==='back'||(e.st==='held'&&e.lit)).length:0;return _stS.apply(this,arguments)};
 const _soS=saOther;saOther=function(){if(SA.tab!=='safe')return _soS.apply(this,arguments);if(!SF&&!SFL)sfLoad();return sfV()};
 document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('[data-act="sa_tab"][data-v="safe"]');if(el)SF=null},true);
-function sfLoad(){SFL=1;Promise.all([saCall('sf_get'),saCall('sf_kget').catch(()=>null),saCall('sf_tget').catch(()=>null)]).then(([j,k,tg])=>{SF=j;SF.K=k||{on:0,list:[]};SF.T=tg;SFL=0;render()}).catch(()=>{SFL=0})}
+function sfLoad(){SFL=1;Promise.all([saCall('sf_get'),saCall('sf_kget').catch(()=>null),saCall('sf_tget').catch(()=>null),saCall('sl_get').catch(()=>null)]).then(([j,k,tg,lg])=>{SF=j;SF.L=lg;SF.K=k||{on:0,list:[]};SF.T=tg;SFL=0;render()}).catch(()=>{SFL=0})}
 function sfV(){if(!SF)return'<p class="mute">Chargement…</p>';const C=SF.cfg,d=t=>t?dstr(t):'—',X=n=>fmt(n),now=Date.now();
   const tel=x=>x?`<a href="tel:${esc(saTel(x))}">${esc(x)}</a>`:'';
   const row=(e,body,acts)=>`<div class="card sa-shop"><div class="row"><div class="grow"><b>${esc(e.shop||e.sid)}</b> · ${esc(L('commande'))} ${esc(e.no||'')}<small>${esc(L('Client'))} : ${esc((e.cli&&e.cli.name)||'')} ${tel(e.cli&&e.cli.tel)} · ${esc(L('payé le'))} ${d(e.pt)}${e.ref?' · FedaPay '+esc(e.ref):''}</small></div><b class="num">${X(e.amt)}</b></div>${body?`<div class="sa-meta">${body}</div>`:''}${acts?`<div class="sa-act">${acts}</div>`:''}</div>`;
@@ -6959,7 +6991,7 @@ function sfV(){if(!SF)return'<p class="mute">Chargement…</p>';const C=SF.cfg,d
   const held=SF.list.filter(e=>e.st==='held'||e.st==='rel').reduce((a,e)=>a+(+e.amt||0),0);
   const q=norm(SFQ),acc=[...(SA.list||[]).map(r=>({id:r.id,name:r.name||'(sans nom)',sub:[r.owner,r.tel,r.city].filter(Boolean).join(' · '),k:'🏪'})),...(SF.crs||[]).filter(c=>!c.ban).map(c=>({id:c.id,name:c.name||'Créateur',sub:c.tel||'',k:'🎥'}))];
   const vis=acc.filter(a=>SF.vf[a.id]||(q&&norm(a.name+' '+a.sub).includes(q))).slice(0,60);
-  return`<p class="mute">Les parades contre les arnaques les plus courantes : argent protégé pour les expéditions, badge des vendeurs vérifiés, contrôles des paiements.</p>
+  return saLogH(SF.L)+`<p class="mute">Les parades contre les arnaques les plus courantes : argent protégé pour les expéditions, badge des vendeurs vérifiés, contrôles des paiements.</p>
   <div class="sa-k">${[['Argent gardé',X(held)],['À verser aux boutiques',R.length],['À rembourser',B.length],['Problèmes signalés',LI.length],['Comptes vérifiés',Object.keys(SF.vf).length]].map(([l,n])=>`<div class="card"><b>${n}</b><small>${l}</small></div>`).join('')}</div>
   <h2>1. Paiement protégé des expéditions ${C.live?'<span class="tag ok">Actif</span>':'<span class="tag">Éteint</span>'}</h2>
   <div class="card"><p>Pour une commande avec expédition (autre ville, autre pays), le client peut payer en ligne avec FedaPay. <b>Boutique Facile garde l’argent</b> et ne le verse à la boutique qu’après la réception : quand le client touche « J’ai reçu mon colis », ou ${C.days} jours après la remise au transporteur sans problème signalé. Si la boutique refuse la commande, l’argent est à rembourser au client.</p>
@@ -7112,7 +7144,7 @@ document.addEventListener('click',async e=>{const el=e.target.closest&&e.target.
   if(a==='rd_close')return why('Fermer la course','Le client et le conducteur verront ce motif.',w=>go('sr_close',{id,why:w},'Course fermée.'));
   if(a==='rd_al')return go('sr_adone',{id},'Marqué comme traité.');
   if(a==='rd_save'){const n=i=>+String((document.getElementById('rd_'+i)||{}).value||'').replace(',','.').replace(/\s/g,''),t={};for(const x of['moto','tricycle','voiture','velo'])t[x]={b:n(x+'_b'),i:n(x+'_i'),k:n(x+'_k')};return go('sr_cfg',{cfg:{t,com:n('com'),rad:n('rad'),max:n('max')}},'Tarifs enregistrés.')}
-  if(a==='rd_push'){try{if(await Notification.requestPermission()!=='granted')throw 0;const reg=await navigator.serviceWorker.ready;let s=await reg.pushManager.getSubscription();if(!s){const j=await(await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"a":"r_vapid"}'})).json();s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:u8b(j.key)})}await saCall('sr_psub',{sub:s.toJSON()});toast('Ce téléphone recevra les urgences.')}catch(x){toast('Alertes impossibles ici : autorisez les notifications du téléphone.')}}},true);
+  if(a==='rd_push'){try{await saPushOn();toast('Ce téléphone recevra les urgences et les alertes de connexion.')}catch(x){toast(saPushNo())}}},true);
 })();
 try{Object.assign(MK_H,{recu:'Colis reçu par le client',verse:'Argent versé par Boutique Facile',rembourse:'Client remboursé'})}catch(e){}
 

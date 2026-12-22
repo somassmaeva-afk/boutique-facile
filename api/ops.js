@@ -68,7 +68,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     /* ---------- livreurs indépendants : annuaire où les boutiques les trouvent ---------- */
     if(a==='ireg'||a==='iget'||a==='idel'){if(await L.limited('ir:'+ip,30,3600))return L.err(res,429,'too_many');const dg=String(b.tel||'').replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
       const pin=String(b.pin||'');if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const h=L.sha('indep:'+dg);let r=null;try{r=JSON.parse(await L.kv1('HGET','bf:indep',h)||'null')}catch(e){}
-      if(r){if(await L.limited('irf:'+h,8,3600))return L.err(res,429,'locked');if(!L.same(r.pin.h,L.pwHash(pin,r.pin.s)))return L.err(res,401,'pin');await L.kv1('DEL','bf:rl:irf:'+h)}else if(a!=='ireg')return L.err(res,404,'none');
+      if(r){if(await L.limited('irf:'+h,8,3600))return L.err(res,429,'locked');if(!L.same(r.pin.h,L.pwHash(pin,r.pin.s)))return L.err(res,401,'pin');await L.kv1('DEL','bf:rl:irf:'+h)}else if(a!=='ireg')return L.err(res,404,'none');else if(L.weakPw(pin,dg))return L.err(res,400,'weak');
       if(a==='idel'){await L.kv1('HDEL','bf:indep',h);await require('./_ride.js').forget(h);return L.ok(res,{ok:true})}
       if(a==='ireg'){const was=r?{name:r.name,veh:r.veh,pl:r.pl}:null,name=s(b.name,60);if(name.length<2)return L.err(res,400,'name');const salt=r?r.pin.s:L.rnd(8);
         r={...(r||{}),h,name,tel:s(b.tel,30).replace(/[^\d+ ]/g,''),city:s(b.city,60),country:s(b.country,40),zone:s(b.zone,160),pl:s(b.pl,20).toUpperCase(),veh:['moto','velo','voiture','tricycle','pied'].includes(b.veh)?b.veh:'moto',on:b.on!==false,pin:r?r.pin:{s:salt,h:L.pwHash(pin,salt)},t:(r&&r.t)||Date.now(),u:Date.now(),cids:(r&&r.cids)||[]};

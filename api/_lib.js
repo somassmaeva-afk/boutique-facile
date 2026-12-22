@@ -16,6 +16,13 @@ function body(req){let b=req.body;if(typeof b==='string'){try{b=JSON.parse(b)}ca
 function same(a,b){a=Buffer.from(String(a));b=Buffer.from(String(b));return a.length===b.length&&crypto.timingSafeEqual(a,b)}
 /* mots de passe */
 const pwHash=(pw,salt)=>crypto.scryptSync(String(pw),salt,32,{N:16384,r:8,p:1}).toString('hex');
+/* code trop facile à deviner : suites (1234, abcd), répétitions (0000, 1212), années de naissance, mots courants, ou contenu dans son propre numéro */
+const WEAK=new Set('2580,0852,1379,1397,7913,1470,1590,3690,1221,1001,159753,147258,258369,147852,258456,741852,963852,852456,789456,456123,123321,1q2w3e,1q2w3e4r'.split(','));
+const weakSeg=p=>/^(.{1,3})\1+$/.test(p)||p.length>2&&['0123456789012','9876543210987','abcdefghijklmnopqrstuvwxyz','zyxwvutsrqponmlkjihgfedcba','azertyuiopqsdfghjklmwxcvbn','qwertyuiopasdfghjklzxcvbnm'].some(x=>x.includes(p));
+function weakPw(p,...ids){p=String(p==null?'':p).toLowerCase();if(WEAK.has(p)||weakSeg(p)||/^(\d)\1(\d)\2((\d)\4)?$/.test(p)||/^(19[3-9]\d|20[0-4]\d)$/.test(p))return true;
+  const g=p.match(/[a-z]+|\d+|[^a-z\d]+/g)||[];if(g.length>1&&g.every(weakSeg))return true;
+  if(/^(azerty|qwerty|password|motdepasse|passe|admin|boutique|boutiquefacile|bonjour|secret|code|vendeur)[\W_]?\d{0,4}$/.test(p))return true;
+  return/^\d{4,}$/.test(p)&&ids.some(x=>String(x||'').replace(/\D/g,'').includes(p))}
 /* codes à 6 chiffres (TOTP, RFC 6238) : Google Authenticator, Microsoft Authenticator… */
 const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function b32enc(buf){let bits='';for(const b of buf)bits+=b.toString(2).padStart(8,'0');let s='';for(let i=0;i<bits.length;i+=5)s+=B32[parseInt(bits.slice(i,i+5).padEnd(5,'0'),2)];return s}
@@ -99,4 +106,4 @@ const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).js
 /* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
    bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
 async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a'}}
-module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,lvFor,lvKey,LV_CURS,ok,err,hotp,b32dec};
+module.exports={weakPw,keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,lvFor,lvKey,LV_CURS,ok,err,hotp,b32dec};
