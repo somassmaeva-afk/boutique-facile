@@ -127,6 +127,11 @@ label{display:block;font-size:13.5px;font-weight:650;color:var(--ink);margin:12p
 .search{position:relative}.search input{padding-left:42px;background:var(--panel)}.search svg{position:absolute;left:13px;top:14px;width:20px;height:20px;fill:none;stroke:var(--brand);stroke-width:2}
 .price{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:8px}.price div{background:var(--tint);border-radius:11px;padding:8px 10px}.price small{display:block;color:var(--mute);font-size:12.5px}.price b{white-space:nowrap;color:var(--numc)}
 .alert{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--bad) 9%,var(--panel));border:1px solid color-mix(in srgb,var(--bad) 35%,transparent);margin-bottom:12px}
+/* alerte de stock du catalogue : titre, articles les plus urgents, puis les boutons sur leur propre ligne */
+.stk-al{display:block;padding:14px}.stk-h{display:flex;gap:10px;align-items:center}.stk-h .ko-i{flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;font-size:18px;background:color-mix(in srgb,var(--bad) 18%,transparent)}.stk-h b{flex:1;min-width:0;font-size:16.5px;line-height:1.3}
+.stk-l{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:6px;margin:12px 0}.stk-r{display:flex;gap:10px;align-items:center;width:100%;min-width:0;min-height:44px;padding:8px 10px 8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:inherit;font:inherit;text-align:left;cursor:pointer}.stk-n{flex:1;min-width:0;font-size:14.5px;line-height:1.3;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.stk-t{flex:none;max-width:45%;padding:3px 9px;border-radius:99px;font-size:12.5px;font-weight:700;line-height:1.3;color:var(--warn);background:color-mix(in srgb,var(--warn) 14%,transparent)}.stk-t.out{color:var(--bad);background:color-mix(in srgb,var(--bad) 14%,transparent)}.stk-m{margin:-4px 2px 12px;font-size:13.5px}
+.stk-b{display:flex;gap:8px;flex-wrap:wrap}.stk-b .btn{flex:0 1 auto;width:auto}@media(max-width:640px){.stk-b .btn{flex:1 1 auto}.stk-b .btn.main{order:-1;flex-basis:100%}}
 .modal{position:fixed;inset:0;background:rgb(12 14 40/.5);display:flex;align-items:flex-end;justify-content:center;z-index:20}
 .sheet{background:var(--panel);width:100%;max-width:600px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:18px 18px 26px}
 .sheet.wide{max-width:760px}
@@ -1426,6 +1431,7 @@ const D={
 };
 const RU=[
 [/^Bienvenue (.+) !$/,'Welcome $1!'],
+[/^Alerte fermée\. Elle reviendra si un autre article s’épuise\.$/,'Alert closed. It will come back if another item runs low.'],[/^Reste (\d.*)$/,'$1 left'],[/^et (\d+) autres? articles?$/,(m,n)=>'and '+n+' more item'+(n>1?'s':'')],
 [/^(\d+) épuisés? et (\d+) presque épuisés?$/,'$1 out of stock and $2 running low'],
 [/^Bonjour (.+)\. Ces informations servent à vos reçus et à vos rapports\. Vous pourrez les changer plus tard\.$/,'Hello $1. This information is used on your receipts and reports. You can change it later.'],
 [/^Écrivez le quartier : la commune et le (.+) se remplissent tout seuls$/,(m,a)=>'Type the neighbourhood: the municipality and '+L(a[0].toUpperCase()+a.slice(1)).toLowerCase()+' fill in automatically'],
@@ -3504,13 +3510,17 @@ function catRows(){
   const L=P.list.filter(p=>(sfilter!=='alerte'||st(p)!=='ok')&&(sfilter!=='perim'||perish().includes(p))&&(!cat||(p.cat||'Divers')===cat)&&matchQ(p,sq)).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
   return L.map(p=>{const k=st(p),nl=lotsOf(p).filter(l=>l.qty>0).length;return`<div class="crow ${k}">${pav(p)}<button class="crow-b" data-act="product" data-id="${esc(p.id)}"><b class="crow-n">${esc(p.name)}</b><span class="crow-m"><span class="cm-p">${fmt(p.price)}<small> / ${esc(p.unit||'pièce')}</small></span>${isAdm()?`<span class="cm-c">achat ${fmt(p.cost)}</span>`:''}<span class="cm-cat">${esc(p.cat||'Divers')}${nl>1?' · '+nl+' lots':''}</span>${expTag(p)}</span></button><div class="crow-q"><b>${esc(qtxt(p.qty,p.unit))}</b><small>${k==='out'?'épuisé':k==='low'?'stock bas':'en stock'}</small></div>${isAdm()?`<button class="btn crow-add" data-act="restock" data-id="${esc(p.id)}" aria-label="Ajouter du stock à ${esc(p.name)}">＋</button>`:''}</div>`}).join('')||'<p>Aucun produit ici.</p>';
 }
+/* alerte de stock fermée par « J'ai compris » : elle revient seulement si un article s'épuise ou passe sous le minimum depuis */
+const stkK=()=>'bf:stkok:'+shop.id+':'+(user?user.id:'');
+function stkSeen(low){const o=lsJ(stkK(),null);if(!o)return false;const n={};low.forEach(p=>{if(o[p.id])n[p.id]=o[p.id]});if(Object.keys(n).length!==Object.keys(o).length)lsS(stkK(),n);return low.every(p=>n[p.id]===st(p)||n[p.id]==='out')}
 function vCatalogue(){
   const low=P.list.filter(p=>st(p)!=='ok'),out=low.filter(p=>p.qty<=0),few=low.length-out.length;
   if(!P.list.length)return`<h1><span class="step-n">3</span>Catalogue et stock</h1><div class="card"><p>Votre catalogue est vide. Ajoutez les produits que vous vendez, avec leur prix d’achat et leur prix de vente : l’application calculera ensuite vos bénéfices et surveillera votre stock.</p>
   <p class="mute">Vous pouvez aussi parler : « Nouveau produit riz 5 kg, achat 3 500, vente 4 000, 20 en stock ».</p>
   <div class="actions"><button class="btn main wide" data-act="newprod">＋ Ajouter un produit</button><button class="btn hot wide" data-act="voice">${MIC} Le dire à voix haute</button></div></div>`;
   return`<h1><span class="step-n">3</span>Catalogue et stock</h1>
-  ${low.length?`<div class="alert"><span class="ko-i" aria-hidden="true">!</span><div class="grow"><b>${[out.length?out.length+' épuisé'+(out.length>1?'s':''):'',few?few+' presque épuisé'+(few>1?'s':''):''].filter(Boolean).join(' et ')}</b><small class="mute" style="display:block">${esc(low.slice(0,4).map(p=>p.name).join(', '))}${low.length>4?'…':''}</small></div><button class="btn" data-act="sfilter" data-v="alerte">Voir</button></div>`:''}
+  ${low.length&&!stkSeen(low)?`<div class="alert stk-al"><div class="stk-h"><span class="ko-i" aria-hidden="true">!</span><b>${[out.length?out.length+' épuisé'+(out.length>1?'s':''):'',few?few+' presque épuisé'+(few>1?'s':''):''].filter(Boolean).join(' et ')}</b></div>
+  <div class="stk-l">${[...out,...low.filter(p=>p.qty>0)].slice(0,4).map(p=>`<button type="button" class="stk-r" data-act="product" data-id="${esc(p.id)}"><span class="stk-n">${esc(p.name)}</span><span class="stk-t${p.qty<=0?' out':''}">${p.qty<=0?'Épuisé':'Reste '+esc(qtxt(p.qty,p.unit))}</span></button>`).join('')}</div>${low.length>4?`<p class="mute stk-m">et ${low.length-4} autre${low.length>5?'s':''} article${low.length>5?'s':''}</p>`:''}<div class="stk-b"><button class="btn" data-act="sfilter" data-v="alerte">Voir</button><button type="button" class="btn" data-act="stkok">J’ai compris</button></div></div>`:''}
   <details class="kfold" ${kOpen?'open':''}><summary data-act="kfold"><span class="grow"><b>Résumé du stock</b><small>${P.list.length} article${P.list.length>1?'s':''}${isAdm()?' · valeur '+fmt(P.list.reduce((s,p)=>s+Math.max(0,p.qty)*p.cost,0)):''}</small></span><span class="fold-c" aria-hidden="true">›</span></summary>
   <div class="kpis" style="margin-top:8px"><div class="card kpi"><small>Articles</small><b>${P.list.length}</b></div>${isAdm()?`<div class="card kpi"><small>Valeur du stock (achat)</small><b>${fmt(P.list.reduce((s,p)=>s+Math.max(0,p.qty)*p.cost,0))}</b></div>`:''}<div class="card kpi"><small>Si tout est vendu</small><b class="pos">${fmt(P.list.reduce((s,p)=>s+Math.max(0,p.qty)*p.price,0))}</b></div></div></details>
   ${perish().length?`<div class="alert"><span class="ko-i" aria-hidden="true">⏳</span><div class="grow"><b>${perish().length} produit${perish().length>1?'s':''} périssable${perish().length>1?'s':''} à surveiller</b><small class="mute" style="display:block">${esc(perish().slice(0,4).map(p=>p.name+' ('+(expDays(p)<0?'périmé':expDays(p)+' j')+')').join(', '))}</small></div><button class="btn" data-act="sfilter" data-v="perim">Voir</button></div>`:''}
@@ -6472,6 +6482,7 @@ document.addEventListener('click',e=>{
     case'pdf':{const s=findSale(id);if(s)savePdf(s,el);break}
     case'theme':if($('#modal [data-theme-modal]')){closeM()}else themeModal();break;
     case'copyrec':{const s=findSale(id);if(s)navigator.clipboard.writeText(receiptText(s)).then(()=>toast('Reçu copié : collez-le dans un message.'),()=>toast('Copie impossible sur cet appareil.'));break}
+    case'stkok':{const o={};P.list.forEach(p=>{if(st(p)!=='ok')o[p.id]=st(p)});lsS(stkK(),o);render();toast('Alerte fermée. Elle reviendra si un autre article s’épuise.');break}
     case'sfilter':{gridAnim=true;const go=!!el.closest('.alert');sfilter=v;cat='';sq='';tab='catalogue';render();if(go)setTimeout(()=>{const r=$('#srows');if(r){r.scrollIntoView({behavior:'smooth',block:'start'});r.classList.add('flash');setTimeout(()=>r.classList.remove('flash'),1500)}},60);break}
     case'kfold':setTimeout(()=>{kOpen=!!el.parentElement.open},0);break;
     case'cat':cat=v;sfilter='tous';gridAnim=true;render();break;
