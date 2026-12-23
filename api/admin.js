@@ -1,8 +1,10 @@
 /* Boutique Facile · espace super administrateur · © 2026 MESMIN — Tous droits réservés */
-const L=require('./_lib.js');
+const L=require('./_lib.js'),SL=require('./_sadm.js');
 const PLANS={essai:'Essai gratuit',gratuit:'Gratuit',starter:'Starter',pro:'Pro',business:'Business'};
-async function sess(tok){if(!tok||!/^[0-9a-f]{64}$/.test(tok))return null;const v=await L.kv1('GET','bf:sess:'+L.sha(tok));return v==='super'?v:null}
-async function newSess(){const t=L.rnd(32);await L.kv1('SET','bf:sess:'+L.sha(t),'super','EX',43200);return t}
+/* SU.sv augmente quand on déconnecte tous les appareils : les sessions ouvertes avant ne valent plus rien */
+const sv=SU=>SU&&SU.sv?'super:'+SU.sv:'super';
+async function sess(tok,SU){if(!SU||!SU.on||!tok||!/^[0-9a-f]{64}$/.test(tok))return null;const v=await L.kv1('GET','bf:sess:'+L.sha(tok));return v===sv(SU)?v:null}
+async function newSess(SU){const t=L.rnd(32);await L.kv1('SET','bf:sess:'+L.sha(t),sv(SU),'EX',43200);return t}
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   if(req.method!=='POST')return L.err(res,405,'method');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
@@ -11,30 +13,35 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='state')return L.ok(res,{exists:!!(SU&&SU.on),setup:!!process.env.SUPER_SETUP_CODE});
     if(a==='setup'){if(SU&&SU.on)return L.err(res,409,'exists');if(await L.limited('setup:'+ip,8,900))return L.err(res,429,'too_many');
       const code=process.env.SUPER_SETUP_CODE||'';if(!code||!L.same(String(b.code||'').trim(),code))return L.err(res,403,'bad_code');
-      const login=String(b.login||'').trim().toLowerCase(),pw=String(b.password||'');if(login.length<3||pw.length<10)return L.err(res,400,'weak');
+      const login=String(b.login||'').trim().toLowerCase(),pw=String(b.password||'');if(login.length<3||pw.length<10)return L.err(res,400,'weak');if(L.weakPw(pw))return L.err(res,400,'easy');
       const salt=L.rnd(16),sec=L.newSecret();await L.kv1('SET','bf:super',JSON.stringify({login,salt,hash:L.pwHash(pw,salt),totp:sec,on:false,t:Date.now()}));
       return L.ok(res,{uri:L.otpUri(login,sec),secret:sec})}
     if(a==='setup2'){if(!SU||SU.on)return L.err(res,409,'state');const st=L.totpStep(SU.totp,b.code,0);if(!st)return L.err(res,403,'bad_totp');
       const codes=[...Array(8)].map(()=>L.rnd(5).toUpperCase().replace(/(.{5})/,'$1-'));SU.on=true;SU.last=st;SU.rec=codes.map(c=>L.sha(c));await L.kv1('SET','bf:super',JSON.stringify(SU));
-      return L.ok(res,{token:await newSess(),recovery:codes})}
+      await SL.note(req,'setup');return L.ok(res,{token:await newSess(SU),recovery:codes})}
     if(a==='login'){if(!SU||!SU.on)return L.err(res,404,'no_super');const login=String(b.login||'').trim().toLowerCase();
       if(await L.limited('login:'+ip,10,900)||await L.limited('slogin',30,900))return L.err(res,429,'too_many');
-      if(login!==SU.login||!L.same(L.pwHash(b.password||'',SU.salt),SU.hash))return L.err(res,403,'bad_login');
+      if(login!==SU.login||!L.same(L.pwHash(b.password||'',SU.salt),SU.hash)){await SL.failed(req);return L.err(res,403,'bad_login')}
       const c=String(b.code||'').trim().toUpperCase();let st=L.totpStep(SU.totp,c,SU.last||0);
-      if(st)SU.last=st;else{const h=L.sha(c),i=(SU.rec||[]).indexOf(h);if(i<0)return L.err(res,403,'bad_totp');SU.rec.splice(i,1)}
-      await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);return L.ok(res,{token:await newSess(),left:(SU.rec||[]).length})}
+      if(st)SU.last=st;else{const h=L.sha(c),i=(SU.rec||[]).indexOf(h);if(i<0){await SL.note(req,'code');return L.err(res,403,'bad_totp')}SU.rec.splice(i,1)}
+      await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);await SL.note(req,st?'in':'rec');return L.ok(res,{token:await newSess(SU),left:(SU.rec||[]).length})}
     if(a==='recover'){if(!SU||!SU.on)return L.err(res,404,'no_super');if(await L.limited('rec:'+ip,6,900)||await L.limited('srec',20,900))return L.err(res,429,'too_many');
       const code=process.env.SUPER_SETUP_CODE||'';if(!code||!L.same(String(b.setup||'').trim().toUpperCase(),code.toUpperCase()))return L.err(res,403,'bad_code');
       const c=String(b.code||'').trim().toUpperCase();let st=L.totpStep(SU.totp,c,SU.last||0);
       if(st)SU.last=st;else{const h=L.sha(c),i=(SU.rec||[]).indexOf(h);if(i<0)return L.err(res,403,'bad_totp');SU.rec.splice(i,1)}
-      const pw=String(b.password||'');if(pw.length<10)return L.err(res,400,'weak_pw');
-      SU.salt=L.rnd(16);SU.hash=L.pwHash(pw,SU.salt);await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);return L.ok(res,{login:SU.login})}
-    if(!(await sess(b.token)))return L.err(res,401,'session');
+      const pw=String(b.password||'');if(pw.length<10)return L.err(res,400,'weak_pw');if(L.weakPw(pw))return L.err(res,400,'easy');
+      SU.sv=(+SU.sv||0)+1;SU.salt=L.rnd(16);SU.hash=L.pwHash(pw,SU.salt);await L.kv1('SET','bf:super',JSON.stringify(SU));await L.kv1('DEL','bf:rl:login:'+ip);await SL.note(req,'pass');return L.ok(res,{login:SU.login})}
+    if(!(await sess(b.token,SU)))return L.err(res,401,'session');
+    /* connexions à cet espace : journal, essai de l'alerte, déconnexion de tous les autres appareils (api/_sadm.js) */
+    if(a==='sl_get')return L.ok(res,await SL.state());
+    if(a==='sl_test')return L.ok(res,{sent:await SL.test()});
+    if(a==='sl_out'){SU.sv=(+SU.sv||0)+1;await L.kv1('SET','bf:super',JSON.stringify(SU));await SL.note(req,'out');return L.ok(res,{token:await newSess(SU),...await SL.state()})}
     /* onglet « Sécurité » : argent protégé des expéditions, comptes vérifiés (api/_esc.js) */
     if(['sf_tget','sf_tcfg','sf_bladd','sf_bldel','sf_lift'].includes(a))return await require('./_trust.js').admin(a,b,res);
     if(typeof a==='string'&&a.startsWith('sf_k'))return await require('./_kyc.js').admin(a,b,res);
     if(typeof a==='string'&&a.startsWith('sf_'))return await require('./_esc.js').admin(a,b,res);
     /* conducteurs et courses de A à B : dossiers, tarifs, urgences (api/_ride.js) */
+    if(typeof a==='string'&&a.startsWith('sd_'))return await require('./_disp.js').admin(a,b,res);
     if(typeof a==='string'&&a.startsWith('sr_'))return await require('./_ride.js').admin(a,b,res);
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     /* vidéos du Marché : mises en avant, modération, tarifs */

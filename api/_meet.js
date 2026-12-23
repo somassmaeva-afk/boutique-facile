@@ -22,7 +22,7 @@ const NUM={max:[2,100],cmax:[2,500],dur:[5,720],sim:[1,20],cap:[0,1e7]},BOOL=['o
 const cfg=()=>({...DEF,...(isO(L.moneyNow().meet)?L.moneyNow().meet:{})});
 const ABC='abcdefghjkmnpqrstuvwxyz23456789',CODE=/^[a-hjkmnp-z2-9]{10}$/,G=/^[0-9a-f]{32}$/;
 /* version de la page /reunion : une page plus ancienne propose de s'actualiser */
-const VR=7,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
+const VR=9,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
 const newCode=()=>{let c='';for(let i=0;i<10;i++)c+=ABC[L.crypto.randomInt(0,ABC.length)];return c};
 const codeOf=x=>{const c=String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');return CODE.test(c)?c:''};
 const pidOf=g=>G.test(String(g||''))?L.sha('mtg:'+g).slice(0,16):'';
@@ -127,7 +127,7 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
     P[pid]=x;S[pid]=String(now);return L.ok(res,{tok:j.data.token,pid,r:x.r,gr,ng:gs.length,left:Math.max(0,Math.round((+M.on+C.dur*6e4-now)/1000)),rec:M.rec?1:0,tools:toolsOf(C,M),...(x.r==='h'||x.r==='co'?hostV(M,P,S):{}),...pubM(c,M),now})}
   if(me&&(me.st==='d'||(me.st==='ok'&&j0&&me.j&&me.j!==j0)))return L.err(res,403,'dup');if(!me||me.st!=='ok')return L.err(res,403,me&&me.st==='x'?'kick':'out');
   /* ---------- je suis là : temps restant, enregistrement, groupe ; l'organisateur voit qui attend ---------- */
-  if(a==='mt_beat'){/* état du son et de l'image, sans nom ni adresse : sert à trouver une panne */if(b.d)console.log('reunion',c.slice(0,3),pid.slice(0,4),me.r,String(b.d).replace(/[^\w:=,. -]/g,'').slice(0,300));await seen(c,M,pid,last);S[pid]=String(now);return L.ok(res,state(M,P,S,me,C))}
+  if(a==='mt_beat'){/* état du son et de l'image, sans nom ni adresse : sert à trouver une panne */if(b.d)console.log('reunion',c.slice(0,3),pid.slice(0,4),me.r,String(b.d).replace(/[^\w:=,. -]/g,'').slice(0,400));await seen(c,M,pid,last);S[pid]=String(now);return L.ok(res,state(M,P,S,me,C))}
   if(a!=='mt_op')return L.err(res,400,'action');
   const boss=host||me.r==='h';if(!boss&&me.r!=='co')return L.err(res,403,'host');const op=String(b.op||''),to=String(b.p||''),X=P[to],save=(p,o)=>{P[p]=o;return['HSET',k.p,p,JSON.stringify(o)]};
   if(['ok','no','kick','role'].includes(op)&&!X)return L.err(res,404,'p');

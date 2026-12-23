@@ -65,17 +65,20 @@ async function tick(force){await L.money().catch(()=>{});
   const trial=!!process.env.VERCEL_ENV&&process.env.VERCEL_ENV!=='production';
   if(!force&&!(await L.kv1('SET',trial?'bf:tick:essai':'bf:tick','1','NX','EX','110')))return{skip:1};
   /* rapport du soir des patrons qui l'ont demandé (une fois par jour, à l'heure choisie) */
-  let rep=0;if(!trial){try{rep=await require('./_plus.js').reports()}catch(e){}}
+  let rep=0;if(!trial){try{rep=await require('./_plus.js').reports()}catch(e){}/* argent protégé : date d'envoi vue par le serveur, libération au bout du délai */try{await require('./_esc.js').sweep()}catch(e){}}
   const ids=(await L.kv1('HKEYS','bf:mk:idx'))||[];if(!ids.length)return{shops:0,rep};
   const recs=await L.kv1('HMGET','bf:shops',...ids)||[],shops=[];
   /* version d'essai (lien de test) : seules les boutiques d'essai reçoivent les rappels, jamais les vraies boutiques */
   ids.forEach((id,i)=>{try{const r=JSON.parse(recs[i]||'null');if(r&&r.ns&&!L.isRO(r)&&(!trial||/essai|test|d[ée]mo/i.test(r.name||'')))shops.push({id,ns:r.ns})}catch(e){}});if(!shops.length)return{shops:0};
-  const S=await L.settings(),now=Date.now(),od=await L.pipe(shops.map(x=>['HGET',x.ns+':d',x.id+'_orders'])),cand=[];
+  const S=await L.settings(),now=Date.now(),od=await L.pipe(shops.map(x=>['HGET',x.ns+':d',x.id+'_orders'])),cand=[],aid=[];
   shops.forEach((x,i)=>{let O;try{O=JSON.parse(od[i]||'null')}catch(e){O=null}/* un colis expédié met des jours : pas de rappel « en retard » après l'acceptation */if(O&&Array.isArray(O.list))O={...O,list:O.list.filter(o=>!(isO(o)&&o.mode==='expe'&&o.st!=='nouvelle'))}
     for(const o of(O&&O.list)||[]){if(!isO(o)||!OPEN.includes(o.st)||now-(o.t||0)>2*L.DAY)continue;const age=Math.floor((now-since(o))/6e4),K='bf:rem:'+x.id+':'+o.id+':';
       if(o.st==='nouvelle'){if(age>=2&&!isO(o.prop))cand.push({x,o,k:'new',key:K+'new',age})}
       else if(age>(S.al[o.st]||1e9))cand.push({x,o,k:'late',key:K+'late:'+o.st,age});
-      if(isO(o.cour)&&o.cour.id&&!o.cour.ok&&['acceptee','prete'].includes(o.st)){const hc=(o.h||[]).filter(h=>h&&h.st==='cour').slice(-1)[0],a2=Math.floor((now-((hc&&hc.t)||since(o)))/6e4);if(a2>=3)cand.push({x,o,k:'cour',key:K+'cour:'+o.cour.id,age:a2})}}});
+      if(isO(o.cour)&&o.cour.id&&!o.cour.ok&&['acceptee','prete'].includes(o.st)){const hc=(o.h||[]).filter(h=>h&&h.st==='cour').slice(-1)[0],a2=Math.floor((now-((hc&&hc.t)||since(o)))/6e4);if(a2>=3)cand.push({x,o,k:'cour',key:K+'cour:'+o.cour.id,age:a2});if(a2>=10&&o.mode==='livraison')aid.push({x,o})}
+      else if(isO(o.cref)&&!o.cour&&o.mode==='livraison'&&['acceptee','prete'].includes(o.st)&&now-(+o.cref.t||now)>=6e5)aid.push({x,o})}});
+  /* livreur qui a refusé ou ne répond pas depuis 10 minutes : le Super admin peut aider la boutique */
+  try{const D=require('./_disp.js');for(const z of aid.slice(0,20))await D.help(z.x.id,z.o,(await shopInfo(z.x.ns)).name,'auto')}catch(e){}
   if(!cand.length)return{shops:shops.length,sent:0};
   const st=await L.kv1('MGET',...cand.map(c=>c.key))||[],go=[];
   cand.forEach((c,i)=>{let r=null;try{r=JSON.parse(st[i]||'null')}catch(e){}const n=r?+r.n||0:0,last=r?+r.t||0:0;

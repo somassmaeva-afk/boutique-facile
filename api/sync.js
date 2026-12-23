@@ -41,6 +41,10 @@ function vTeam(cur,c,b){if(!isO(cur)||!isO(c))return cur;const T=JSON.parse(JSON
 /* ventes nouvelles envoyées par un vendeur : le coût d'achat est calculé ici, avec les prix d'achat du serveur */
 function fillCost(m,before,PC){if(!isO(m)||!Array.isArray(m.sales))return;const had=new Set(((isO(before)&&before.sales)||[]).filter(isO).map(s=>s.id));
   for(const s of m.sales){if(!isO(s)||had.has(s.id))continue;let t=0;for(const i of s.items||[]){if(!isO(i))continue;if(!i.x||!(typeof i.cost==='number'&&isFinite(i.cost)))i.cost=+PC[i.pid]||0;t+=(+i.qty||0)*i.cost}s.cost=Math.round(t*100)/100}}
+/* commandes en ligne : le code secret du client et le problème signalé sont écrits par le serveur seulement ; un appareil ne peut ni les changer ni les effacer */
+const SRV=['tkh','disp'];
+function keepSrv(m,before){if(!isO(m)||!Array.isArray(m.list)||!isO(before)||!Array.isArray(before.list))return;const B=new Map(before.list.filter(isO).map(o=>[o.id,o]));
+  for(const o of m.list){const b=isO(o)&&B.get(o.id);if(!b)continue;for(const k of SRV){if(b[k]===undefined)delete o[k];else o[k]=b[k]}}}
 const keyOk=k=>/^[A-Z2-9]{20}$/.test(k);
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});
   res.setHeader('Cache-Control','no-store');
@@ -67,6 +71,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     const push=body.push&&typeof body.push==='object'?body.push:{},revs=body.revs&&typeof body.revs==='object'?body.revs:{};
     const names=Object.keys(push).filter(n=>/^[\w:.-]{1,80}$/.test(n)).slice(0,80);
     if(body.join){const[n]=await pipe([['HEXISTS',D,'team']]);if(!n){res.status(404).json({error:'unknown'});return}}
+    /* un espace nouveau n'est ouvert qu'à une boutique inscrite (api/shop.js, « hello ») ; les espaces qui existent déjà continuent */
+    if(!sid&&names.length){const[n]=await pipe([['EXISTS',D]]);if(!+n){res.status(403).json({error:'unregistered'});return}}
     const fail=[],idOk=x=>typeof x==='string'&&/^[A-Za-z0-9]{8,40}$/.test(x),dev=idOk(body.dev)?body.dev:'';
     /* prix d'achat du serveur, pour les ventes envoyées par un appareil vendeur */
     const PCs={},pcOf=async n=>{const pk=n.replace(/_m\d{4}-\d{2}$/,'')+'_products';if(!PCs[pk]){const[v]=await pipe([['HGET',D,pk]]);const m={};try{for(const p of(JSON.parse(v||'{}').list||[]))if(isO(p))m[p.id]=p.cost}catch(e){}PCs[pk]=m}return PCs[pk]};
@@ -83,7 +89,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const ok=await L.update(D,R,n,(cur,rec)=>{was=cur;now=null;const r=((cur,rec)=>{let base=b0;if(id&&rec){try{const x=JSON.parse(rec);if(x&&x.id&&x.id!==ack)base=x.c}catch(e){}}
         const cv=cur==null?undefined:JSON.parse(cur);
         if(role==='v'&&n==='team')return cv===undefined?undefined:JSON.stringify(vTeam(cv,c,base));
-        const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);if(/_orders$/.test(n)){try{evs[n]=AL.diff(cv,m)}catch(e){}}return JSON.stringify(m)})(cur,rec);now=r===undefined?null:r;return r},o);if(!ok){fail.push(n);delete evs[n]}
+        const m=mrg(base,cv,c);if(PC)fillCost(m,cv,PC);if(/_orders$/.test(n)){keepSrv(m,cv);try{evs[n]=AL.diff(cv,m)}catch(e){}}return JSON.stringify(m)})(cur,rec);now=r===undefined?null:r;return r},o);if(!ok){fail.push(n);delete evs[n]}
       /* historique et garde-fou (api/_backup.js) : l'ancienne version est gardée avant d'être remplacée */
       else if(now!=null)await BK.keep(ns,n,was,now)}
     for(const[n,ev]of Object.entries(evs)){if(ev&&ev.length){try{await AL.clientEvents(ns,n.replace(/_orders$/,''),ev)}catch(e){}}}
