@@ -48,7 +48,7 @@ async function pair(a,b){const[[m,t],A,B]=await Promise.all([rel(a,b),cardOf(a),
 async function block(me,to,on){const[m]=await rel(me,to);if(on){if(m&&m.st==='bl')return;await L.pipe([put(me,to,{st:'bl',p:m?m.st:''}),['ZREM','bf:prq:'+me,to]])}
   else if(m&&m.st==='bl')await L.pipe([m.p==='ok'?put(me,to,{st:'ok'}):['HDEL','bf:pct:'+me,to]])}
 /* tout effacer pour une personne (compte fermé, ou numéro repris par son vrai propriétaire) */
-async function wipe(pid,P){const c=[['DEL','bf:pct:'+pid,'bf:prq:'+pid,'bf:pver:'+pid,'bf:msgi:p:'+pid,'bf:msgu:p:'+pid,'bf:pers:'+pid],['DEL','bf:pe:'+L.sha(P.e)],['HDEL','bf:mpush',pid],['SREM','bf:pall',pid]];if(P.c)c.push(['DEL','bf:pcode:'+P.c]);
+async function wipe(pid,P){const c=[['DEL','bf:pct:'+pid,'bf:prq:'+pid,'bf:pver:'+pid,'bf:msgi:p:'+pid,'bf:msgu:p:'+pid,'bf:pers:'+pid,'bf:mtwh:p:'+pid,'bf:mtwt:p:'+pid],['HDEL','bf:mtw','p:'+pid],['DEL','bf:pe:'+L.sha(P.e)],['HDEL','bf:mpush',pid],['SREM','bf:pall',pid]];if(P.c)c.push(['DEL','bf:pcode:'+P.c]);
   if(P.tl){const k=telK(P.tl);if(await L.kv1('GET',k)===pid)c.push(['DEL',k])}await L.pipe(c)}
 /* code secret changé avec un code envoyé au numéro : les anciennes sessions perdent les contacts ; si le numéro n'était pas vérifié, on repart de zéro */
 async function reset(e){const pid=await L.kv1('GET','bf:pe:'+L.sha(e));if(!pid)return;const P=await cardOf(pid);if(!P)return;

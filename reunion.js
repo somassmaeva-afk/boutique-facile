@@ -42,7 +42,7 @@ const errT=c=>T(ERR[c]||'Impossible pour l’instant : réessayez.');
 async function api(a,d={}){let r;const ac=new AbortController(),t=setTimeout(()=>ac.abort(),25000);try{r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,...d}),signal:ac.signal})}catch(e){throw{code:'net'}}finally{clearTimeout(t)}const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:j.error||r.status};return j}
 const mine=(a,d={})=>{const ps=CR&&(CR.app==='p'?CR.ps:SP());return api(a,{...(CR&&CR.c||{}),...(CR?{app:CR.app}:{}),...(ps?{ps}:{}),...d})};
 /* VR : version de cette page (le serveur dit s'il y en a une plus récente) · SJ : cette page ouverte, pour qu'une personne ne soit pas deux fois dans la réunion */
-const VR=12,SJ=hex(4);
+const VR=13,SJ=hex(4);
 let AC=null;function tone(L){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();const t=AC.currentTime+.02;for(const[d,f,l]of L){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.12,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+l);o.connect(g).connect(AC.destination);o.start(t+d);o.stop(t+d+l+.05)}}catch(e){}}
 function modal(h){closeM();const d=document.createElement('div');d.className='ov';d.innerHTML=`<div role="dialog" aria-modal="true">${h}</div>`;d.addEventListener('click',e=>{if(e.target===d)closeM()});document.body.appendChild(d);const f=d.querySelector('button,input');if(f)f.focus({preventScroll:true});return d}
 const closeM=()=>document.querySelectorAll('.ov').forEach(x=>x.remove());
@@ -95,8 +95,8 @@ async function compteGo(f){const v=Object.fromEntries(new FormData(f)),x=AC1,b=$
     if(x.st==='new')return etape(await moi('mp_on',{nm:v.nm,tel:'+'+telOf(v.cc,v.tel)}));
     etape(await moi('mp_code',{code:v.code}))}
   catch(e){if(e.code==='ses'){ls('bf:rs','-');return compte('in',{nw:0,er:''})}compte(x.st,{er:e.code||'net'})}}
-/* seules les boutiques (Cauriva Pro) achètent des minutes ; les autres comptes ont leurs minutes offertes */
-const PRO=()=>!!CR&&CR.app==='p';
+/* on achète des minutes dans Cauriva Pro et Cauriva Réunion ; Cauriva et Cauriva Go ont les minutes offertes */
+const PRO=()=>!!CR&&(CR.app==='p'||CR.app==='r');
 /* ================= minutes : ce qui reste, et les forfaits à acheter avec FedaPay ================= */
 const nf=x=>(+x||0).toLocaleString(LOC),dur=m=>{m=Math.floor(m);const h=Math.floor(m/60),r=m%60;return h?h+'\u00a0h'+(r?'\u00a0'+String(r).padStart(2,'0'):''):r+'\u00a0min'};
 function payH(){const p=ME&&ME.pay;if(!p)return'';const t=p.free+p.bal,full=Math.max(p.q+p.bal,t,1),low=t<30;

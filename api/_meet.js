@@ -7,7 +7,7 @@
      bf:mts:<code>   dernière présence (hash) : pid → ms          bf:mtr:<code>  texte et résumé gardés après la réunion
      bf:mtl:<adr>    mes réunions (zset)     bf:mtlive  salles ouvertes (zset)     bf:mtat  réunions prévues, à rappeler (zset)
      bf:mtk          application et rôles créés chez Cloudflare                    bf:mtu:<AAAAMM>  consommation : s secondes × personnes, rec, n, o:<adr>
-   Forfaits de minutes payés par les boutiques : api/_mtw.js. za : salle endormie chez Cloudflare (à réveiller), pz : endormie faute de minutes.
+   Forfaits de minutes payés par les boutiques et les comptes de Cauriva Réunion : api/_mtw.js. za : salle endormie chez Cloudflare (à réveiller), pz : endormie faute de minutes.
    Variables Vercel : CLOUDFLARE_REALTIME_TOKEN (droit Realtime) ; compte : CLOUDFLARE_ACCOUNT_ID, sinon R2_ACCOUNT_ID.
    Réglages (bf:money, meet), tout est éteint au départ :
      apps : où l'on peut créer une réunion, chacune séparément : m Cauriva · p Cauriva Pro · l Cauriva Go · r Cauriva Réunion (toute personne qui a un compte)
@@ -28,7 +28,7 @@ const full=c=>{const A=isO(c.apps)?c.apps:{m:c.who==='all',p:true,l:c.who==='all
 const cfg=()=>full({...DEF,...(isO(L.moneyNow().meet)?L.moneyNow().meet:{})});
 const ABC='abcdefghjkmnpqrstuvwxyz23456789',CODE=/^[a-hjkmnp-z2-9]{10}$/,G=/^[0-9a-f]{32}$/;
 /* version de la page /reunion : une page plus ancienne propose de s'actualiser */
-const VR=12,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
+const VR=13,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
 const newCode=()=>{let c='';for(let i=0;i<10;i++)c+=ABC[L.crypto.randomInt(0,ABC.length)];return c};
 const codeOf=x=>{const c=String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');return CODE.test(c)?c:''};
 const pidOf=g=>G.test(String(g||''))?L.sha('mtg:'+g).slice(0,16):'';
@@ -101,10 +101,10 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
   /* ---------- mes réunions ---------- */
   if(['mt_me','mt_new','mt_del','mt_buy','mt_buyck'].includes(a)){if(!C.on)return L.err(res,403,'off');const me=await maker(b);if(!me)return L.err(res,403,'who');
     if(a==='mt_me'){const ids=await L.kv1('ZREVRANGE','bf:mtl:'+me.by,'0','39')||[],H=ids.length?await L.pipe(ids.map(c=>['HGETALL',K(c).m])):[],list=[],old=[];ids.forEach((c,i)=>{const M=hOf(H[i]);if(M.by===me.by)list.push({...pubM(c,M),hk:M.hk});else old.push(c)});
-      if(old.length)await L.kv1('ZREM','bf:mtl:'+me.by,...old);return L.ok(res,{can:me.can&&ready()?1:0,why:!ready()?'key':me.can?'':me.why||'plan',n:me.n,lim:{max:C.max,cmax:C.cmax,dur:C.dur},conf:C.conf?1:0,tr:C.tr?1:0,list,...(C.pay?{pay:await MW.view(me.by,C)}:{}),now:Date.now()})}
+      if(old.length)await L.kv1('ZREM','bf:mtl:'+me.by,...old);return L.ok(res,{can:me.can&&ready()?1:0,why:!ready()?'key':me.can?'':me.why||'plan',n:me.n,lim:{max:C.max,cmax:C.cmax,dur:C.dur},conf:C.conf?1:0,tr:C.tr?1:0,list,...(C.pay?{pay:await MW.view(me.by,C,me.ap)}:{}),now:Date.now()})}
     if(a==='mt_del'){const c=codeOf(b.r),D=c&&await load(c);if(!D||D.M.by!==me.by)return L.err(res,404,'room');if(D.M.cf&&!D.M.end)await close(c,D.M,'fin');await L.pipe([['ZREM','bf:mtl:'+me.by,c],['ZREM','bf:mtat',c],...(D.M.cf?[]:[['DEL',K(c).m,K(c).p,K(c).s]])]);return L.ok(res,{ok:1})}
-    if(a==='mt_buyck')return C.pay?await MW.check(me.by,C,res):L.err(res,403,'off');
-    if(a==='mt_buy')return!C.pay?L.err(res,403,'off'):me.ro||!me.can?L.err(res,403,me.why||'plan'):await MW.buy(me.by,me.n,b,C,req,res);
+    if(a==='mt_buyck')return C.pay?await MW.check(me,C,res):L.err(res,403,'off');
+    if(a==='mt_buy')return!C.pay?L.err(res,403,'off'):me.ro||!me.can?L.err(res,403,me.why||'plan'):await MW.buy(me,b,C,req,res);
     if(!ready())return L.err(res,503,'key');if(!me.can)return L.err(res,403,me.why||'plan');if(await L.limited('mtn:'+me.by,40,86400))return L.err(res,429,'too_many');if(C.pay?!+b.at&&!(await MW.fund(me.by,C)).go:await capHit(C))return L.err(res,403,C.pay?'pack':'cap');
     const c=newCode(),now=Date.now(),at=Math.round(+b.at||0),t=s(b.t,80)||'Réunion',hk=L.rnd(16),n=me.n||s(b.n,60)||'Organisateur',kk=b.kd==='c'&&C.conf?'c':'g';if(at&&(at<now-36e5||at>now+366*L.DAY))return L.err(res,400,'at');
     const ttl=String(Math.ceil(Math.max(0,at-now)/1000)+KEEP);

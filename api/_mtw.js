@@ -1,10 +1,11 @@
 /* Boutique Facile · forfaits de minutes des réunions vidéo · © 2026 MESMIN — Tous droits réservés
-   Éteint au départ (bf:money, meet.pay). Allumé : chaque boutique a des minutes offertes par mois, puis utilise les minutes qu'elle a achetées avec FedaPay.
+   Éteint au départ (bf:money, meet.pay). Allumé : chaque créateur a des minutes offertes par mois, puis utilise les minutes qu'il a achetées avec FedaPay.
+   Peuvent acheter : les boutiques (s:<boutique>) et les comptes entrés par Cauriva Réunion (p:<personne>).
    Une minute compte pour chaque personne présente. Les minutes offertes partent en premier ; les minutes achetées n'expirent pas.
      bf:mtw          minutes achetées restantes, en secondes (hash) : <adresse du créateur> → s
      bf:mtwh:<adr>   achats et cadeaux (liste)          bf:mtwt:<adr>  dernier paiement commencé
      bf:mtu:<AAAAMM> f:<adr> secondes offertes utilisées · p secondes achetées utilisées · vm minutes vendues · va montant encaissé */
-const L=require('./_lib.js');
+const L=require('./_lib.js'),PE=()=>require('./_pers.js');
 const mon=()=>new Date().toISOString().slice(0,7).replace('-',''),U=()=>'bf:mtu:'+mon(),W='bf:mtw';
 const PACKS=[{m:300,p:1000},{m:1000,p:2500},{m:3000,p:6000},{m:10000,p:18000}];
 const n=(x,a,b)=>Math.max(a,Math.min(b,Math.round(+x)||0));
@@ -23,17 +24,18 @@ async function credit(by,m,o={}){const sec=Math.round(m*60),h='bf:mtwh:'+by;awai
   ...(o.k==='gift'||o.test?[]:[['HINCRBY',U(),'vm',String(m)],['HINCRBY',U(),'va',String(o.p||0)],['EXPIRE',U(),String(400*86400)]])])}
 const hist=async(by,k=5)=>(await L.kv1('LRANGE','bf:mtwh:'+by,String(-k),'-1')||[]).map(x=>{try{return JSON.parse(x)}catch(e){return null}}).filter(Boolean).reverse();
 const fpOK=()=>{const M=L.moneyNow();return require('./_fedapay.js').ready()&&(!!(M.fpay&&M.fpay.on)||L.fpTry())};
-/* ce que voit le créateur dans ses réunions */
-async function view(by,C){const F=await fund(by,C),shop=by[0]==='s';return{free:Math.floor(F.free/60),q:C.free,bal:Math.floor(F.bal/60),go:F.go?1:0,...(shop?{packs:offers(C),buy:fpOK()?1:0,hist:await hist(by)}:{})}}
+const mayBuy=(by,ap)=>by[0]==='s'||ap==='r';
+/* ce que voit le créateur dans ses réunions ; ap : application d'où vient un compte sans boutique */
+async function view(by,C,ap){const F=await fund(by,C),shop=mayBuy(by,ap);return{free:Math.floor(F.free/60),q:C.free,bal:Math.floor(F.bal/60),go:F.go?1:0,...(shop?{packs:offers(C),buy:fpOK()?1:0,hist:await hist(by)}:{})}}
 /* achat : le prix vient toujours des réglages, jamais de l'application */
-async function buy(by,name,b,C,req,res){if(by[0]!=='s')return L.err(res,403,'who');if(!fpOK())return L.err(res,403,'fp_off');const k=offers(C).find(x=>x.i===+b.i);if(!k||(b.m!=null&&+b.m!==k.m)||(b.p!=null&&+b.p!==k.p))return L.err(res,409,'pack_new');
+async function buy({by,n:name,ap},b,C,req,res){if(!mayBuy(by,ap))return L.err(res,403,'who');if(!fpOK())return L.err(res,403,'fp_off');const k=offers(C).find(x=>x.i===+b.i);if(!k||(b.m!=null&&+b.m!==k.m)||(b.p!=null&&+b.p!==k.p))return L.err(res,409,'pack_new');
   if(await L.limited('mtb:'+by,20,86400))return L.err(res,429,'too_many');const host=String(req.headers['x-forwarded-host']||req.headers.host||'').split(',')[0].trim();if(!/^[\w.-]+(:\d+)?$/.test(host))return L.err(res,400,'host');
-  try{const j=await require('./_fedapay.js').startMin({sid:by.slice(2),name,min:k.m,amt:k.p},(/^localhost(:\d+)?$/.test(host)?'http':'https')+'://'+host);await L.kv1('SET','bf:mtwt:'+by,j.tx,'EX',String(3*86400));return L.ok(res,{url:j.url})}catch(e){console.error('forfait',e&&e.message);return L.err(res,502,'fedapay')}}
+  try{const j=await require('./_fedapay.js').startMin({by,name,min:k.m,amt:k.p},(/^localhost(:\d+)?$/.test(host)?'http':'https')+'://'+host);await L.kv1('SET','bf:mtwt:'+by,j.tx,'EX',String(3*86400));return L.ok(res,{url:j.url})}catch(e){console.error('forfait',e&&e.message);return L.err(res,502,'fedapay')}}
 /* retour de paiement : on redemande à FedaPay où en est le dernier achat */
-async function check(by,C,res){const t=await L.kv1('GET','bf:mtwt:'+by),st=t?await require('./_fedapay.js').settle(t).catch(()=>'wait'):'none';return L.ok(res,{st,pay:await view(by,C)})}
-/* Super admin : ventes du mois et boutiques qui ont encore des minutes achetées */
-async function stats(use){const A=await L.kv1('HGETALL',W)||[],l=[];for(let i=0;i<A.length;i+=2)if(+A[i+1]>=60)l.push({by:A[i],m:Math.floor(A[i+1]/60)});l.sort((x,y)=>y.m-x.m);const top=l.slice(0,30);for(const x of top)x.n=String(((await L.getShop(x.by.slice(2)))||{}).name||x.by.slice(2)).slice(0,60);
+async function check({by,ap},C,res){const t=await L.kv1('GET','bf:mtwt:'+by),st=t?await require('./_fedapay.js').settle(t).catch(()=>'wait'):'none';return L.ok(res,{st,pay:await view(by,C,ap)})}
+/* Super admin : ventes du mois, boutiques et comptes qui ont encore des minutes achetées */
+async function stats(use){const A=await L.kv1('HGETALL',W)||[],l=[];for(let i=0;i<A.length;i+=2)if(+A[i+1]>=60)l.push({by:A[i],m:Math.floor(A[i+1]/60)});l.sort((x,y)=>y.m-x.m);const top=l.slice(0,30);for(const x of top){const id=x.by.slice(2);x.n=String(x.by[0]==='s'?((await L.getShop(id))||{}).name||id:((await PE().cardOf(id))||{}).nm||id).slice(0,60)}
   const f=require('./_fedapay.js').status();return{vm:+use.vm||0,va:+use.va||0,pm:Math.round((+use.p||0)/60),left:l.reduce((a,x)=>a+x.m,0),w:top,key:f.key?1:0,live:f.env==='live'?1:0,fp:L.moneyNow().fpay.on?1:0}}
-async function give(b,res){const sid=String(b.sid||''),m=Math.round(+b.m||0),r=/^[\w-]{4,40}$/.test(sid)&&await L.getShop(sid);if(!r)return L.err(res,404,'shop');if(!m||Math.abs(m)>1e6)return L.err(res,400,'m');const by='s:'+sid;
+async function give(b,res){const per=String(b.by||'').startsWith('p:'),sid=per?b.by.slice(2):String(b.sid||''),m=Math.round(+b.m||0),r=per?PE().PID.test(sid)&&await PE().cardOf(sid):/^[\w-]{4,40}$/.test(sid)&&await L.getShop(sid);if(!r)return L.err(res,404,'shop');if(!m||Math.abs(m)>1e6)return L.err(res,400,'m');const by=(per?'p:':'s:')+sid;
   const have=Math.floor(await bal(by)/60),x=m<0?-Math.min(have,-m):m;if(x)await credit(by,x,{k:'gift'});return null}
 module.exports={PACKS,fix,offers,cmd,read,fund,bal,credit,view,buy,check,stats,give};
