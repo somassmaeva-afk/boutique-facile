@@ -6,10 +6,8 @@ const L=require('./_lib.js'),PU=require('./_push.js'),AL=require('./_alerts.js')
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n);
 const ipOf=req=>String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
-const ABC='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const newCode=()=>{let c='';for(let i=0;i<10;i++)c+=ABC[L.crypto.randomInt(0,ABC.length)];return c};
+const CR=require('./_cour.js'),{newCode,cKey}=CR;
 const cleanCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
-const cKey=c=>L.sha('cour:'+c);
 /* une étape de la commande : quoi, quand, par qui */
 const step=(o,st,by,n)=>{o.h=Array.isArray(o.h)?o.h:[];o.h.push({st,t:Date.now(),by:s(by,60),...(n?{n:s(n,160)}:{})});if(o.h.length>40)o.h=o.h.slice(-40)};
 /* la boutique liée à un code de synchronisation */
@@ -40,7 +38,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   /* rappels des alertes : appelé toutes les 5 minutes par la tâche planifiée (sans effet s'il a tourné il y a moins de 2 minutes) */
-  if(String((req.query&&req.query.a)||'')==='tick'||(req.method==='POST'&&L.body(req).a==='tick')){try{await require('./_meet.js').sweep()}catch(e){console.error('reunion',e&&e.message)}try{return L.ok(res,await AL.tick())}catch(e){return L.err(res,500,'server')}}
+  if(String((req.query&&req.query.a)||'')==='tick'||(req.method==='POST'&&L.body(req).a==='tick')){try{await require('./_meet.js').sweep()}catch(e){console.error('reunion',e&&e.message)}try{await require('./_ride.js').sweep()}catch(e){console.error('courses',e&&e.message)}try{return L.ok(res,await AL.tick())}catch(e){return L.err(res,500,'server')}}
   /* photo d'un livreur (affichée au client pendant le suivi et à la boutique) */
   if(req.method==='GET'&&String((req.query&&req.query.a)||'')==='cph'){try{const id=String(req.query.id||'');if(!/^c[0-9a-f]{12}$/.test(id))return L.err(res,400,'id');const d=await L.kv1('GET','bf:cph:'+id);const m=String(d||'').match(IMG_RE);if(!m)return L.err(res,404,'img');
     const buf=Buffer.from(m[2],'base64');res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, immutable');res.end(buf);return}catch(e){return L.err(res,500,'server')}}
@@ -82,6 +80,9 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const out=L0.map(r=>{const rt=(r.cids||[]).reduce((a,c)=>R[c]?{n:a.n+R[c].n,s:a.s+R[c].a*R[c].n}:a,{n:0,s:0});return{ind:r.h,name:r.name,tel:r.tel,city:r.city,zone:r.zone,pl:r.pl,veh:r.veh,shops:(r.cids||[]).length,rt:rt.n?{n:rt.n,a:Math.round(rt.s/rt.n*10)/10}:null,here:city&&nm(r.city)===city?1:0,mine:mine.has(r.h)?1:0,...(PR[r.h]||{})}})
         .sort((x,y)=>(y.on||0)-(x.on||0)||y.here-x.here||((y.rt&&y.rt.a)||0)-((x.rt&&x.rt.a)||0)||y.shops-x.shops).slice(0,100);return L.ok(res,{list:out})}
     /* livreur demandé par le client pour sa commande : la boutique le retrouve dans l'annuaire, ou parmi ses livreurs */
+    /* la boutique ne trouve pas de livreur : elle demande de l'aide au Super admin (console « Courses A→B ») */
+    if(a==='chelp'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(L.isRO(S.r))return L.err(res,403,'ro');const oid=String(b.oid||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');if(await L.limited('chp:'+S.ns,30,3600))return L.err(res,429,'too_many');
+      const o=((await orders(S.ns,S.sid)).list||[]).find(x=>isO(x)&&x.id===oid);if(!o)return L.err(res,404,'order');const D=require('./_disp.js');if(!D.waits(o))return L.err(res,409,'state');await D.help(S.sid,o,(await shopName(S.ns,S.sid)).name,'ask');return L.ok(res,{ok:true})}
     if(a==='ipick'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');const RD=require('./_ride.js'),h=await RD.indOf(b.pid);if(!h)return L.err(res,404,'cour');let r=null;try{r=JSON.parse(await L.kv1('HGET','bf:indep',h)||'null')}catch(e){}if(!r)return L.err(res,404,'cour');
       const m=(await cList(S.ns)).find(x=>x.ind===h);return L.ok(res,{ind:h,name:r.name,tel:r.tel,cid:m?m.cid:'',...((await RD.presOf([h]))[h]||{})})}
     if(a==='clist'||a==='cadd'||a==='cdel'||a==='cnew'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(S.role!=='a')return L.err(res,403,'role');
@@ -89,10 +90,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(await L.limited('cour:'+S.ns,60,86400))return L.err(res,429,'too_many');
       if(a==='cadd'){const name=s(b.name,60),tel=s(b.tel,30).replace(/[^\d+ ]/g,'');if(name.length<2)return L.err(res,400,'name');
         if((await cList(S.ns)).length>=50)return L.err(res,409,'max');
-        const code=newCode(),cid='c'+L.rnd(6),x={cid,sid:S.sid,ns:S.ns,name,tel,t:Date.now(),kh:cKey(code)};
-        /* livreur indépendant de l'annuaire : sa plaque est reprise et ses notes le suivent d'une boutique à l'autre */
-        let IR=null;if(/^[0-9a-f]{64}$/.test(String(b.ind||''))){try{IR=JSON.parse(await L.kv1('HGET','bf:indep',b.ind)||'null')}catch(e){}if(IR){x.pl=IR.pl||'';x.ind=b.ind;IR.cids=[...new Set([...(IR.cids||[]),cid])].slice(-50);await L.kv1('HSET','bf:indep',b.ind,JSON.stringify(IR))}}
-        await L.pipe([['HSET','bf:cour',x.kh,JSON.stringify(x)],['HSET',S.ns+':cour',cid,JSON.stringify(x)]]);if(IR)try{await require('./_ride.js').invite(b.ind,code,(await shopName(S.ns,S.sid)).name)}catch(e){}return L.ok(res,{cour:pubCour(x),code})}
+        const{x,code}=await CR.add(S,{name,tel,ind:b.ind},async()=>(await shopName(S.ns,S.sid)).name);return L.ok(res,{cour:pubCour(x),code})}
       const raw=await L.kv1('HGET',S.ns+':cour',String(b.cid||''));if(!raw)return L.err(res,404,'cour');const x=JSON.parse(raw);
       if(a==='cdel'){await L.pipe([['HDEL','bf:cour',x.kh],['HDEL',S.ns+':cour',x.cid],['HDEL','bf:cpush',x.cid],['HDEL','bf:cst',x.cid],['HDEL','bf:cpos',x.cid]]);return L.ok(res,{ok:true})}
       /* nouveau code : l'ancien ne marche plus */
