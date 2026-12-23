@@ -64,7 +64,7 @@ async function eraseShop(r){const V=require('./video.js'),MD=require('./_media.j
   if(ns){const K=hOf(await L.kv1('HGETALL','bf:keys')),off=JSON.stringify({x:1,t:Date.now()}),c=Object.keys(K).filter(k=>(J(K[k])||{}).ns===ns).map(k=>['HSET','bf:keys',k,off]);if(r.sk)c.push(['HSET','bf:keys',L.sha('key:'+r.sk),off]);if(c.length)await chunk(c)}
   await V.eraseShopVideos(sid);
   const im=hOf(await L.kv1('HGETALL','bf:mkimg:'+sid)),urls=Object.values(im).filter(x=>MD.R2_REF.test(String(x))).map(x=>MD.keyOfUrl(String(x).slice(3))).filter(Boolean);if(urls.length&&MD.on())await MD.del(urls);
-  if(ns){for(const x of co)await eraseCour(x);
+  if(ns){await require('./_ctl.js').phErase(ns);for(const x of co)await eraseCour(x);
     await scan(ns+':',async ks=>{await L.kv1('DEL',...ks)})}
   const c=[['DEL','bf:mkimg:'+sid,'bf:mkimgi:'+sid,'bf:kycd:'+sid,'bf:bal:'+sid,'bf:earn:'+sid,'bf:earnh:'+sid]];for(const H of['bf:mk:idx','bf:kyc','bf:spush','bf:vpos','bf:mkrt','bf:affp','bf:shops'])c.push(['HDEL',H,sid]);if(ns)c.push(['HDEL','bf:nsmap',ns]);
   await chunk(c)}
