@@ -1358,7 +1358,7 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
 <main id="view"><p class="mute" style="padding:30px 0">Chargement…</p></main>
 <footer class="foot"><i aria-hidden="true"></i><span>Cauriva Pro · ventes, stock, factures et bénéfices</span><span id="footInfo"></span><span class="copy" data-notr>© 2026 MESMIN — Tous droits réservés</span></footer>
 </div></div>
-<div id="cart"></div><script src="/messages.js?v=10" defer></script><script src="/ui.js?v=1" defer></script>
+<div id="cart"></div><script src="/messages.js?v=10" defer></script><script src="/ui.js?v=1" defer></script><script src="/regles.js?v=1" defer></script>
 <button id="fab" data-act="voice" aria-label="Parler à l'assistant"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Parler</span></button>
 <nav class="tabs" aria-label="Menu">
 <div class="brand"><img class="logo" src="/icon-192.png?v=2" alt="" style="border:0;background:none;padding:0">Cauriva Pro</div>
@@ -1977,12 +1977,12 @@ async function saMClick(a,el){
     if(op==='no'&&!el._why){saWhy('Paiement introuvable','Expliquez à la boutique ce qui manque (par exemple : aucune transaction avec cette référence).',w=>{el._why=w;saMClick(a,el)});return}
     const why=el._why||'';el._why=null;await saCall('m_req',{id:el.dataset.id,op,why});SA.M=await saCall('m_get');await saLoad().catch(()=>{});SA.view='dash';render();return toast(op==='ok'?'Paiement validé.':'Paiement refusé : la boutique le voit dans son historique.')}}
 /* navigation rangée par rubriques (ordre alphabétique des rubriques et des boutons) */
-const SA_NAV=[['money','Argent et sécurité','#0f9f6e','💰',[['money','Revenus','💰'],['bk','Sauvegardes','💾'],['safe','Sécurité','🛡️']]],
+const SA_NAV=[['money','Argent et sécurité','#0f9f6e','💰',[['money','Revenus','💰'],['bk','Sauvegardes','💾'],['safe','Sécurité','🛡️'],['legal','Données et légal','⚖️']]],
   ['shops','Boutiques et clients','#3b6fe0','🏪',[['shops','Boutiques','🏪'],['clients','Clients','👥'],['mkts','Marchés','🧺'],['ppl','Appels entre tous','📞'],['meet','Réunions vidéo','🎥']]],
   ['orders','Commandes et livraisons','#e0742a','📦',[['orders','Commandes','📦'],['late','En retard','⏰'],['cours','Livreurs','🛵'],['rides','Courses A→B','📡'],['disp','Problèmes','⚠️']]],
   ['grow','Croissance et vidéos','#b44bd6','📈',[['grow','Croissance','📈'],['vids','Vidéos','🎬']]]];
 function saTabs(){const late=SA.O.filter(saLate).length,dsp=SA.D.filter(x=>x.st==='ouvert').length,pay=SA.M?SA.M.reqs.filter(x=>x.st==='att').length:0;
-  const N={shops:[SA.list.length],orders:[SA.O.filter(saOpenO).length],late:[late,1],disp:[dsp,1],ppl:[RQV().length,1],mkts:[SA.P?SA.P.sug.length:0,1],money:[pay,1],safe:[SA.safeN||0,1],rides:[SA.R?SA.R.drv.filter(x=>x.st==='att').length+SA.R.al.filter(x=>x.st==='ouvert').length:0,1],bk:[SA.B&&SA.B.guard?SA.B.guard.filter(x=>Date.now()-x.t<7*DAY).length:0,1]};
+  const N={shops:[SA.list.length],orders:[SA.O.filter(saOpenO).length],late:[late,1],disp:[dsp,1],ppl:[RQV().length,1],mkts:[SA.P?SA.P.sug.length:0,1],money:[pay,1],safe:[SA.safeN||0,1],legal:[SA.lgN||0,1],rides:[SA.R?SA.R.drv.filter(x=>x.st==='att').length+SA.R.al.filter(x=>x.st==='ouvert').length:0,1],bk:[SA.B&&SA.B.guard?SA.B.guard.filter(x=>Date.now()-x.t<7*DAY).length:0,1]};
   const cur=SA_NAV.find(g=>g[4].some(t=>t[0]===SA.tab))||SA_NAV[1],ct=cur[4].find(t=>t[0]===SA.tab)||cur[4][0];
   return`${saAlH()}${late||dsp?`<div class="lic warn" role="status">${ic('globe')}<div class="grow"><b>${[late?late+' commande(s) en retard':'',dsp?dsp+' problème(s) signalé(s) par des clients':''].filter(Boolean).join(' · ')}</b><small>Relancez la boutique par WhatsApp ou réglez le problème avec le client.</small></div><button type="button" class="btn sm main" data-act="sa_tab" data-v="${late?'late':'disp'}">Voir</button></div>`:''}
   <nav class="sa-nav" aria-label="Rubriques">${SA_NAV.map(([gk,gl,gc,gi,T])=>`<section class="sa-grp${SA.win&&T.some(t=>t[0]===SA.tab)?' on':''}" style="--g:${gc}"><h3><span class="sa-gi" aria-hidden="true">${gi}</span>${gl}</h3><div class="sa-btns" role="tablist">${T.map(([k,l,e])=>{const[n,hot]=N[k]||[0];
@@ -3312,7 +3312,7 @@ function vAuth(){
   <label for="f_pin">${up?'Choisissez votre mot de passe (au moins 4 caractères : chiffres et/ou lettres)':'Mot de passe ou code secret'}</label><input id="f_pin" name="pin" type="password" minlength="4" maxlength="32" required autocomplete="${up?'new-password':'current-password'}">
   ${up?'<label for="f_pin2">Confirmez le mot de passe</label><input id="f_pin2" name="pin2" type="password" minlength="4" maxlength="32" required autocomplete="new-password">':''}
   <label class="check"><input type="checkbox" name="keep">Rester connecté sur cet appareil (sinon, identifiant et mot de passe à chaque ouverture)</label>
-  <p class="ko-i" id="authErr" role="alert" style="min-height:1.4em;margin-top:10px"></p>
+  ${up&&window.BFR?BFR.check():''}<p class="ko-i" id="authErr" role="alert" style="min-height:1.4em;margin-top:10px"></p>
   <button class="btn hot wide">${up?'Créer mon compte':'Se connecter'}</button>
   ${up?'':'<p style="text-align:center"><button type="button" class="btn link" data-act="forgot" style="color:var(--mute);font-weight:500">Code oublié ?</button></p>'}
   </form>${SYNC_OK()?`<div class="join-c"><span class="jc-i">${ic('sync')}</span><div class="grow"><b>Vous êtes vendeur ou vous changez de téléphone ?</b><small>Rejoignez la boutique avec le code donné par l’administrateur.</small></div></div><button type="button" class="btn wide join-b" data-act="joinshop">Rejoindre une boutique avec un code</button>`:''}${SYNC_OK()?`<p style="text-align:center;margin-top:6px"><button type="button" class="btn link" data-act="sa_open" style="color:var(--mute);font-weight:500;font-size:13px">${ic('lock')} Espace super administrateur</button></p>`:''}<p style="text-align:center;margin-top:8px"><button type="button" class="btn link" data-act="bkrestore" style="color:var(--mute);font-weight:500;font-size:13px">${ic('sync')} Restaurer une sauvegarde (nouvel ordinateur)</button></p><p class="mute" style="margin-top:12px">${mode==='cloud'?'Vos données sont privées et enregistrées en ligne dans votre espace.':'Vos données sont enregistrées sur cet appareil.'}</p></section></div>`;
@@ -3325,7 +3325,7 @@ async function doSignup(v){
   if(v.pin!==v.pin2)return authErr('Les deux codes ne sont pas identiques.');
   if(weakPw(v.pin,v.login))return authErr(L(PW_EASY));
   if(cfg.users.some(u=>u.login===lk))return authErr('Ce compte existe déjà : choisissez « Connexion ».');
-  const salt=newId(),u={id:'u'+newId(),name,login:lk,shown:v.login.trim(),salt,hash:await hashPin(salt,v.pin),t:Date.now()};
+  const salt=newId(),u={id:'u'+newId(),name,login:lk,shown:v.login.trim(),salt,hash:await hashPin(salt,v.pin),t:Date.now(),...(v.cgu&&window.BFR?{cgu:BFR.v}:{})};
   cfg.users.push(u);cfg.shops.forEach(s=>{if(!s.uid)s.uid=u.id});save('cfg');
   user=u;store.set('bf:session',u.id,!!v.keep);toast('Bienvenue '+name+' !');enterApp();
 }
@@ -4650,7 +4650,9 @@ function vEntreprise(){
   <div class="two" style="margin-top:6px"><div><label for="f_maxrem">Remise maximale autorisée (%)</label><input id="f_maxrem" type="number" min="0" max="100" value="${maxRem()}"></div></div>`)}
   ${R('voice','mic','Assistant vocal',L(cfg.voice!==false?'Lit ses réponses à voix haute':'Réponses écrites seulement'),`<label class="check"><input type="checkbox" data-act="voicepref" ${cfg.voice!==false?'checked':''}>L’assistant lit ses réponses à voix haute</label>`)}
   ${R('data','out','Données et déconnexion',L(mode==='cloud'?'Données en ligne':'Données sur cet appareil'),`<p class="mute" style="margin-top:2px">${mode==='cloud'?'Vos données sont enregistrées en ligne dans votre espace privé : vous les retrouvez sur vos autres appareils.':'Vos données sont enregistrées sur cet appareil uniquement.'}</p>
-  <div class="actions"><button class="btn" data-act="wipe">Effacer les données de cette entreprise</button><button class="btn red" data-act="logout">Se déconnecter</button></div>`)}
+  <div class="actions"><button class="btn" data-act="wipe">Effacer les données de cette entreprise</button><button class="btn red" data-act="logout">Se déconnecter</button></div>
+  ${user&&shop.uid===user.id?`<hr style="border:0;border-top:1px solid var(--line);margin:16px 0"><b>Supprimer ma boutique</b><p class="mute" style="margin:4px 0 8px">Votre boutique, vos ventes, vos clients et votre vitrine seront effacés de nos serveurs sous 30 jours au plus. Exportez d’abord vos factures et vos bilans : la loi vous demande de les garder.</p><button type="button" class="btn" data-act="lgdel" style="color:var(--bad)">Supprimer ma boutique</button>`:''}`)}
+  ${window.BFR?BFR.links():''}
   </section>`;
 }
 
@@ -4707,6 +4709,12 @@ addEventListener('keydown',e=>{if(e.key==='Escape'){if(!$('#drawer')?.hidden)clo
 document.addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.thc;if(k){cfg.theme=cfg.theme||{};if(k==='main'){cfg.theme.main='perso';cfg.theme.custom=e.target.value}else cfg.theme[k]=e.target.value;applyTheme();save('cfg');return}if(e.target.classList&&e.target.classList.contains('qs-in'))qsPaint(e.target)});
 function field(n,l,v='',t='text',x=''){return`<label for="f_${n}">${l}</label><div class="fld"><input id="f_${n}" name="${n}" type="${t==='number'?'text':t}" value="${esc(v)}" ${t==='number'?'inputmode="decimal" data-num="1" autocomplete="off"':''} ${x}>${micBtn('f_'+n)}</div>`}
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',4500)}
+/* suppression de la boutique : demande prouvée par le code administrateur, traitée par le super administrateur (api/_legal.js) */
+function lgDel(){if(!shop.sk||lsJ('bf:role:'+shop.id,'a')==='v'){toast('Cette boutique n’est pas en ligne : « Effacer les données de cette entreprise » suffit.');return}
+  modal('Supprimer ma boutique',`<p>Tout sera effacé de nos serveurs : articles, ventes, clients, équipe, vitrine et photos. <b>On ne peut pas revenir en arrière.</b></p>`+field('nm','Pour confirmer, écrivez le nom de la boutique : '+esc(shop.name),'','text','required autocomplete="off"')+`<label class="check" style="margin-top:10px"><input type="checkbox" name="ex" required>J’ai exporté mes factures et mes bilans</label>`,
+    async v=>{if(norm(v.nm).trim()!==norm(shop.name).trim()){toast('Le nom ne correspond pas.');return false}
+      try{const r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a:'lg_ask',k:'del',app:'pro',key:shop.sk})}),j=await r.json();if(!r.ok)throw 0;audit('action','Suppression de la boutique demandée ('+j.id+')');toast('Demande enregistrée : '+j.id+'. Réponse sous '+j.days+' jours au plus.')}
+      catch(e){toast('Envoi impossible : vérifiez votre connexion et réessayez.');return false}},'Demander la suppression')}
 function confirmBtn(el,label,fn){if(el.dataset.armed){fn();return}el.dataset.armed=1;const o=el.textContent;el.textContent=label;el.classList.add('red');setTimeout(()=>{if(el.isConnected){delete el.dataset.armed;el.textContent=o;el.classList.remove('red')}},4000)}
 
 async function demo(){
@@ -6672,6 +6680,7 @@ document.addEventListener('click',e=>{
     case'editftr':ftrModal();break;
     case'addbiz':bizModal();break;
     case'openshop':(async()=>{try{await openShop(id)}catch(e){toast('Connexion impossible, réessayez.');return}save('cfg');tab='caisse';csub='vendre';render();toast(shop.name+' ouverte.')})();break;
+    case'lgdel':lgDel();break;
     case'wipe':confirmBtn(el,'Tout effacer ? Appuyez encore',wipe);break;
     case'voice':openVoice(true);break;
     case'vamic':if(dict&&dict.active()&&target==='va')dict.stop().catch(()=>{});else startDict('va');break;
@@ -7015,6 +7024,32 @@ let SF=null,SFL=0,SFQ='';
 const _stS=saTabs;saTabs=function(){SA.safeN=SF?SF.list.filter(e=>e.st==='rel'||e.st==='back'||(e.st==='held'&&e.lit)).length:0;return _stS.apply(this,arguments)};
 const _soS=saOther;saOther=function(){if(SA.tab!=='safe')return _soS.apply(this,arguments);if(!SF&&!SFL)sfLoad();return sfV()};
 document.addEventListener('click',e=>{const el=e.target.closest&&e.target.closest('[data-act="sa_tab"][data-v="safe"]');if(el)SF=null},true);
+try{Object.assign(D,{"Supprimer ma boutique": "Delete my shop", "Votre boutique, vos ventes, vos clients et votre vitrine seront effacés de nos serveurs sous 30 jours au plus. Exportez d’abord vos factures et vos bilans : la loi vous demande de les garder.": "Your shop, sales, customers and storefront will be deleted from our servers within 30 days at most. Export your invoices and reports first: the law requires you to keep them.", "Demander la suppression": "Request deletion", "J’ai exporté mes factures et mes bilans": "I have exported my invoices and reports"})}catch(e){}
+/* super administrateur : onglet « Données et légal » (identité affichée sur les pages légales, demandes de suppression) */
+let LG=null,LGL=0,LGT={};
+{const _st=saTabs;saTabs=function(){if(SA.tok&&!LG&&!LGL)lgLoad(1);SA.lgN=LG?LG.list.filter(x=>x.st==='att').length:0;return _st.apply(this,arguments)};
+ const _so=saOther;saOther=function(){if(SA.tab!=='legal')return _so.apply(this,arguments);if(!LG&&!LGL)lgLoad();return lgV()}}
+document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('[data-act="sa_tab"][data-v="legal"]')&&!LGL){LG=null;LGT={}}},true);
+function lgLoad(){LGL=1;saCall('sg_get').then(j=>{LG=j;LGL=0;render()}).catch(()=>{LGL=0;LG=LG||{i:{},list:[],days:30,now:Date.now(),err:1};render()})}
+const LGF=[['name','Nom de l’éditeur (personne ou société)'],['form','Forme juridique (ex. : entreprise individuelle, SARL)'],['rccm','Numéro RCCM'],['ifu','Numéro IFU'],['adr','Adresse'],['tel','Téléphone public'],['mail','E-mail public'],['apdp','Numéro de déclaration APDP (quand vous l’avez)']],LGK={del:'Supprimer le compte',acces:'Voir ses données',rect:'Corriger ses données',oppo:'S’opposer à un usage',autre:'Autre demande'},LGA={marche:'Cauriva',pro:'Cauriva Pro',go:'Cauriva Go'};
+function lgV(){if(!LG)return'<p class="mute">Chargement…</p>';const W=LG.list.filter(x=>x.st==='att'),O=LG.list.filter(x=>x.st!=='att'),end=x=>Math.ceil((x.t+LG.days*DAY-LG.now)/DAY);
+  const row=x=>{const T=LGT[x.id],d=end(x);return`<div class="card sa-shop"><div class="row"><div class="grow"><b>${esc(LGK[x.k]||x.k)}</b> · ${esc(LGA[x.app]||'')}<small data-notr>${esc([x.name,x.tel,x.mail].filter(Boolean).join(' · '))}</small><small>${esc(x.id)} · reçue le ${esc(dstr(x.t))}</small></div><span class="tag ${d<7?'out':''}">${d>0?d+' jour(s) restants':'En retard'}</span></div>
+    ${x.msg?`<p data-notr>${esc(x.msg)}</p>`:''}<p class="mute" style="margin:6px 0">${x.vf?'✓ Demande faite depuis le compte : identité prouvée.':'⚠️ Demande faite sur la page web : appelez la personne au numéro du compte avant d’agir.'}</p>
+    ${T?(T.length?T.map(y=>`<div class="row"><div class="grow" data-notr>${esc(y.l)}</div><button type="button" class="btn sm red" data-act="lg_er" data-id="${esc(x.id)}" data-x="${esc(y.x)}">Supprimer</button></div>`).join(''):'<p>Aucun compte ne correspond à ce numéro.</p>'):''}
+    <div class="sa-act">${x.k==='del'?`<button type="button" class="btn sm" data-act="lg_find" data-id="${esc(x.id)}">Trouver le compte</button>`:''}<button type="button" class="btn sm" data-act="lg_close" data-id="${esc(x.id)}" data-ok="1">Marquer comme traitée</button><button type="button" class="btn sm" data-act="lg_close" data-id="${esc(x.id)}">Refuser</button></div></div>`};
+  return`${LG.err?'<p class="ko-i" role="alert">Chargement impossible, réessayez.</p>':''}<h2>1. Demandes sur les données</h2><p class="mute">À traiter sous ${LG.days} jours au plus. Une suppression est définitive.</p>${W.map(row).join('')||'<div class="card"><p class="mute" style="margin:0">Aucune demande en attente.</p></div>'}
+  <h2>2. Votre identité sur les pages légales</h2>${LG.i.name&&LG.i.adr&&LG.i.mail?'':'<p class="ko-i">À compléter : votre nom, votre adresse et votre e-mail doivent être visibles par vos utilisateurs.</p>'}
+  <div class="card">${LGF.map(([k,l])=>`<label for="lg_${k}">${l}</label><input id="lg_${k}" type="text" maxlength="160" value="${esc(LG.i[k]||'')}" autocomplete="off">`).join('')}<div class="actions"><button type="button" class="btn main" data-act="lg_save">Enregistrer</button></div>
+  <p class="mute">Ces informations sont publiques. Voir les pages : <a href="/conditions?app=pro" target="_blank">Conditions</a> · <a href="/confidentialite?app=pro" target="_blank">Confidentialité</a> · <a href="/donnees?app=pro" target="_blank">Mes données</a></p></div>
+  ${O.length?`<details class="card"><summary><b>Demandes traitées (${O.length})</b></summary>${O.map(x=>`<div class="row"><div class="grow">${esc(x.id)} · ${esc(LGK[x.k]||x.k)}<small>${esc(dstr(x.rt||x.t))} · ${esc(x.note||'')}</small></div><span class="tag ${x.st==='ok'?'ok':''}">${x.st==='ok'?'Faite':'Refusée'}</span></div>`).join('')}</details>`:''}`}
+const LGE={bal:'Il reste de l’argent sur ce compte : versez-le d’abord.',esc:'Un paiement protégé est en cours : réglez-le d’abord (onglet Sécurité).',mail:'Adresse e-mail non valable.',target:'Ce compte n’existe plus.',done:'Demande déjà traitée.'};
+document.addEventListener('click',async e=>{const el=e.target.closest&&e.target.closest('[data-act^="lg_"]');if(!el)return;e.preventDefault();e.stopPropagation();const a=el.dataset.act,id=el.dataset.id,x=LG&&LG.list.find(q=>q.id===id),ko=c=>toast(LGE[c&&c.code]||'Action impossible pour l’instant.');
+  if(a==='lg_save'){const i={};for(const[k]of LGF)i[k]=($('#lg_'+k)||{}).value||'';try{LG.i=(await saCall('sg_set',{i})).i;toast('Enregistré ✓');render()}catch(c){ko(c)}return}
+  if(!x)return;
+  if(a==='lg_find'){try{LGT[id]=(await saCall('sg_find',{id})).list;render()}catch(c){ko(c)}return}
+  if(a==='lg_close'){const ok=!!el.dataset.ok;modal(ok?'Demande traitée':'Refuser la demande',field('note',ok?'Ce que vous avez fait':'Raison du refus','','text','required maxlength="160"'),async v=>{try{await saCall('sg_close',{id,ok:ok?1:0,note:v.note});LG=null;lgLoad()}catch(c){ko(c);return false}},'Enregistrer');return}
+  if(a==='lg_er'){const t=(LGT[id]||[]).find(y=>y.x===el.dataset.x);if(!t)return;modal('Supprimer définitivement',`<p data-notr><b>${esc(t.l)}</b></p><p>Toutes les données de ce compte seront effacées. On ne peut pas revenir en arrière.</p>${x.vf?'':'<label class="check"><input type="checkbox" name="chk" required>J’ai vérifié que la demande vient du titulaire du compte</label>'}${field('mot','Écrivez SUPPRIMER pour confirmer','','text','required autocomplete="off"')}`,
+    async v=>{if(String(v.mot).trim().toUpperCase()!=='SUPPRIMER'){toast('Écrivez SUPPRIMER pour confirmer.');return false}try{await saCall('sg_erase',{id,x:t.x,chk:v.chk?1:0});LGT={};LG=null;lgLoad();toast('Compte supprimé.')}catch(c){ko(c);return false}},'Supprimer')}},true);
 function sfLoad(){SFL=1;Promise.all([saCall('sf_get'),saCall('sf_kget').catch(()=>null),saCall('sf_tget').catch(()=>null),saCall('sl_get').catch(()=>null)]).then(([j,k,tg,lg])=>{SF=j;SF.L=lg;SF.K=k||{on:0,list:[]};SF.T=tg;SFL=0;render()}).catch(()=>{SFL=0})}
 function sfV(){if(!SF)return'<p class="mute">Chargement…</p>';const C=SF.cfg,d=t=>t?dstr(t):'—',X=n=>fmt(n),now=Date.now();
   const tel=x=>x?`<a href="tel:${esc(saTel(x))}">${esc(x)}</a>`:'';
