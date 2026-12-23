@@ -100,6 +100,24 @@ async function store(data,m,type){const id=L.rnd(16);let v=data;
   await L.kv1('SET','bf:msgf:'+id,v,'EX',TTL);return id}
 /* ménage : une fois par jour, les fichiers de plus de 180 jours sont effacés de R2 */
 async function sweep(){if(!MD.on()||!(await L.kv1('SET','bf:msgsw','1','NX','EX','86400')))return;const old=await L.kv1('ZRANGEBYSCORE','bf:msgr2','0',String(Date.now()-180*L.DAY),'LIMIT','0','100')||[];if(old.length){await MD.del(old);await L.kv1('ZREM','bf:msgr2',...old);if(old.length===100)await L.kv1('EXPIRE','bf:msgsw','300')}}
+/* ---------- litige : la conversation est gardée jusqu'à la décision (Code du numérique du Bénin, article 443 : preuves pour la défense de droits) ----------
+   Un problème de commande ouvert (bf:disp) ou une conversation signalée (bf:msgrep) : tant que ce n'est pas réglé, les messages et leurs fichiers
+   ont toujours au moins GRACE jours devant eux. Une fois réglé, plus rien ne les prolonge : 180 jours après le dernier message, ou GRACE jours après la fin. */
+const GRACE=30;
+async function keepConv(cv){const k=K(cv),g=String(GRACE*86400),l=await L.kv1('LRANGE',k.l,'0','-1')||[];if(!l.length)return 0;
+  const ids=[...new Set(parse(l).flatMap(x=>[x.m,x.o]).filter(x=>/^[0-9a-f]{32}$/.test(String(x||''))))],c=[k.l,k.m,'bf:msgx:'+cv,...ids.map(i=>'bf:msgf:'+i)].map(x=>['EXPIRE',x,g,'GT']);
+  if(!cv.startsWith('pers|'))c.push(['EXPIRE','bf:msgi:o:'+cv.split('|').slice(0,2).join('|'),g,'GT']);
+  /* fichiers rangés dans R2 : le ménage des 180 jours est repoussé aussi (GT : jamais avancé) */
+  if(ids.length)(await L.pipe(ids.map(i=>['GET','bf:msgf:'+i]))).forEach(v=>{const key=MD.R2_REF.test(String(v||''))?MD.keyOfUrl(String(v).slice(3)):'';if(key)c.push(['ZADD','bf:msgr2','XX','GT',String(Date.now()-(180-GRACE)*L.DAY),key])});
+  for(let i=0;i<c.length;i+=100)await L.pipe(c.slice(i,i+100));return 1}
+/* toutes les conversations d'une commande : client et boutique, client et livreur */
+const convsOf=async key=>(await L.kv1('ZRANGE','bf:msgi:o:'+key,'0','-1')||[]).filter(cv=>String(cv).startsWith(key+'|'));
+async function keepOrder(key){let n=0;for(const cv of await convsOf(key))n+=await keepConv(cv);return n}
+/* une fois par jour (api/_alerts.js) */
+async function keepAll(force){if(!force&&!(await L.kv1('SET','bf:msgkp','1','NX','EX','86400')))return 0;let n=0;
+  try{const[d,r]=await L.pipe([['HGETALL','bf:disp'],['HKEYS','bf:msgrep']]),D=hOf(d);
+    for(const key in D)if((J(D[key],{})||{}).st==='ouvert')n+=await keepOrder(key);
+    for(const cv of r||[])n+=await keepConv(cv)}catch(e){await L.kv1('EXPIRE','bf:msgkp','600');throw e}return n}
 /* ---------- fichiers du téléphone : liste fermée de types, contenu vérifié (un programme renommé en .pdf est refusé) ---------- */
 const FMAX=50e6,FDAY=300e6,at=(b,o,x)=>b.subarray(o,o+x.length/2).toString('hex')===x,OLE=b=>at(b,0,'d0cf11e0a1b11ae1'),ZIP=b=>at(b,0,'504b0304'),FTYP=b=>b.toString('latin1',4,8)==='ftyp',TXT=b=>!b.includes(0)&&!/^\s*(<|#!|MZ)/.test(b.toString('latin1',0,64)),OX='application/vnd.openxmlformats-officedocument.';
 const FT={pdf:['application/pdf',b=>b.toString('latin1',0,1024).includes('%PDF-')],doc:['application/msword',OLE],xls:['application/vnd.ms-excel',OLE],ppt:['application/vnd.ms-powerpoint',OLE],docx:[OX+'wordprocessingml.document',ZIP],xlsx:[OX+'spreadsheetml.sheet',ZIP],pptx:[OX+'presentationml.presentation',ZIP],odt:['application/vnd.oasis.opendocument.text',ZIP],ods:['application/vnd.oasis.opendocument.spreadsheet',ZIP],
@@ -196,7 +214,7 @@ async function act(a,b,req,res){const G=cfg(),ip=String(req.headers['x-forwarded
   if(a==='ms_block'){const h=hOf(await L.kv1('HGETALL',k.m)),cur=h.bk===undefined||h.bk===''?-1:+h.bk;if(!h.n)return L.err(res,404,'conv');if(cur>=0&&cur!==C.side)return L.err(res,403,'blocked');await L.kv1('HSET',k.m,'bk',b.on?String(C.side):'');return L.ok(res,{bk:b.on?C.side:-1})}
   if(a==='ms_rep'){const why=s(b.why,200);if(why.length<3)return L.err(res,400,'why');if(await L.limited('msr:'+one,10,86400))return L.err(res,429,'too_many');
     if(C.k==='pp'){const[P,Q]=await Promise.all([PE.cardOf(me.p),PE.cardOf(C.pid)]);if(!P||!Q)return L.err(res,404,'conv');await PE.report(me.p,C.pid,P,Q,why);return L.ok(res,{ok:1})}
-    if(!+(await L.kv1('EXISTS',k.l)))return L.err(res,404,'conv');await L.kv1('HSET','bf:msgrep',cv,JSON.stringify({cv,t:Date.now(),why,by:C.mr,n:nameOf(C),peer:C.peer||'Client',pr:C.pr,no:C.no,shop:C.S.name}));return L.ok(res,{ok:1})}
+    if(!+(await L.kv1('EXISTS',k.l)))return L.err(res,404,'conv');await L.kv1('HSET','bf:msgrep',cv,JSON.stringify({cv,t:Date.now(),why,by:C.mr,n:nameOf(C),peer:C.peer||'Client',pr:C.pr,no:C.no,shop:C.S.name}));await keepConv(cv).catch(()=>{});return L.ok(res,{ok:1})}
   if(!['ms_send','ms_call','ms_up','ms_react'].includes(a))return L.err(res,400,'action');
   if(C.old)return L.err(res,403,'old');if(C.nc)return L.err(res,403,C.bl?'blocked':'nc');
   const[bk,ex]=await L.pipe([['HGET',k.m,'bk'],['EXISTS',k.l]]);if(bk!=null&&bk!=='')return L.err(res,403,'blocked');
@@ -238,7 +256,9 @@ async function admin(a,b,res){
     const r=hOf(await L.kv1('HGETALL','bf:msgrep'));return L.ok(res,{cfg:cfg(),turn:turnOn()?1:0,wa:require('./_wa.js').on()?1:0,bans:await PE.bans(),np:+(await L.kv1('SCARD','bf:pall'))||0,rep:Object.values(r).map(x=>J(x,null)).filter(Boolean).sort((x,y)=>y.t-x.t).slice(0,100)})}
   if(a==='ms_test'){ICE=null;const v=await ice();return L.ok(res,{ok:v.some(x=>[].concat(x.urls||[]).some(u=>/^turns?:/.test(u)))?1:0})}
   if(a==='ms_pban'){if(!(await PE.ban(String(b.id||''),!!b.on)))return L.err(res,404,'id');return L.ok(res,{ok:1})}
-  if(a==='ms_done'){await L.kv1('HDEL','bf:msgrep',String(b.cv||''));return L.ok(res,{ok:1})}
+  if(a==='ms_done'){const cv=String(b.cv||'');await L.kv1('HDEL','bf:msgrep',cv);
+    /* une des deux personnes a supprimé son compte pendant le signalement : la conversation part maintenant */
+    if(cv.startsWith('pers|')&&await L.kv1('HGET',K(cv).m,'del'))await L.kv1('DEL',K(cv).l,K(cv).m,'bf:msgx:'+cv);return L.ok(res,{ok:1})}
   /* messages d'une conversation : seulement si elle est signalée, ou si la commande a un litige */
   if(a==='ms_conv'){let L0=[];if(b.cv){if(!(await L.kv1('HEXISTS','bf:msgrep',String(b.cv))))return L.err(res,403,'rep');L0=[String(b.cv)]}
     else{const key=String(b.key||'');if(!/^[\w-]{4,40}\|[\w-]{4,40}$/.test(key)||!+(await L.kv1('HEXISTS','bf:disp',key)))return L.err(res,403,'disp');L0=await L.kv1('ZRANGE','bf:msgi:o:'+key,'0','9')||[]}
@@ -246,4 +266,4 @@ async function admin(a,b,res){
   if(a==='ms_afile'){const cv=String(b.cv||''),id=String(b.f||''),key=cv.split('|').slice(0,2).join('|');const[r,d,l]=await L.pipe([['HEXISTS','bf:msgrep',cv],['HEXISTS','bf:disp',key],['LRANGE',K(cv).l,'0','-1']]);
     if((!+r&&!+d)||!/^[0-9a-f]{32}$/.test(id)||!(l||[]).some(x=>String(x).includes('"m":"'+id+'"')||String(x).includes('"o":"'+id+'"')))return L.err(res,403,'f');const v=await L.kv1('GET','bf:msgf:'+id);if(!v)return L.err(res,404,'f');return L.ok(res,fileOut(v,id,l))}
   return L.err(res,400,'action')}
-module.exports={act,admin,cfg,hide,who,convOf};
+module.exports={act,admin,cfg,hide,who,convOf,keepOrder,keepConv,keepAll};
