@@ -1629,8 +1629,8 @@ let regTry=0;
 async function syncRun(manual){if(!SYNC_OK()||!shop||!shop.sk||syncing)return;if(!navigator.onLine){if(manual)toast('Pas d’internet : tout est gardé sur l’appareil et sera envoyé au retour du réseau.');return}
   syncing=true;const sid=shop.id;
   try{const push={},names=sdGet(sid),acks=lsJ('bf:sack:'+sid,{});for(const n of names){const c=localDoc(n);if(c!==undefined)push[n]={c,b:lsJ('bf:sb:'+n,undefined),id:sId(),ack:acks[n]||''}}
-    const revs=lsJ('bf:srev:'+sid,{}),j=await syncCall({k:shop.sk,push,revs,dev:devId()});
-    lsS('bf:role:'+sid,j.role==='v'?'v':'a');if(lsJ('bf:revoked:'+sid,0)){lsS('bf:revoked:'+sid,0);if(shop&&shop.id===sid)render()}if(j.lic&&shop&&shop.id===sid&&licSave(j.lic)&&stage==='app'&&!$('#modal').innerHTML)render();
+    const revs=lsJ('bf:srev:'+sid,{}),j=await syncCall({k:shop.sk,push,revs,dev:devId(),who:user?{id:user.id,n:user.name}:null});
+    lsS('bf:role:'+sid,j.role==='v'?'v':'a');lsS('bf:gk:'+sid,j.g||'');if(window.BFC)setTimeout(BFC.sent,300);if(lsJ('bf:revoked:'+sid,0)){lsS('bf:revoked:'+sid,0);if(shop&&shop.id===sid)render()}if(j.lic&&shop&&shop.id===sid&&licSave(j.lic)&&stage==='app'&&!$('#modal').innerHTML)render();
     {const fl0=Array.isArray(j.fail)?j.fail:[];if(!j.ro){for(const n in push)if(!fl0.includes(n))acks[n]=push[n].id;lsS('bf:sack:'+sid,acks)}}
     if(!shop||shop.id!==sid)return;
     const fl=Array.isArray(j.fail)?j.fail:[],still=j.ro?sdGet(sid):sdGet(sid).filter(n=>!(n in push)||fl.includes(n)||JSON.stringify(localDoc(n))!==JSON.stringify(push[n].c));let changed=false;
@@ -1666,8 +1666,8 @@ function joinModal(){modal('Rejoindre une boutique',`<p class="mute">Saisissez l
     syncApplying=true;try{const revs={};for(const[n,{v:val,rev}]of Object.entries(j.docs)){
       /* modifications pas encore envoyées depuis cet appareil : on les garde et on les enverra avec le nouveau code */
       if(dirtyN.has(n)&&n!=='team'){const loc=localDoc(n);applyDoc(n,loc===undefined?val:mrg(lsJ('bf:sb:'+n,undefined),val,loc),sid)}else{applyDoc(n,val,sid);dirtyN.delete(n)}lsS('bf:sb:'+n,val);revs[n]=rev}
-      lsS('bf:srev:'+sid,revs);sdSet(sid,[...dirtyN]);lsS('bf:role:'+sid,vend?'v':'a');lsS('bf:revoked:'+sid,0)}finally{syncApplying=false}
-    {const sh=cfg.shops.find(x=>x.id===sid);if(sh){sh.sk=k;if(vend){delete sh.tok;delete sh.vk}}
+      lsS('bf:srev:'+sid,revs);sdSet(sid,[...dirtyN]);lsS('bf:role:'+sid,vend?'v':'a');lsS('bf:gk:'+sid,j.g||'');lsS('bf:revoked:'+sid,0)}finally{syncApplying=false}
+    {const sh=cfg.shops.find(x=>x.id===sid);if(sh){sh.sk=k;if(vend){delete sh.tok;delete sh.vk;delete sh.gk}}
      /* appareil vendeur : on efface d'ici les codes de l'administrateur et ce que le code vendeur ne montre pas */
      if(vend){(tm.users||[]).forEach(u=>{if(u.role==='vendeur')return;const lu=cfg.users.find(x=>x.id===u.id);if(lu)for(const f of['salt','hash','opin'])delete lu[f]});
        for(const n of[sid+'_audit',sid+'_sup'])if(!(n in j.docs)){delete cache[n];try{localStorage.removeItem('bf:'+n)}catch(e){}}}
@@ -2416,9 +2416,9 @@ const telOf=u=>u?(isTel(u.shown)?u.shown:isTel(u.login)?u.login:u.tel||''):'';
 function agoTxt(t){if(!t)return'jamais';const m=Math.round((Date.now()-t)/6e4);return m<1?'à l’instant':m<60?'il y a '+m+' min':m<1440?'il y a '+Math.round(m/60)+' h':'il y a '+Math.round(m/1440)+' j'}
 function tmStats(u){const t0=day0(Date.now()),S=sales().filter(s=>s.by===u.name&&s.t>=t0),last=[...(AUD&&AUD.list||[])].reverse().find(x=>x.uid===u.id);return{n:S.length,tot:S.reduce((a,s)=>a+s.total-refTot(s),0),last:last&&last.t,lastD:last&&last.d}}
 function tmCard(u,adm){const v=u.role==='vendeur',tel=telOf(u),st=tmStats(u),on=st.last&&Date.now()-st.last<15*6e4,mail=/@/.test(u.shown||u.login||'')?(u.shown||u.login):'';
-  return`<div class="tm-card${v?'':' adm'}"><div class="tm-top">${av(u.name)}<div class="grow"><b>${esc(u.name)}</b><small>${ic(tel?'phone':'mail')}<span>${esc(tel||mail||u.shown||u.login)}</span></small><span class="tag ${v?'low':'ok'}">${v?'Vendeur':'Administrateur'}</span></div></div>
+  return`<div class="tm-card${v?'':' adm'}"><div class="tm-top">${av(u.name)}<div class="grow"><b>${esc(u.name)}</b><small>${ic(tel?'phone':'mail')}<span>${esc(tel||mail||u.shown||u.login)}</span></small><span class="tag ${v?'low':'ok'}">${isGs(u)?'Gestionnaire de stock':v?'Vendeur':'Administrateur'}</span></div></div>
   ${adm?`<div class="tm-st"><span><i class="dot${on?' on':''}"></i>${on?'Actif maintenant':'Vu '+esc(agoTxt(st.last))}</span><span>Aujourd’hui : <b>${st.n} vente${st.n>1?'s':''}</b>${st.n?' · '+fmt(st.tot):''}</span></div>${st.lastD?`<small class="tm-last">Dernière action : ${esc(st.lastD)}</small>`:''}`:''}
-  <div class="tm-act">${tel&&!(adm&&user&&u.id===user.id)?`<a class="btn sm" href="tel:+${esc(waNum(tel))}">${ic('phone')}Appeler</a><a class="btn sm wa" href="${esc(waUrl(tel,'Bonjour '+String(u.name).split(/\s+/)[0]+', '))}" target="_blank" rel="noopener">${ic('phone')}WhatsApp</a>`:''}${mail?`<a class="btn sm" href="mailto:${esc(mail)}">${ic('mail')}E-mail</a>`:''}${adm&&v?`<button class="btn sm" data-act="xauth" data-id="${esc(u.id)}">${ic('edit')}Non enregistrés : ${esc(XM_L[xMode(u)])}</button>`:''}${adm&&v?`<button class="btn sm" data-act="vendpw" data-id="${esc(u.id)}">${ic('lock')}Nouveau code</button>`:''}${adm&&v?`<button class="btn sm red" data-act="delvend" data-id="${esc(u.id)}">${ic('trash')}Retirer</button>`:''}</div></div>`}
+  <div class="tm-act">${tel&&!(adm&&user&&u.id===user.id)?`<a class="btn sm" href="tel:+${esc(waNum(tel))}">${ic('phone')}Appeler</a><a class="btn sm wa" href="${esc(waUrl(tel,'Bonjour '+String(u.name).split(/\s+/)[0]+', '))}" target="_blank" rel="noopener">${ic('phone')}WhatsApp</a>`:''}${mail?`<a class="btn sm" href="mailto:${esc(mail)}">${ic('mail')}E-mail</a>`:''}${adm&&v?`<button class="btn sm" data-act="xauth" data-id="${esc(u.id)}">${ic('edit')}Non enregistrés : ${esc(XM_L[xMode(u)])}</button>`:''}${adm&&isGs(u)?`<button class="btn sm" data-ctl="gcode" data-id="${esc(u.id)}">${ic('sync')}Code personnel</button>`:''}${adm&&v?`<button class="btn sm" data-act="vendpw" data-id="${esc(u.id)}">${ic('lock')}Nouveau code</button>`:''}${adm&&v?`<button class="btn sm red" data-act="delvend" data-id="${esc(u.id)}">${ic('trash')}Retirer</button>`:''}</div></div>`}
 function contactHtml(){const o=cfg.users.find(u=>u.id===shop.uid),tel=telOf(o)||fullTel(shop);const oo=o?{...o,tel}:{name:shop.name,shown:tel,role:'admin'};
   return`<h2>Personne à contacter</h2><div class="card"><p class="mute" style="margin:0 0 10px">En cas d’erreur sur une vente, de problème de prix ou de stock, contactez votre administrateur :</p>${tmCard({...oo,role:'admin',shown:tel||oo.shown},false)}</div>`}
 
@@ -2462,7 +2462,7 @@ function lotSync(p){const L2=lotsOf(p);if(!L2.length)return;
   if(a.price&&a.price!==p.price){const old=p.price;p.price=a.price;notify('price',{pid:p.id,name:p.name,old,price:p.price,unit:p.unit,lot:1})}
   if(L2.length===1&&!(L2[0].qty>0)&&p.qty<=0)L2[0].qty=0}
 function fifoCost(p,q){const L2=lotsOf(p);if(!L2.length)return p.cost;let left=q,c=0;for(const l of L2){if(left<=0)break;const take=Math.min(Math.max(0,+l.qty||0),left);c+=take*(+l.cost||0);left=r4(left-take)}if(left>0)c+=left*(L2[L2.length-1].cost||p.cost);return q?Math.round(c/q*100)/100:p.cost}
-function lotsHtml(p){const L2=lotsOf(p).filter((l,i)=>l.qty>0||i===0);if(!L2.length)return'';const adm=isAdm();
+function lotsHtml(p){const L2=lotsOf(p).filter((l,i)=>l.qty>0||i===0);if(!L2.length)return'';const adm=seeCost();
   return`<div class="lots"><b>Stock par lot · prix de vente pour tout le stock : ${fmt(p.price)}</b>${L2.map((l,i)=>`<div class="lot${i===0?' on':''}"><div class="grow"><b>${l.t?'Lot du '+esc(dshort(l.t)):'Stock précédent'}${i===0?' · en vente':''}</b><small>${adm?'Acheté '+fmt(l.cost)+' l’unité':'Vendu '+fmt(p.price)}</small></div><div class="num"><b>${esc(qtxt(l.qty,p.unit))}</b><small>${esc(p.unit||'')}</small></div></div>`).join('')}<div class="lot-tot"><span>Total disponible</span><span>${esc(qtxt(p.qty,p.unit))} ${esc(p.unit||'')}</span></div></div>`}
 function artMgr(mode,q0){const rows=qq=>P.list.filter(p=>matchQ(p,qq||'')).sort((a,b)=>a.name.localeCompare(b.name,'fr')).map(p=>`<div class="ap-row">${pav(p)}<button type="button" class="grow link" data-act="${mode==='stock'?'restock':'editprod'}" data-id="${esc(p.id)}"><b>${esc(p.name)}</b><small>Vente ${fmt(p.price)} · Stock ${esc(qtxt(p.qty,p.unit))} ${esc(p.unit||'')}${lotsOf(p).length>1?' · '+lotsOf(p).length+' lots':''}</small></button><div class="ap-b"><button type="button" class="btn" data-act="editprod" data-id="${esc(p.id)}" aria-label="Modifier ${esc(p.name)}">${ic('edit')}<span>Modifier</span></button><button type="button" class="btn hot" data-act="restock" data-id="${esc(p.id)}" aria-label="Ajouter du stock à ${esc(p.name)}">${ic('plus')}<span>Stock</span></button><button type="button" class="btn" data-act="apdel" data-id="${esc(p.id)}" aria-label="Supprimer ${esc(p.name)}">${ic('trash')}<span>Supprimer</span></button></div></div>`).join('')||'<p class="mute">Aucun article.</p>';
   artMgr.rows=rows;
@@ -3003,7 +3003,7 @@ function shClose(){if(!document.body.classList.contains('sh-on'))return;const wa
 addEventListener('keydown',e=>{if(e.key==='Escape'&&document.body.classList.contains('sh-on')&&!$('#modal').innerHTML)shClose()});
 function shCheck(){const B=document.body.classList;if(!B.contains('sh-on'))return;if(stage!=='app'||tab!=='caisse'||csub!=='vendre'||(B.contains('sh-pay')&&!cartIds().length)||(B.contains('sh-cli')&&!$('#cliCard')))B.remove('sh-on','sh-cli','sh-pay')}
 /* ---------- sauvegarde complète dans un fichier (clé USB, autre ordinateur) ---------- */
-const BK_BASE=['products','sup','clients','audit','proforma','notifs','compta'];
+const BK_BASE=['products','sup','clients','audit','proforma','notifs','compta','ctl'];
 function bkKeys(sids){const ks=new Set(),pre=sids.map(s=>s+'_m');sids.forEach(sid=>BK_BASE.forEach(b=>ks.add(sid+'_'+b)));
   try{for(let i=0;i<localStorage.length;i++){let k=localStorage.key(i)||'';if(k.startsWith('bf:off:'))k=k.slice(7);else if(k.startsWith('bf:'))k=k.slice(3);else continue;if(pre.some(p=>k.startsWith(p)))ks.add(k)}}catch(e){}
   Object.keys(cache).forEach(k=>{if(pre.some(p=>k.startsWith(p)))ks.add(k)});
@@ -3042,6 +3042,7 @@ async function restoreGo(){const f=window.__bk;if(!f)return;window.__bk=null;
   if(!user)base.cur=f.cfg.shops[0]&&f.cfg.shops[0].id;
   cfg=base;cache.cfg=cfg;
   for(const[k,v]of Object.entries(f.data)){cache[k]=v;dirty[k]=1;sdMark(k)}dirty.cfg=1;sdMark('cfg');
+  {const sid=shop&&f.cfg.shops.some(x=>x.id===shop.id)?shop.id:f.cfg.shops[0]&&f.cfg.shops[0].id,A=sid&&cache[sid+'_audit'];if(A&&Array.isArray(A.list))A.list.push({id:newId(),t:Date.now(),u:user?.name||'',uid:user?.id||'',r:'a',k:'action',d:'Ancienne sauvegarde remise (fichier du '+dstr(f.at)+')'})}
   toast('Restauration en cours…');
   for(const k of[...Object.keys(f.data),'cfg']){clearTimeout(timers[k]);await flush(k)}
   const left=Object.keys(dirty).filter(k=>dirty[k]);if(left.length&&mode!=='cloud'){toast('Espace insuffisant sur cet appareil : restauration incomplète.');return}
@@ -3074,11 +3075,20 @@ setInterval(()=>{if(stage==='app'&&shop&&shop.mk&&shop.mk.on&&!modOn('multi')&&d
 
 /* ---------- droits : administrateur / vendeur délégué + journal des actions ---------- */
 const isAdm=()=>!user||user.role!=='vendeur';
+/* gestionnaire de stock : un compte sans droits d'administrateur (role vendeur) avec gs:1. Ses droits sur le stock marchent sur un appareil relié
+   avec SON code personnel (bf:gk) ou avec le code administrateur, jamais avec le code vendeur partagé (les prix d'achat y sont cachés). */
+const isGs=u=>!!(u&&u.role==='vendeur'&&u.gs);
+const isGest=()=>isGs(user)&&!!shop&&(lsJ('bf:role:'+shop.id,'a')!=='v'||lsJ('bf:gk:'+shop.id,'')===user.id);
+const GEST_ACTS=new Set(['newprod','editprod','restock','sortie','transfer','inventaire','dupadd','dupforce','imgdel','mvlog','artmgr']);
+const seeCost=()=>isAdm()||isGest(),roleL=x=>x==='v'?'Vendeur':x==='g'?'Gestionnaire de stock':'Administrateur';
+/* séance d'enregistrement du gestionnaire : ouverte à sa première action, fermée par « Terminer » (ou toute seule à la déconnexion et le lendemain) */
+const seaK=()=>'bf:sea:'+shop.id+':'+user.id,seaGet=()=>isGest()?lsJ(seaK(),null):null;
+function seaAdd(k){if(!isGest())return'';const o=seaGet()||{id:newId(),t0:Date.now(),n:{}};o.n[k]=(o.n[k]||0)+1;o.t=Date.now();lsS(seaK(),o);return o.id}
 const ADM_ACTS=new Set(['bfpay','bfpayman','bfpaycheck','mkimgdel','mknocode','mkset','mkpuball','vkset','vkgo','akset','akgo','salescsv','modoff','dormlist','xauth','vendpw','bkquick','archpdf','bkdo','geoon','geohere','artmgr','apdel','alwayslogin','ntsale','dupadd','dupforce','pfdel','logodel','newprod','editprod','delprod','restock','newsup','editsup','delsup','sup','neworder','deliver','cancelsale','retour','plans','plan','admin','editbiz','editftr','addbiz','wipe','demo','editstamp','pinrights','sortie','transfer','whs','whdel','inventaire','imgdel','newexp','delexp','move','team','audit','audcsv','addvend','delvend','fdep','fsub','trform','mvlog','waauto','syncset','bper','bstart','bclose','bassets','bassetx','bassetdel','bloans','bloanpay','bloandel','bapport','bapdel','bclass','bpdf','bshare']);
 const AUD_V={add:'Ajout d’un article à la facture',minus:'Quantité diminuée',clearcart:'Facture en cours vidée',delline:'Ligne supprimée',editline:'Ligne modifiée',addline:'Ajout d’une ligne',pickcli:'Client choisi',sendwa:'Envoi WhatsApp',share:'Partage de la facture',pdf:'PDF téléchargé',printinv:'Impression',copyrec:'Reçu copié',payin:'Encaissement client',clipay:'Paiement de dette client',newcli:'Nouveau client',editcli:'Client modifié',scan:'Scanner ouvert',askcheckout:'Validation demandée'};
 let AUD={list:[]};
 const ADM_L={xauth:'régler les articles non enregistrés',vendpw:'donner un nouveau code à un vendeur',newprod:'créer un article',editprod:'modifier un article',delprod:'supprimer un article',restock:'ajouter du stock',cancelsale:'annuler une vente',retour:'rembourser une vente',newexp:'enregistrer une dépense',delexp:'supprimer une dépense',editbiz:'modifier l’entreprise',wipe:'effacer les données',go:'ouvrir les finances',fsub:'ouvrir les finances',fdep:'voir les dépenses',sortie:'sortie de stock',transfer:'transfert de stock',inventaire:'inventaire',neworder:'commande fournisseur',newsup:'nouveau fournisseur'};
-function audit(k,d){if(!shop||!AUD)return;AUD.list=AUD.list||[];AUD.list.push({id:newId(),t:Date.now(),u:user?.name||'',uid:user?.id||'',r:isAdm()?'a':'v',k,d:String(d||'').slice(0,220)});if(AUD.list.length>4000)AUD.list=AUD.list.slice(-3500);save(K('audit'))}
+function audit(k,d){if(!shop||!AUD)return;AUD.list=AUD.list||[];AUD.list.push({id:newId(),t:Date.now(),u:user?.name||'',uid:user?.id||'',r:isAdm()?'a':isGest()?'g':'v',k,d:String(d||'').slice(0,220)});if(AUD.list.length>4000)AUD.list=AUD.list.slice(-3500);save(K('audit'))}
 /* remise : vidée après chaque facture, sauf si « Garder la remise » est allumé (réglage gardé sur cet appareil, par boutique) */
 const remKeepK=()=>'bf:remKeep:'+(shop&&shop.id||''),remKeep=()=>!!(shop&&lsJ(remKeepK(),false));
 function remClear(){lineRem={};if(remKeep()&&String(remise||'').trim())return;remise='';remMot=''}
@@ -3090,7 +3100,7 @@ const pLock=()=>isAdm()?'':' readonly';
 function auditModal(uf=''){const us=[...new Set((AUD.list||[]).map(x=>x.u))],list=[...(AUD.list||[])].reverse().filter(x=>!uf||x.u===uf).slice(0,400);
   const KL={remise:'Remise',vente:'Vente',connexion:'Connexion',deconnexion:'Déconnexion',facture:'Facture en cours',annulation:'Annulation',suppression:'Suppression',stock:'Stock',retour:'Retour',refus:'Refusé',equipe:'Équipe',action:'Action',voix:'Assistant vocal'};
   modal('Historique des actions',`<p class="mute">Tout ce qui est fait dans la boutique : qui, quoi et quand. Les vendeurs ne voient pas cet historique et ne peuvent pas l’effacer.</p><label for="f_audu">Personne</label><select id="f_audu"><option value="">Tout le monde</option>${us.map(u=>`<option value="${esc(u)}" ${u===uf?'selected':''}>${esc(u)}</option>`).join('')}</select>
-  <div class="aud" style="margin-top:10px">${list.length?list.map(x=>`<div class="row"><div class="grow"><b>${esc(x.d)}</b><small>${esc(x.u)} · <span class="tag ${x.r==='v'?'low':'ok'}">${x.r==='v'?'Vendeur':'Admin'}</span> · ${esc(KL[x.k]||x.k)}</small></div><span class="a-t">${esc(dstr(x.t))}</span></div>`).join(''):'<p class="mute" style="padding:12px">Aucune action enregistrée pour l’instant.</p>'}</div>
+  <div class="aud" style="margin-top:10px">${list.length?list.map(x=>`<div class="row"><div class="grow"><b>${esc(x.d)}</b><small>${esc(x.u)} · <span class="tag ${x.r==='v'?'low':'ok'}">${x.r==='v'?'Vendeur':x.r==='g'?'Gestionnaire':'Admin'}</span> · ${esc(KL[x.k]||x.k)}</small></div><span class="a-t">${esc(dstr(x.t))}</span></div>`).join(''):'<p class="mute" style="padding:12px">Aucune action enregistrée pour l’instant.</p>'}</div>
   <div class="actions"><button type="button" class="btn" data-act="audcsv">${ic('doc')}Exporter en tableur (CSV)</button></div>`,null,'',true)}
 /* ---------- historique des remises : date, vendeur, reçu, montant, motif ---------- */
 let RH={per:'1',u:'',rows:[]};
@@ -3108,14 +3118,14 @@ function remSum(rows){const ok=rows.filter(x=>!x.an);if(!ok.length)return'';cons
   return T('Remises par vendeur',Object.entries(V).sort((a,b)=>b[1].d-a[1].d).map(([k,v])=>`<div class="row"><div class="grow"><b>${esc(k)}</b><small>${v.n} ${esc(L(v.n>1?'factures':'facture'))}</small></div><b class="num">− ${esc(fmt(v.d))}</b></div>`))+T('Remises par article',Object.values(A).sort((a,b)=>b.d-a.d).map(o=>`<div class="row"><div class="grow"><b>${esc(o.n)}</b><small>${o.c} ${esc(L(o.c>1?'factures':'facture'))} · ${esc(L('quantité'))} ${esc(qtxt(o.q,o.u))}</small></div><b class="num">− ${esc(fmt(o.d))}</b></div>`))}
 function remCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Date','Personne','Rôle','Reçu n°','Montant avant remise','Remise','Remise (%)','Articles remisés','Motif','Vente annulée'],...RH.rows.filter(x=>!RH.u||x.by===RH.u).map(x=>[new Date(x.t).toLocaleString(LOC()),x.by,x.role==='v'?'Vendeur':x.role==='a'?'Administrateur':'',x.no,x.sub,x.r,Math.round(x.r*100/(x.sub||1)),x.arts&&x.arts.length?x.arts.map(a=>a.n+' (-'+a.d+')').join(', '):'Toute la facture',x.w,x.an?'Oui':''])];
   const b=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='remises-'+(shop.name||'boutique').replace(/\W+/g,'-')+'.csv';document.body.appendChild(a);a.click();a.remove()}
-function auditCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Date','Personne','Rôle','Type','Détail'],...(AUD.list||[]).map(x=>[new Date(x.t).toLocaleString(LOC()),x.u,x.r==='v'?'Vendeur':'Administrateur',x.k,x.d])];
+function auditCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['Date','Personne','Rôle','Type','Détail'],...(AUD.list||[]).map(x=>[new Date(x.t).toLocaleString(LOC()),x.u,roleL(x.r),x.k,x.d])];
   const b=new Blob(['﻿'+rows.map(r=>r.map(q).join(';')).join('\n')],{type:'text/csv'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='historique-'+(shop.name||'boutique').replace(/\W+/g,'-')+'.csv';document.body.appendChild(a);a.click();a.remove()}
 const shopTeam=()=>cfg.users.filter(u=>u.id===shop.uid||(u.role==='vendeur'&&(u.shops||[]).includes(shop.id)));
 function teamHtml(){return`<h2 id="team">Équipe et droits d’accès</h2><div class="card"><div class="tm-list">${shopTeam().map(u=>tmCard(u,true)).join('')}</div>
-  <p class="mute" style="margin-top:8px"><b>Administrateur</b> : fixe les prix, les remises et les articles, annule, rembourse, voit les finances. <b>Vendeur</b> : enregistre les ventes et voit les prix et le stock. Il peut corriger la facture avant l’enregistrement, mais ne peut ni la modifier ni la supprimer ensuite. Tout ce qu’il fait est noté dans l’historique.</p>
+  <p class="mute" style="margin-top:8px"><b>Administrateur</b> : fixe les prix, les remises et les articles, annule, rembourse, voit les finances. <b>Vendeur</b> : enregistre les ventes et voit les prix et le stock. Il peut corriger la facture avant l’enregistrement, mais ne peut ni la modifier ni la supprimer ensuite. Tout ce qu’il fait est noté dans l’historique. <b>Gestionnaire de stock</b> : enregistre aussi les articles, les prix et les arrivages, sans voir vos bénéfices ni vos dépenses, et sans pouvoir supprimer un article.</p>
   <label class="check" style="margin:10px 0 4px"><input type="checkbox" id="f_remon" ${shop.remOff?'':'checked'}><span><b>Les vendeurs peuvent faire des remises</b><br><small class="mute">Allumé par défaut. Chaque remise demande un motif et reste dans l’historique des remises. Éteignez pour retirer ce droit à tous les vendeurs.</small></span></label>
   <div class="two" style="margin-top:6px"${shop.remOff?' hidden':''} id="remvBox"><div><label for="f_remv">Remise maximale pour les vendeurs (%)</label><input id="f_remv" type="number" min="0" max="100" value="${shop.remVend??10}"></div></div>
-  <div class="actions"><button class="btn main" data-act="addvend">${ic('users')}Ajouter un vendeur</button><button class="btn" data-act="audit">${ic('hist')}Historique des actions</button><button class="btn" data-act="remhist">${ic('hist')}Historique des remises</button></div></div>`}
+  <div class="actions"><button class="btn main" data-act="addvend">${ic('users')}Ajouter un vendeur</button><button class="btn main" data-ctl="gadd">${ic('box')}Ajouter un gestionnaire de stock</button><button class="btn" data-ctl="open">${ic('hist')}Contrôle du stock</button><button class="btn" data-act="audit">${ic('hist')}Historique des actions</button><button class="btn" data-act="remhist">${ic('hist')}Historique des remises</button></div></div>`}
 function addVend(){modal('Ajouter un vendeur',`<p class="mute">Le vendeur se connecte avec son téléphone (ou e-mail) et son code. Il pourra seulement enregistrer des ventes et voir les prix et le stock.</p>${field('vname','Nom complet du vendeur','','text','required')}${field('vlogin','Téléphone ou e-mail','','text','required')}<label for="f_vpin">Mot de passe du vendeur (au moins 4 caractères)</label><input id="f_vpin" name="vpin" type="text" minlength="4" maxlength="32" required autocomplete="off"><small class="mute">Donnez-le au vendeur : il pourra le changer ensuite dans Mon compte.</small>`,
   async v=>{const lk=loginKey(v.vlogin);if(!v.vname.trim()||!lk){toast('Remplissez le nom et le téléphone.');return false}if(!pwOk(v.vpin)){toast('Le mot de passe doit avoir au moins 4 caractères (sans espace).');return false}if(weakPw(v.vpin,v.vlogin)){toast(L(PW_EASY));return false}
     let u=cfg.users.find(x=>x.login===lk);if(u&&u.role!=='vendeur'){toast('Ce téléphone est déjà celui d’un administrateur.');return false}
@@ -3161,8 +3171,9 @@ function xAuthForm(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='ven
 async function vendPw(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='vendeur')return;let pin;do pin=String(100000+crypto.getRandomValues(new Uint32Array(1))[0]%900000);while(weakPw(pin));
   u.salt=newId();u.hash=await hashPin(u.salt,pin);u.pinReset=true;save('cfg');audit('equipe','Code provisoire donné à '+u.name);
   modal('Code provisoire',`<p>Donnez ce code à <b>${esc(u.name)}</b>. Il devra choisir son propre code à sa prochaine connexion.</p><p data-notr style="font-size:30px;font-weight:800;letter-spacing:.12em;text-align:center;font-family:ui-monospace,monospace">${pin}</p><p class="mute">Son ancien code ne fonctionne plus.</p>`,()=>{},'J’ai noté le code')}
-function delVend(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='vendeur')return;u.shops=(u.shops||[]).filter(x=>x!==shop.id);if(!u.shops.length)cfg.users=cfg.users.filter(x=>x!==u);save('cfg');audit('equipe','Vendeur retiré : '+u.name);toast('Accès retiré à '+u.name+'.');render()}
-function vEntV(){return`<h1>Mon compte</h1><div class="card"><div class="row">${av(user.name)}<div class="grow"><b>${esc(user.name)}</b><small>${esc(user.shown||user.login)} · ${esc(shop.name)}</small></div><span class="tag low">Vendeur</span></div>
+function delVend(id){const u=cfg.users.find(x=>x.id===id);if(!u||u.role!=='vendeur')return;u.shops=(u.shops||[]).filter(x=>x!==shop.id);if(!u.shops.length)cfg.users=cfg.users.filter(x=>x!==u);if(isGs(u)&&window.BFC)BFC.gdel(u);save('cfg');audit('equipe',(isGs(u)?'Gestionnaire de stock retiré : ':'Vendeur retiré : ')+u.name);toast('Accès retiré à '+u.name+'.');render()}
+function vEntV(){return`<h1>Mon compte</h1><div class="card"><div class="row">${av(user.name)}<div class="grow"><b>${esc(user.name)}</b><small>${esc(user.shown||user.login)} · ${esc(shop.name)}</small></div><span class="tag low">${isGs(user)?'Gestionnaire de stock':'Vendeur'}</span></div>
+  ${window.BFC?BFC.mine():''}
   <p class="mute" style="margin-top:8px">Vous pouvez enregistrer des ventes et voir les prix et le stock. Une facture enregistrée ne peut plus être modifiée ni supprimée : en cas d’erreur, prévenez l’administrateur. Chaque action est enregistrée avec votre nom.</p>
   <p class="mute" style="margin:6px 0 0">Identifiant : <b>${esc(user.shown||user.login)}</b></p><div class="actions" style="justify-content:flex-start;margin:8px 0"><button type="button" class="btn" data-act="chpw">${ic('lock')}Changer mon mot de passe</button><button type="button" class="btn" data-act="chopin">${ic('lock')}${user.opin?'Changer mon code PIN d’ouverture':'Créer mon code PIN d’ouverture'}</button></div>
   ${sigSetHtml()}
@@ -3177,21 +3188,21 @@ function vBordV(){const t0=day0(Date.now()),mine=sales().filter(s=>s.t>=t0&&s.by
   <div class="kpis"><div class="card kpi"><small>Mes ventes aujourd’hui</small><b>${mine.length}</b></div><div class="card kpi"><small>Montant encaissé aujourd’hui</small><b>${fmt(sum(mine,'total'))}</b></div><button class="card kpi" data-act="gocat"><small>Articles à surveiller</small><b class="${low.length?'neg':''}">${low.length}</b></button></div>
   ${low.length?`<h2>Stock faible ou épuisé</h2><div class="card">${low.map(p=>`<div class="row">${pav(p)}<div class="grow"><b>${esc(p.name)}</b><small>${fmt(p.price)}</small></div><span class="tag ${st(p)}">${esc(qtxt(p.qty,p.unit))} en stock</span></div>`).join('')}</div>`:''}`}
 function qaHtml(){const adm=isAdm(),T=(act,k,l,x='')=>`<button type="button" data-act="${act}" ${x}><span class="ii">${ic(k)}</span>${l}</button>`;
-  return`<div class="card qa"><div class="igrid">${T('quicksale','cart','Vendre')}${T('scan','scan','Scanner')}${T('voice','mic','Parler')}${T('tickets','receipt','Reçus')}${T('pflist','doc','Pro forma')}${T('report','cal','Rapport PDF')}${T('gocat','box','Stock')}${T('credits','wallet','Crédits')}${adm?T('newprod','plus','Nouvel article'):T('newcli','user','Client')}${adm?T('newexp','coin','Dépense'):T('go','shop','Mon compte','data-t="entreprise"')}${adm?T('artmgr','edit','Modifier article','data-v="edit"')+T('artmgr','box','Réappro.','data-v="stock"'):''}</div></div>`}
+  return`<div class="card qa"><div class="igrid">${T('quicksale','cart','Vendre')}${T('scan','scan','Scanner')}${T('voice','mic','Parler')}${T('tickets','receipt','Reçus')}${T('pflist','doc','Pro forma')}${T('report','cal','Rapport PDF')}${T('gocat','box','Stock')}${T('credits','wallet','Crédits')}${adm?T('newprod','plus','Nouvel article'):T('newcli','user','Client')}${adm?T('newexp','coin','Dépense'):T('go','shop','Mon compte','data-t="entreprise"')}${adm?T('artmgr','edit','Modifier article','data-v="edit"')+T('artmgr','box','Réappro.','data-v="stock"'):isGest()?T('newprod','plus','Nouvel article')+T('restock0','box','Arrivage').replace('data-act="restock0"','data-ctl="arr"')+T('inventaire','doc','Compter'):''}</div></div>`}
 function drawerHtml(){const adm=isAdm(),S=myShops();
-  return`<div class="dr-bg" data-act="drawer"></div><nav class="dr" role="dialog" aria-modal="true" aria-label="Menu du compte"><div class="dr-h"><span class="logo">${esc(initials(shop.name))}</span><div class="grow"><b>${esc(shop.name)}</b><small>${esc(user.name)}</small><span class="role-t">${adm?'Administrateur':'Vendeur'}</span></div><button type="button" class="icon" data-act="drawer" aria-label="Fermer le menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  return`<div class="dr-bg" data-act="drawer"></div><nav class="dr" role="dialog" aria-modal="true" aria-label="Menu du compte"><div class="dr-h"><span class="logo">${esc(initials(shop.name))}</span><div class="grow"><b>${esc(shop.name)}</b><small>${esc(user.name)}</small><span class="role-t">${adm?'Administrateur':isGs(user)?'Gestionnaire de stock':'Vendeur'}</span></div><button type="button" class="icon" data-act="drawer" aria-label="Fermer le menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <p class="dr-sync"><i></i><span id="dSync">${esc($('#sync')?.textContent||'')}</span></p>
   ${SA_DEV()&&SYNC_OK()?`<div class="dr-l"><button class="sa-b" data-act="sa_open"><span aria-hidden="true">👑</span>Super admin<small>Espace propriétaire de l’application</small></button></div>`:''}
   <div class="dr-l dr-mt"><button type="button" data-bfmt><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="3"/><path d="M15 10.5l6-3.5v10l-6-3.5z"/></svg>Réunions vidéo</button></div>
   <p class="dr-t">Raccourcis</p>${qaHtml().replace('<div class="card qa">','<div>')}
   <p class="dr-t">Boutique en ligne</p><div class="dr-l"><button data-act="mkgo">${ic('globe')}${esc(L('Commandes en ligne'))}${mkOpen().length?` <span class="tag low">${mkOpen().length}</span>`:''}</button>${adm?`<button data-act="mkset">${ic('edit')}${esc(L('Réglages et articles affichés'))}</button>`:''}${mkCfg().on?`<a class="btn-l" href="${esc(mkUrl())}" target="_blank" rel="noopener">${ic('share')}${esc(L('Voir ma boutique en ligne'))}</a>`:''}</div>
   <p class="dr-t">Compte</p><div class="dr-l"><button data-act="go" data-t="entreprise">${ic('shop')}${adm?'Mon entreprise':'Mon compte'}</button>
-  ${adm?`<button data-act="team">${ic('users')}Équipe et droits</button><button data-act="audit">${ic('hist')}Historique des actions</button>`:''}
+  ${window.BFC?BFC.menu():''}${adm?`<button data-act="team">${ic('users')}Équipe et droits</button><button data-act="audit">${ic('hist')}Historique des actions</button>`:''}
   <button data-act="theme">${ic('palette')}Couleurs de l’application</button>
   ${S.filter(x=>x.id!==shop.id).map(x=>`<button data-act="openshop" data-id="${esc(x.id)}">${ic('shop')}Ouvrir ${esc(x.name)}</button>`).join('')}
   <button class="red" data-act="logout">${ic('out')}Se déconnecter</button></div>
   <p class="dr-t">Langue</p>${langSeg()}<p class="mute" style="margin:18px 14px 0;font-size:12px;cursor:default;user-select:none" data-notr data-act="sa_tap">© 2026 MESMIN — Tous droits réservés</p></nav>`}
-{const st=document.createElement('style');st.textContent='body.role-v :is('+[...ADM_ACTS].map(a=>`[data-act="${a}"]`).join(',')+'),body.role-v #saleGain{display:none!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');const sel=A=>A.map(a=>`[data-act="${a}"]`).join(',');st.textContent='body.role-v :is('+sel([...ADM_ACTS].filter(a=>!GEST_ACTS.has(a)))+'),body.role-v:not(.role-g) :is('+sel([...GEST_ACTS])+'),body.role-v #saleGain{display:none!important}';document.head.appendChild(st)}
 function openDrawer(){const d=$('#drawer');if(!d||stage!=='app'||!shop)return;d.innerHTML=drawerHtml();d.hidden=false;$('.menu-b')?.setAttribute('aria-expanded','true');d.querySelector('.dr-h .icon')?.focus()}
 function closeDrawer(){const d=$('#drawer');if(!d||d.hidden)return;d.hidden=true;d.innerHTML='';const b=$('.menu-b');if(b){b.setAttribute('aria-expanded','false')}}
 
@@ -3230,12 +3241,17 @@ function range(p){const n=new Date(),t0=+new Date(n.getFullYear(),n.getMonth(),n
   if(p==='mois')return[+new Date(n.getFullYear(),n.getMonth(),1),+new Date(n.getFullYear(),n.getMonth()+1,1)];
   return[+new Date(n.getFullYear(),n.getMonth()-1,1),+new Date(n.getFullYear(),n.getMonth(),1)]}
 function stats(p){const[a,b]=range(p),S=sales().filter(s=>s.t>=a&&s.t<b),E=exps().filter(e=>e.t>=a&&e.t<b),ca=S.reduce((x,s)=>x+s.total-refTot(s),0),co=S.reduce((x,s)=>x+(s.cost||0)-refCost(s),0),ex=sum(E,'amount');return{S,E,ca,co,marge:ca-co,ex,net:ca-co-ex}}
-function logMv(pid,type,qty,note){P.mv=P.mv||[];P.mv.push({pid,type,qty,note:note||'',t:Date.now()});if(P.mv.length>1500)P.mv=P.mv.slice(-1200)}
+/* chaque mouvement porte la personne (u, uid) et la séance (s) ; le serveur le recopie dans son journal, que personne ne peut effacer (api/_ctl.js) */
+function logMv(pid,type,qty,note,x){P.mv=P.mv||[];const s=type==='vente'||type==='retour'||type==='annul'?'':seaAdd(type);P.mv.push({pid,type,qty,note:note||'',t:Date.now(),...(user?{u:user.name,uid:user.id}:{}),...(s?{s}:{}),...(x||{})});if(P.mv.length>1500)P.mv=P.mv.slice(-1200)}
 
+const MOD_F=['name','price','cost','unit','code','cat','min','exp'];
+function logMod(p,o,note){const fs=MOD_F.filter(f=>f in o&&String(o[f]??'')!==String(p[f]??'')).map(f=>[f,p[f]??'',o[f]??'']);if(fs.length)logMv(p.id,'modif',0,note||'',{fs})}
+const logDel=p=>logMv(p.id,'suppr',-(+p.qty||0),'',{n:p.name,p:+p.price||0,c:+p.cost||0});
+let CT={list:[]};
 async function openShop(id){
   if(VM.on&&shop&&shop.id!==id)vmStop(true);
   shop=myShops().find(s=>s.id===id)||myShops()[0];cfg.cur=shop.id;cart={};lineRem={};pfFrom=null;mkFrom=null;q='';sq='';cat='';sfilter='tous';
-  const n=new Date();[P,SUP,CL]=await Promise.all([load(K('products'),{list:[],mv:[]}),load(K('sup'),{list:[],moves:[]}),load(K('clients'),{list:[]}),load(K('audit'),{list:[]}).then(x=>{AUD=x}),load(K('proforma'),{list:[],seq:0}).then(x=>{PF=x;PF.list=PF.list||[]}),load(K('notifs'),{list:[]}).then(x=>{NT=x;NT.list=NT.list||[]}),load(K('orders'),{list:[],seq:0}).then(x=>{MK=x;MK.list=MK.list||[]}),load(K('compta'),{}).then(x=>{CPT=cptNorm(x)}),month(n),month(new Date(n.getFullYear(),n.getMonth()-1,1))]);CL.list=CL.list||[];SUP.orders=SUP.orders||[];memo={};
+  const n=new Date();[P,SUP,CL]=await Promise.all([load(K('products'),{list:[],mv:[]}),load(K('sup'),{list:[],moves:[]}),load(K('clients'),{list:[]}),load(K('audit'),{list:[]}).then(x=>{AUD=x}),load(K('proforma'),{list:[],seq:0}).then(x=>{PF=x;PF.list=PF.list||[]}),load(K('notifs'),{list:[]}).then(x=>{NT=x;NT.list=NT.list||[]}),load(K('ctl'),{list:[]}).then(x=>{CT=x;CT.list=CT.list||[]}),load(K('orders'),{list:[],seq:0}).then(x=>{MK=x;MK.list=MK.list||[]}),load(K('compta'),{}).then(x=>{CPT=cptNorm(x)}),month(n),month(new Date(n.getFullYear(),n.getMonth()-1,1))]);CL.list=CL.list||[];SUP.orders=SUP.orders||[];memo={};
   P.mv=P.mv||[];P.list.forEach(p=>{p.cat=p.cat||'Divers';p.unit=p.unit||'pièce'});
   if(demoPurge())setTimeout(()=>toast('Les produits d’exemple ont été retirés : votre catalogue est prêt pour vos propres produits.'),900);
   setTimeout(licHello,700);setTimeout(cptSnap,2500);bLoaded='';
@@ -3244,7 +3260,7 @@ async function openShop(id){
 async function enterApp(fromBoot){
   const S=myShops();if(!S.length){stage='biz';render();return}
   try{await openShop(S.some(s=>s.id===cfg.cur)?cfg.cur:S[0].id)}catch(e){toast('Connexion impossible, réessayez.');return}
-  stage='app';csub='vendre';fsub='resume';tab=P.list.length||!isAdm()?'caisse':'catalogue';lockAfterEnter(fromBoot);audit('connexion','Connexion'+(isAdm()?'':' du vendeur')+' sur cet appareil');render();setTimeout(syncNow,1200);setTimeout(vmResume,2500);ntLast=0;setTimeout(ntCheck,3000);if(user.pinReset)setTimeout(newPinModal,300);
+  stage='app';csub='vendre';fsub='resume';tab=P.list.length||!isAdm()?'caisse':'catalogue';lockAfterEnter(fromBoot);audit('connexion','Connexion'+(isAdm()?'':isGest()?' du gestionnaire de stock':' du vendeur')+' sur cet appareil');render();setTimeout(syncNow,1200);setTimeout(vmResume,2500);ntLast=0;setTimeout(ntCheck,3000);if(window.BFC)BFC.enter();if(user.pinReset)setTimeout(newPinModal,300);
 }
 async function boot(){keepData();
   if(location.hash==='#afficheur'){dispMode();return}
@@ -3344,7 +3360,7 @@ function forgot(){
       if(!pwOk(v.pin)){toast('Au moins 4 caractères, sans espace.');return false}if(weakPw(v.pin,v.login)){toast(L(PW_EASY));return false}
       u.salt=newId();u.hash=await hashPin(u.salt,v.pin);save('cfg');toast('Nouveau code enregistré. Connectez-vous.')},'Changer mon code');
 }
-function logout(){lockHide();geoStop();vmStop(true);if(shop)audit('deconnexion','Déconnexion');closeDrawer();stopDict();store.del('bf:session');user=null;shop=null;cart={};lineRem={};stage='auth';authTab='login';closeM();render()}
+function logout(){if(stage==='app'&&shop&&window.BFC)BFC.seaEnd(1);lockHide();geoStop();vmStop(true);if(shop)audit('deconnexion','Déconnexion');closeDrawer();stopDict();store.del('bf:session');user=null;shop=null;cart={};lineRem={};stage='auth';authTab='login';closeM();render()}
 
 /* ---------- code QR (mode octet, correction M) ---------- */
 const QR=(()=>{
@@ -3545,13 +3561,13 @@ async function doSale(items,how,extra={}){
   const sub=items.reduce((a,i)=>a+lineAmt(i.qty,i.price),0),disc=Math.min(sub,Math.round(extra.disc||0));const s={id:newId(),no,t:Date.now(),items,desc:String(extra.desc||'').slice(0,240),sub,disc,total:sub-disc,cost:items.reduce((a,i)=>a+i.qty*i.cost,0),pay:how||'Espèces',client:normC(extra.client),recu:extra.recu||0,by:user?.name||''};if(extra.rem>0){s.rem=Math.min(s.disc,Math.round(extra.rem));s.remW=String(extra.remW||'').trim().slice(0,120);s.remR=isAdm()?'a':'v'}if(extra.stamp)s.stamp=extra.stamp;if(extra.promo)s.promo=Math.round(extra.promo);if(extra.split)s.split=extra.split;if(extra.tp)s.tp=extra.tp;if(extra.rx)s.rx=extra.rx;if(modOn('multi'))s.poste=posteName();{const rc=regCur();if(rc)s.reg=rc.id}{const F=fidCfg();if(F.on&&extra.ck){s.ck=extra.ck;if(extra.fidU)s.fidU=extra.fidU;s.fidE=Math.floor(s.total/(F.per||1000))}}if(extra.payRef)s.payRef=String(extra.payRef).slice(0,40);if(extra.sig&&(extra.sig.client.length||extra.sig.seller.length))s.sig=extra.sig;
   m.sales.push(s);pendAdd(s.id);items.filter(i=>i.x).forEach(i=>audit('vente','Article non enregistré vendu : '+qtxt(i.qty,i.unit)+' × '+i.name+' à '+fmt(i.price)+' · n° '+no+' · accord : '+(i.ok||'?')));save(K('products'),K('m'+mkey(new Date())));if(s.ck&&CL){CL.fid=CL.fid||{};CL.fid[s.ck]=Math.max(0,(CL.fid[s.ck]||0)+(s.fidE||0)-(s.fidU||0));save(K('clients'))}if(!isAdm())notify('sale',{no,total:s.total,pay:payLab(s.pay),items:items.slice(0,6).map(i=>qtxt(i.qty,i.unit)+' × '+i.name+(i.x?' (non enregistré)':'')).join(', ')+(items.length>6?'…':'')});audit('vente',`${docTitle(s)==='FACTURE'?'Facture':'Reçu'} n° ${no} enregistré · ${items.length} ligne${items.length>1?'s':''} · ${fmt(s.total)} · ${s.pay}`+(s.client&&s.client.name?' · client '+s.client.name:'')+(s.disc?' · remise '+fmt(s.disc):''));if(s.rem)audit('remise','Remise de '+fmt(s.rem)+' ('+Math.round(s.rem*100/(s.sub||1))+'%) sur le reçu n° '+no+' de '+fmt(s.sub)+' · motif : '+s.remW);return s;
 }
-function doRestock(p,n,c,sid,credit,pr){
+function doRestock(p,n,c,sid,credit,pr,note){
   const cc=c||p.cost,pp=pr||(lotsOf(p).length?lotsOf(p)[lotsOf(p).length-1].price:p.price);
   if(!lotsOf(p).length){p.lots=p.qty>0?[{id:newId(),t:p.t0||0,qty:r4(p.qty),cost:p.cost,price:p.price}]:[]}
   p.lots.push({id:newId(),t:Date.now(),qty:r4(n),cost:cc,price:pp});
-  if(pr){const old=p.price;p.lots.forEach(l=>{l.price=pr});p.price=pr;if(old!==pr)notify('price',{pid:p.id,name:p.name,old,price:pr,unit:p.unit})}
+  if(pr){const old=p.price;logMod(p,{price:pr},'Réapprovisionnement');p.lots.forEach(l=>{l.price=pr});p.price=pr;if(old!==pr)notify('price',{pid:p.id,name:p.name,old,price:pr,unit:p.unit})}
   p.qty=r4(p.qty+n);const amt=n*cc;const sp=sid&&supp(sid);
-  logMv(p.id,'entree',n,sp?(credit?'À crédit · ':'Payé · ')+sp.name:'Réapprovisionnement');
+  logMv(p.id,'entree',n,sp?(credit?'À crédit · ':'Payé · ')+sp.name:note||'Réapprovisionnement',{c:cc});
   if(sp){SUP.moves.push({id:newId(),sid,type:'achat',amount:amt,note:`${n} × ${p.name}`,t:Date.now()});
     if(!credit)SUP.moves.push({id:newId(),sid,type:'paiement',amount:amt,note:'Payé à la livraison',t:Date.now()});save(K('sup'))}
   save(K('products'));return amt;
@@ -3564,11 +3580,11 @@ const lowWarn=ps=>{const w=[...new Set(ps.filter(p=>p&&st(p)!=='ok').map(p=>p.na
 
 /* ---------- écran 3 : catalogue et stock ---------- */
 function priceCard(p){return`<div class="row" style="display:block"><div style="display:flex;gap:12px;align-items:center">${av(p.name)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(p.cat||'Divers')} · ${esc(p.unit||'pièce')}</small></div>${tagOf(p)}</div>
-  <div class="price">${isAdm()?`<div><small>Prix d’achat</small><b>${fmt(p.cost)}</b></div>`:''}<div><small>Prix de vente</small><b>${fmt(p.price)}</b></div><div><small>En stock</small><b>${esc(qtxt(p.qty,p.unit))}</b></div></div></div>`}
+  <div class="price">${seeCost()?`<div><small>Prix d’achat</small><b>${fmt(p.cost)}</b></div>`:''}<div><small>Prix de vente</small><b>${fmt(p.price)}</b></div><div><small>En stock</small><b>${esc(qtxt(p.qty,p.unit))}</b></div></div></div>`}
 const micBtn=f=>dict?`<button type="button" class="mic" data-act="fieldmic" data-for="${f}" aria-label="Dicter">${MIC}</button>`:'';
 function catRows(){
   const L=P.list.filter(p=>(sfilter!=='alerte'||st(p)!=='ok')&&(sfilter!=='perim'||perish().includes(p))&&(!cat||(p.cat||'Divers')===cat)&&matchQ(p,sq)).sort((a,b)=>a.name.localeCompare(b.name,'fr'));
-  return L.map(p=>{const k=st(p),nl=lotsOf(p).filter(l=>l.qty>0).length;return`<div class="crow ${k}">${pav(p)}<button class="crow-b" data-act="product" data-id="${esc(p.id)}"><b class="crow-n">${esc(p.name)}</b><span class="crow-m"><span class="cm-p">${fmt(p.price)}<small> / ${esc(p.unit||'pièce')}</small></span>${isAdm()?`<span class="cm-c">achat ${fmt(p.cost)}</span>`:''}<span class="cm-cat">${esc(p.cat||'Divers')}${nl>1?' · '+nl+' lots':''}</span>${expTag(p)}</span></button><div class="crow-q"><b>${esc(qtxt(p.qty,p.unit))}</b><small>${k==='out'?'épuisé':k==='low'?'stock bas':'en stock'}</small></div>${isAdm()?`<button class="btn crow-add" data-act="restock" data-id="${esc(p.id)}" aria-label="Ajouter du stock à ${esc(p.name)}">＋</button>`:''}</div>`}).join('')||'<p>Aucun produit ici.</p>';
+  return L.map(p=>{const k=st(p),nl=lotsOf(p).filter(l=>l.qty>0).length;return`<div class="crow ${k}">${pav(p)}<button class="crow-b" data-act="product" data-id="${esc(p.id)}"><b class="crow-n">${esc(p.name)}</b><span class="crow-m"><span class="cm-p">${fmt(p.price)}<small> / ${esc(p.unit||'pièce')}</small></span>${seeCost()?`<span class="cm-c">achat ${fmt(p.cost)}</span>`:''}<span class="cm-cat">${esc(p.cat||'Divers')}${nl>1?' · '+nl+' lots':''}</span>${expTag(p)}</span></button><div class="crow-q"><b>${esc(qtxt(p.qty,p.unit))}</b><small>${k==='out'?'épuisé':k==='low'?'stock bas':'en stock'}</small></div>${seeCost()?`<button class="btn crow-add" data-act="restock" data-id="${esc(p.id)}" aria-label="Ajouter du stock à ${esc(p.name)}">＋</button>`:''}</div>`}).join('')||'<p>Aucun produit ici.</p>';
 }
 /* alerte de stock fermée par « J'ai compris » : elle revient seulement si un article s'épuise ou passe sous le minimum depuis */
 const stkK=()=>'bf:stkok:'+shop.id+':'+(user?user.id:'');
@@ -3584,7 +3600,7 @@ function vCatalogue(){
   <details class="kfold" ${kOpen?'open':''}><summary data-act="kfold"><span class="grow"><b>Résumé du stock</b><small>${P.list.length} article${P.list.length>1?'s':''}${isAdm()?' · valeur '+fmt(P.list.reduce((s,p)=>s+Math.max(0,p.qty)*p.cost,0)):''}</small></span><span class="fold-c" aria-hidden="true">›</span></summary>
   <div class="kpis" style="margin-top:8px"><div class="card kpi"><small>Articles</small><b>${P.list.length}</b></div>${isAdm()?`<div class="card kpi"><small>Valeur du stock (achat)</small><b>${fmt(P.list.reduce((s,p)=>s+Math.max(0,p.qty)*p.cost,0))}</b></div>`:''}<div class="card kpi"><small>Si tout est vendu</small><b class="pos">${fmt(P.list.reduce((s,p)=>s+Math.max(0,p.qty)*p.price,0))}</b></div></div></details>
   ${perish().length?`<div class="alert"><span class="ko-i" aria-hidden="true">⏳</span><div class="grow"><b>${perish().length} produit${perish().length>1?'s':''} périssable${perish().length>1?'s':''} à surveiller</b><small class="mute" style="display:block">${esc(perish().slice(0,4).map(p=>p.name+' ('+(expDays(p)<0?'périmé':expDays(p)+' j')+')').join(', '))}</small></div><button class="btn" data-act="sfilter" data-v="perim">Voir</button></div>`:''}
-  <div class="tools cat-tools"><button class="btn main" data-act="newprod">＋ Produit</button><button class="btn lbl-btn" data-act="lblopen">${ic('tag')}Étiquettes et codes-barres</button><button class="btn" data-act="ficheopen">${ic('doc')}Fiche PDF des articles</button><button class="btn" data-act="inventaire">${ic('doc')}Faire un inventaire</button><button class="btn" data-act="whs">${ic('home')}Entrepôts (${whs().length+1})</button><button class="btn" data-act="mvlog">${ic('receipt')}Entrées et sorties</button></div>
+  <div class="tools cat-tools"><button class="btn main" data-act="newprod">＋ Produit</button><button class="btn lbl-btn" data-act="lblopen">${ic('tag')}Étiquettes et codes-barres</button><button class="btn" data-act="ficheopen">${ic('doc')}Fiche PDF des articles</button><button class="btn" data-act="inventaire">${ic('doc')}Faire un inventaire</button><button class="btn" data-act="whs">${ic('home')}Entrepôts (${whs().length+1})</button><button class="btn" data-act="mvlog">${ic('receipt')}Entrées et sorties</button>${window.BFC?BFC.tools():''}</div>
   <div class="bar cat-bar" style="margin-top:12px"><div class="fld grow" style="min-width:0"><div class="search grow">${SEARCH}<input id="sq" type="search" placeholder="Chercher un article…" aria-label="Chercher un article" value="${esc(sq)}"></div>${micBtn('sq')}</div></div>
   <div class="chips cat-chips" role="toolbar" aria-label="Filtrer les articles"><button class="chip" data-act="cat" data-v="" aria-pressed="${!cat&&sfilter==='tous'}">Tous<em>${P.list.length}</em></button><button class="chip warn" data-act="sfilter" data-v="alerte" aria-pressed="${sfilter==='alerte'}">À commander<em>${low.length}</em></button><button class="chip warn" data-act="sfilter" data-v="perim" aria-pressed="${sfilter==='perim'}">Périssables<em>${perish().length}</em></button><span class="cc-sep" aria-hidden="true"></span>${cats().map(c=>`<button class="chip" data-act="cat" data-v="${esc(c)}" aria-pressed="${cat===c}">${esc(c)}<em>${P.list.filter(p=>(p.cat||'Divers')===c).length}</em></button>`).join('')}</div>
   <p class="mute crow-h">${P.list.length} article${P.list.length>1?'s':''} · touchez un article pour voir sa fiche</p><div class="crows${gridAnim?' g-in':''}" id="srows">${catRows()}</div>`;
@@ -3592,12 +3608,12 @@ function vCatalogue(){
 function productView(p){
   const M=(P.mv||[]).filter(m=>m.pid===p.id).slice(-25).reverse(),L=MVL;
   const S=sales().filter(s=>s.items.some(i=>i.pid===p.id)),sold=S.reduce((t,s)=>t+s.items.filter(i=>i.pid===p.id).reduce((a,i)=>a+i.qty,0),0),gain=S.reduce((t,s)=>t+s.items.filter(i=>i.pid===p.id).reduce((a,i)=>a+i.qty*(i.price-i.cost),0),0);
-  modal(p.name,`${priceCard(p)}<div class="kpis"><div class="card kpi"><small>Vendus (2 derniers mois)</small><b>${sold}</b></div><div class="card kpi"><small>Bénéfice rapporté</small><b class="pos">${fmt(gain)}</b></div><div class="card kpi"><small>Gain par unité</small><b>${fmt(p.price-p.cost)}</b></div></div>
+  modal(p.name,`${priceCard(p)}<div class="kpis adm-only"><div class="card kpi"><small>Vendus (2 derniers mois)</small><b>${sold}</b></div><div class="card kpi"><small>Bénéfice rapporté</small><b class="pos">${fmt(gain)}</b></div><div class="card kpi"><small>Gain par unité</small><b>${fmt(p.price-p.cost)}</b></div></div>
     ${p.code||p.exp?`<p class="mute" style="margin-top:10px">${p.code?'Référence : '+esc(p.code):''}${p.code&&p.exp?' · ':''}${p.exp?'Péremption : '+esc(new Date(p.exp+'T00:00').toLocaleDateString(LOC(),{day:'numeric',month:'long',year:'numeric'}))+' '+expTag(p):''}</p>`:''}
     ${lotsOf(p).filter(l=>l.qty>0).length>1?lotsHtml(p):''}
     ${whs().length?`<div class="dist"><b>Répartition du stock</b>${[['',avail(p)],...whs().map(w=>[w.id,+(p.dist||{})[w.id]||0])].map(([w,q])=>`<span>${ic('home')}${esc(whName(w))} : <b>${q}</b></span>`).join('')}</div>`:''}
     <div class="actions"><button type="button" class="btn" data-act="editprod" data-id="${esc(p.id)}">Modifier</button><button type="button" class="btn" data-act="sortie" data-id="${esc(p.id)}">− Sortie</button>${whs().length?`<button type="button" class="btn" data-act="transfer" data-id="${esc(p.id)}">⇄ Transfert</button>`:''}<button type="button" class="btn hot" data-act="restock" data-id="${esc(p.id)}">+ Entrée</button><button type="button" class="btn" data-act="fiche1" data-id="${esc(p.id)}">${ic('doc')}Fiche PDF</button></div>
-    <h2 style="margin:20px 0 6px">Suivi du stock</h2>${M.map(m=>`<div class="row"><div class="grow"><b>${L[m.type]||esc(m.type)}</b><small>${esc(dstr(m.t))}${m.note?' · '+esc(m.note):''}</small></div><b class="num ${m.qty<0?'neg':'pos'}">${m.qty>0?'+':''}${m.qty||'⇄'}</b></div>`).join('')||'<p class="mute">Aucun mouvement enregistré pour l’instant.</p>'}`);
+    <h2 style="margin:20px 0 6px">Suivi du stock</h2>${M.map(m=>`<div class="row"><div class="grow"><b>${L[m.type]||esc(m.type)}</b><small>${esc(dstr(m.t))}${mvSub(m)}</small></div><b class="num ${m.qty<0?'neg':'pos'}">${m.qty>0?'+':''}${m.type==='modif'?'✎':m.qty||'⇄'}</b></div>`).join('')||'<p class="mute">Aucun mouvement enregistré pour l’instant.</p>'}`);
 }
 /* champ Catégorie vivant : vos catégories (avec le nombre d'articles) et des idées, filtrées pendant la frappe, choisies d'une touche */
 const CAT_SUG=['Épicerie','Boissons','Hygiène','Beauté et cosmétiques','Vêtements','Chaussures','Téléphones et accessoires','Électronique','Maison et cuisine','Quincaillerie','Papeterie','Bébé et enfants','Produits frais','Pharmacie','Bijoux et accessoires','Sacs'];
@@ -3636,7 +3652,7 @@ function prodForm(p){
     <p class="mute" id="margin"></p>
     <label class="check" style="margin-top:8px"><input type="checkbox" name="remok" value="1" ${p.noRem?'':'checked'}><span><b>${esc(L('Remise autorisée'))}</b><br><small class="mute">${esc(L('Décochez pour interdire toute remise sur cet article à la caisse, même la remise sur toute la facture.'))}</small></span></label>
     <div id="remMaxBox" ${p.noRem?'hidden':''}>${field('remmax',L('Remise maximale sur cet article (%)'),p.remMax||'','number','placeholder="'+esc(L('Vide : maximum de la boutique'))+'"')}</div>${!n&&lotsOf(p).length>1?`<p class="lot-note">Le prix de vente s’applique à tout le stock. Le prix d’achat est celui du lot en cours ${lotsOf(p)[0].t?'(reçu le '+esc(dshort(lotsOf(p)[0].t))+')':'(stock précédent)'}. Les autres lots gardent leur propre prix d’achat : voir la fiche du produit.</p>`:''}</div>
-    <div class="psec"><h3>Stock</h3><div class="two"><div>${field('qty','Quantité en stock',p.qty,'number')}</div><div>${field('min','Alerte quand il reste',p.min,'number')}</div></div>
+    <div class="psec"><h3>Stock</h3><div class="two"><div>${field('qty','Quantité en stock',p.qty,'number',!n&&isGest()?'readonly':'')}${!n&&isGest()?`<small class="mute">${esc(L('Pour changer la quantité : arrivage, sortie ou comptage.'))}</small>`:''}</div><div>${field('min','Alerte quand il reste',p.min,'number')}</div></div>
     <label for="f_exp">Date de péremption (si périssable)</label><input id="f_exp" name="exp" type="date" value="${esc(p.exp||'')}"></div>
     <details class="psec pr-sec" ${modOn('promo')?'':'hidden'} ${p.gros||p.offre?'open':''}><summary><h3>Promotions et prix de gros</h3><small class="mute">facultatif</small></summary>
     <p class="mute" style="margin:4px 0 6px">Appliqués automatiquement à la caisse.</p>
@@ -3664,8 +3680,8 @@ function prodForm(p){
       if(n&&!dupForce){const nn=x=>norm(x).replace(/\s+/g,' ').trim(),ex=P.list.find(x=>(o.code&&x.code&&nn(x.code)===nn(o.code))||nn(x.name)===nn(o.name));
         if(ex){const b=$('#dupBox');if(b){b.hidden=false;b.innerHTML=`<b>Cet article existe déjà : ${esc(ex.name)}</b><small>${ex.code?'Code '+esc(ex.code)+' · ':''}stock actuel : ${esc(qtxt(ex.qty,ex.unit))} ${esc(ex.unit||'')} · prix ${fmt(ex.price)}</small>
           <div class="actions" style="justify-content:flex-start;margin-top:8px">${o.qty>0?`<button type="button" class="btn hot" data-act="dupadd" data-id="${esc(ex.id)}" data-v="${o.qty}" data-c="${o.cost||''}">Ajouter ${esc(qtxt(o.qty,ex.unit))} au stock existant</button>`:''}<button type="button" class="btn" data-act="editprod" data-id="${esc(ex.id)}">Ouvrir la fiche existante</button><button type="button" class="btn" data-act="dupforce">Créer quand même un nouvel article</button></div>`;b.scrollIntoView({block:'center'})}return false}}
-      if(n){const np={id:newId(),t0:Date.now(),...o,...(isMob()?{pub:true}:{})};P.list.push(np);logMv(np.id,'creation',o.qty,'Stock de départ');notify('new',{pid:np.id,name:np.name,price:np.price,unit:np.unit})}
-      else{if(o.price!==p.price)notify('price',{pid:p.id,name:o.name,old:p.price,price:o.price,unit:o.unit});if(o.name!==p.name)notify('rename',{pid:p.id,name:o.name,old:p.name});if(o.qty!==p.qty){logMv(p.id,'ajust',o.qty-p.qty,'Correction manuelle');notify('stock',{pid:p.id,name:o.name,old:p.qty,qty:o.qty,unit:o.unit})}const l0=lotsOf(p)[0];if(l0){l0.cost=o.cost;lotsOf(p).forEach(l=>{l.price=o.price})}Object.assign(p,o)}
+      if(n){const np={id:newId(),t0:Date.now(),...o,...(isMob()?{pub:true}:{})};P.list.push(np);logMv(np.id,'creation',o.qty,'Stock de départ',{p:o.price,c:o.cost});notify('new',{pid:np.id,name:np.name,price:np.price,unit:np.unit})}
+      else{if(isGest())o.qty=p.qty;logMod(p,o);if(o.price!==p.price)notify('price',{pid:p.id,name:o.name,old:p.price,price:o.price,unit:o.unit});if(o.name!==p.name)notify('rename',{pid:p.id,name:o.name,old:p.name});if(o.qty!==p.qty){logMv(p.id,'ajust',o.qty-p.qty,'Correction manuelle');notify('stock',{pid:p.id,name:o.name,old:p.qty,qty:o.qty,unit:o.unit})}const l0=lotsOf(p)[0];if(l0){l0.cost=o.cost;lotsOf(p).forEach(l=>{l.price=o.price})}Object.assign(p,o)}
       save(K('products'));render();if(n)toast('Produit ajouté au catalogue.')});
   const f=$('#modal form'),mg=()=>{const c=num(f.cost.value),pr=num(f.price.value);if(lossMark(f,lossBad(c,pr),$('#margin')))return;$('#margin').textContent=c&&pr?`Gain par unité : ${fmt(pr-c)} (${Math.round((pr-c)/c*100)} %)`:''};f.addEventListener('input',mg);mg();f.remok.addEventListener('change',()=>{const b=$('#remMaxBox');if(b)b.hidden=!f.remok.checked});f.unit.addEventListener('change',()=>{const h=$('#unitHint');if(h)h.innerHTML=unitHint(f.unit.value)});
 }
@@ -3686,7 +3702,10 @@ function restockForm(p){
 
 
 /* ---------- module C : stocks et inventaires ---------- */
-const MVL={vente:'Vente',entree:'Entrée de stock',ajust:'Correction',creation:'Création',annul:'Vente annulée',sortie:'Sortie de stock',retour:'Retour client',inventaire:'Inventaire',transfert:'Transfert'};
+const MVL={vente:'Vente',entree:'Entrée de stock',ajust:'Correction',creation:'Création',annul:'Vente annulée',sortie:'Sortie de stock',retour:'Retour client',inventaire:'Inventaire',transfert:'Transfert',modif:'Fiche modifiée',suppr:'Article supprimé'};
+const FLD={qty:'quantité',name:'nom',price:'prix de vente',cost:'prix d’achat',unit:'unité',code:'code-barres',cat:'catégorie',min:'alerte',exp:'péremption'};
+const fldV=(f,v)=>v===''||v==null?'—':(f==='price'||f==='cost')?fmt(v):typeof v==='number'?qtxt(v,''):String(v),fsTxt=fs=>(fs||[]).filter(f=>seeCost()||f[0]!=='cost').map(([f,a,b])=>L(FLD[f]||f)+' : '+fldV(f,a)+' → '+fldV(f,b)).join(' · ');
+const mvSub=m=>[m.u?esc(m.u):'',m.fs?esc(fsTxt(m.fs)):'',m.note?esc(m.note):''].filter(Boolean).map(x=>' · '+x).join('');
 function sortieForm(p){modal('Sortie de stock : '+p.name,`<p class="mute">En stock : ${esc(qtxt(p.qty,p.unit))} ${esc(p.unit||'')}. Une sortie retire des articles sans vente (casse, perte, périmé…).</p>
   <div class="two"><div>${field('n','Quantité sortie','','number','required min="1"')}</div><div><label for="f_why">Motif</label><select id="f_why" name="why">${['Casse','Perte ou vol','Produit périmé','Usage interne','Don ou échantillon','Autre'].map(x=>`<option>${x}</option>`).join('')}</select></div></div>${field('note','Note (facultatif)','','text','maxlength="100"')}`,
   v=>{const n=Math.min(p.qty,qround(num(v.n),p.unit));if(!n)return false;p.qty=r4(p.qty-n);logMv(p.id,'sortie',-n,v.why+(v.note.trim()?' · '+v.note.trim():''));save(K('products'));render();toast(`${n} ${p.name} sortis du stock · perte de ${fmt(n*p.cost)} au prix d’achat.`)},'Enregistrer la sortie')}
@@ -3699,7 +3718,7 @@ function whModal(){modal('Entrepôts et dépôts',`<p class="mute">La boutique e
   <div class="card"><div class="row wh-row">${ic('shop')}<div class="grow"><b>Boutique (point de vente)</b><small>${P.list.reduce((a,p)=>a+avail(p),0)} articles disponibles à la vente</small></div></div>${whs().map(w=>`<div class="row wh-row">${ic('home')}<div class="grow"><b>${esc(w.name)}</b><small>${P.list.reduce((a,p)=>a+(+(p.dist||{})[w.id]||0),0)} articles · ${fmt(P.list.reduce((a,p)=>a+(+(p.dist||{})[w.id]||0)*p.cost,0))}</small></div><button type="button" class="btn sm" data-act="whdel" data-id="${esc(w.id)}" aria-label="Supprimer ${esc(w.name)}">${ic('trash')}</button></div>`).join('')}</div>
   ${field('whname','Nouvel entrepôt','','text','maxlength="40" placeholder="Ex. : Dépôt de Dantokpa"')}`,v=>{const n=v.whname.trim();if(!n)return false;whs().push({id:newId(),name:n});save(K('products'));render();setTimeout(whModal)},'Ajouter l’entrepôt')}
 function mvLog(){const M=(P.mv||[]).slice(-80).reverse();
-  modal('Entrées et sorties de stock',M.map(m=>{const p=prod(m.pid);return`<div class="row">${pav(p)}<div class="grow"><b>${esc(p?p.name:'Produit supprimé')}</b><small>${esc(L(MVL[m.type]||m.type))} · ${esc(dstr(m.t))}${m.note?' · '+esc(m.note):''}</small></div><b class="num ${m.qty<0?'neg':'pos'}">${m.qty>0?'+':''}${m.qty||'⇄'}</b></div>`}).join('')||'<p class="mute">Aucun mouvement.</p>')}
+  modal('Entrées et sorties de stock',M.map(m=>{const p=prod(m.pid);return`<div class="row">${pav(p)}<div class="grow"><b>${esc(p?p.name:m.n||'Produit supprimé')}</b><small>${esc(L(MVL[m.type]||m.type))} · ${esc(dstr(m.t))}${mvSub(m)}</small></div><b class="num ${m.qty<0?'neg':'pos'}">${m.qty>0?'+':''}${m.type==='modif'?'✎':m.qty||'⇄'}</b></div>`}).join('')||'<p class="mute">Aucun mouvement.</p>')}
 function invForm(){const L2=P.list.slice().sort((a,b)=>(a.cat||'').localeCompare(b.cat||'','fr')||a.name.localeCompare(b.name,'fr'));const H=(P.inv||[]).slice(-5).reverse();
   modal('Inventaire',`<p class="mute">Comptez ce qu’il y a réellement en rayon et en réserve, puis saisissez les quantités. Laissez vide un produit non compté. Les écarts corrigent le stock et sont tracés.</p>
   <div class="invl">${L2.map(p=>`<div class="row">${pav(p)}<div class="grow"><b>${esc(p.name)}</b><small>Théorique : ${esc(qtxt(p.qty,p.unit))} ${esc(p.unit||'')}</small></div><input name="i_${esc(p.id)}" type="text" inputmode="decimal" data-num="1" placeholder="${esc(qtxt(p.qty,p.unit))}" aria-label="Quantité comptée pour ${esc(p.name)}" style="width:96px"></div>`).join('')}</div>
@@ -4296,7 +4315,7 @@ const sitDay=T=>T-DAY;
 const amortAt=(x,T)=>{const d=+new Date(x.d+'T00:00');if(!(T>d)||!x.cost||!x.years)return 0;return Math.min(x.cost,x.cost*(T-d)/(x.years*365.25*DAY))};
 /* stock à la date T : relevé de clôture, sinon reconstitué avec le journal des mouvements, sinon valeur relevée en début de mois */
 function stockAt(T){if(T>=Date.now())return{v:stockVal(),src:'stock actuel'};
-  const mv=P.mv||[];if(mv.length&&mv[0].t<=T){const after={};mv.forEach(m=>{if(m.t>=T&&typeof m.qty==='number'&&m.type!=='transfert')after[m.pid]=(after[m.pid]||0)+m.qty});
+  const mv=P.mv||[];if(mv.length&&mv[0].t<=T){const after={};mv.forEach(m=>{if(m.t>=T&&typeof m.qty==='number'&&m.type!=='transfert'&&m.type!=='suppr')after[m.pid]=(after[m.pid]||0)+m.qty});
     return{v:P.list.reduce((a,p)=>a+Math.max(0,r4(p.qty-(after[p.id]||0)))*(p.cost||0),0),src:'reconstitué avec les mouvements de stock'}}
   const s=CPT.snaps[mkey(new Date(T))];if(s&&s.t-T<5*DAY)return{v:s.v,src:'relevé le '+new Date(s.t).toLocaleDateString(LOC())};
   return null}
@@ -4663,13 +4682,13 @@ function render(){
   if(stage==='auth'){$('#view').innerHTML=vAuth();renderCart();return}
   if(stage==='biz'){$('#view').innerHTML=vBiz();renderCart();geoRefresh();return}
   if(stage!=='app'||!shop)return;
-  document.body.classList.toggle('role-v',!isAdm());if(!isAdm()&&tab==='finance')tab='bord';
+  document.body.classList.toggle('role-v',!isAdm());document.body.classList.toggle('role-g',isGest());if(!isAdm()&&tab==='finance')tab='bord';
   $('#shopName').textContent=shop.name;sync('ok');if(geoOn()&&!isAdm())geoStart();else geoStop();
   {const sb=$('header.top .shop');if(sb){sb.classList.toggle('on',tab==='entreprise');sb.setAttribute('aria-expanded',tab==='entreprise')}const qb=$('header.top .qsale');if(qb){const on=tab==='caisse'&&csub==='vendre';qb.classList.toggle('on',on);qb.setAttribute('aria-pressed',on);qb.title=L(on?'Refermer la vente (touche N)':'Nouvelle vente (touche N)');const sp=qb.querySelector('span');if(sp)sp.textContent=L(on?'Refermer':'Nouvelle vente');qb.querySelector('svg').innerHTML=on?'<path d="M6 6l12 12M18 6L6 18"/>':'<path d="M12 5v14M5 12h14"/>'}
    const ub=$('header.top [aria-label="Entreprise et compte"]');if(ub)ub.classList.toggle('on',tab==='entreprise');bkQuickPaint()}
   {if(tab!=='web')webHistDrop();document.querySelectorAll('.tabs button').forEach(b=>b.dataset.t===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));const tw=$('#twN');if(tw)tw.textContent=mkOpen().length||''}
   const ccx=$('.cat-chips')?.scrollLeft||0,keepL=[...document.querySelectorAll('#view .mk-pl')].map(e=>e.scrollTop),keepA=rndAnchor(),samePg=pageKey===tab+'/'+(tab==='caisse'?csub:tab==='finance'?fsub:'');
-  $('#view').innerHTML=licBanner()+revokedBanner()+weakBanner()+supBanner()+mkBanner()+notifBanner()+geoSellerNote()+vmCard()+({bord:vBord,catalogue:vCatalogue,caisse:vCaisse,web:vWebPage,finance:vFinance,entreprise:vEntreprise})[tab]();document.body.classList.toggle('ro-mode',ro());
+  $('#view').innerHTML=licBanner()+revokedBanner()+weakBanner()+supBanner()+mkBanner()+(window.BFC?BFC.banner():'')+notifBanner()+geoSellerNote()+vmCard()+({bord:vBord,catalogue:vCatalogue,caisse:vCaisse,web:vWebPage,finance:vFinance,entreprise:vEntreprise})[tab]();document.body.classList.toggle('ro-mode',ro());
   {const cc=$('.cat-chips');if(cc){cc.scrollLeft=ccx;const a=cc.querySelector('[aria-pressed=true]');if(a&&(a.offsetLeft<cc.scrollLeft||a.offsetLeft+a.offsetWidth>cc.scrollLeft+cc.clientWidth))cc.scrollLeft=a.offsetLeft-cc.clientWidth/2+a.offsetWidth/2}}
   {const pk=tab+'/'+(tab==='caisse'?csub:tab==='finance'?fsub:''),v=$('#view');if(pk!==pageKey){pageKey=pk;v.classList.remove('pg-in');void v.offsetWidth;v.classList.add('pg-in');clearTimeout(pageT);pageT=setTimeout(()=>v.classList.remove('pg-in'),900)}}
   if(samePg){document.querySelectorAll('#view .mk-pl').forEach((e,i)=>{if(keepL[i])e.scrollTop=keepL[i]});if(keepA){const a=rndAnchor(keepA.s,keepA.i);if(a){const d=a.e.getBoundingClientRect().top-keepA.y;if(Math.abs(d)>1)scrollBy(0,d)}}}
@@ -4737,7 +4756,7 @@ async function demo(){
   for(const[l,a,dd]of[['Transport',3000,4],['Électricité',6500,1],['Loyer',25000,6]]){const t=now-dd*DAY,m=await month(new Date(t));keys.add(K('m'+mkey(new Date(t))));m.exp.push({id:newId(),label:l,amount:a,t})}
   save(K('products'),K('sup'),...keys);closeM();tab='caisse';csub='vendre';render();toast('Exemples chargés. Vous pourrez tout effacer dans Entreprise.');
 }
-function wipe(){P.list=[];P.mv=[];SUP.list=[];SUP.moves=[];const ks=[K('products'),K('sup')];months().forEach(([k,m])=>{m.sales=[];m.exp=[];ks.push(k)});cart={};lineRem={};save(...ks);tab='catalogue';render();toast('Les données de cette entreprise ont été effacées.')}
+function wipe(){audit('suppression','Toutes les données de l’entreprise effacées : '+P.list.length+' article(s)');const gone=P.list;P.list=[];P.mv=[];gone.forEach(logDel);SUP.list=[];SUP.moves=[];const ks=[K('products'),K('sup')];months().forEach(([k,m])=>{m.sales=[];m.exp=[];ks.push(k)});cart={};lineRem={};save(...ks);tab='catalogue';render();toast('Les données de cette entreprise ont été effacées.')}
 
 /* ---------- voix : dictée ---------- */
 /* Chaque micro a son rôle : le micro de la caisse comprend une vente, les micros de recherche cherchent,
@@ -5166,8 +5185,8 @@ async function applyPlan(){
     switch(a.type){
       case'vente':{const s=await doSale(a.items,a.pay,{client:a.client});if(s){lastSale=s;done.push('vente de '+fmt(s.total)+(isAdm()?' (bénéfice '+fmt(s.total-s.cost)+')':''));a.items.forEach(i=>touched.push(prod(i.pid)))}break}
       case'stock':{const p=prod(a.pid);if(p){doRestock(p,a.qty,a.cost,a.sid,a.credit);done.push(`${a.qty} ${p.name} en stock`)}break}
-      case'nouveau':{const np={id:newId(),name:String(a.name).trim().slice(0,80),cat:String(a.cat||'Divers').slice(0,40),unit:UNITS.includes(a.unit)?a.unit:'pièce',code:'',cost:num(a.cost),price:num(a.price),qty:Math.round(num(a.qty)),min:Math.round(num(a.min))||5,...(isMob()?{pub:true}:{})};P.list.push(np);logMv(np.id,'creation',np.qty,'Créé par la voix');notify('new',{pid:np.id,name:np.name,price:np.price,unit:np.unit});save(K('products'));done.push('produit '+np.name+' créé');if(num(a.panier)>0&&vaCaisse()&&np.qty>0){cart[np.id]=qround(Math.min(num(a.panier),np.qty),np.unit);done.push(cart[np.id]+' dans le panier')}break}
-      case'prix':{const p=prod(a.pid);if(p){if(a.cost>0)p.cost=a.cost;if(a.price>0&&a.price!==p.price){notify('price',{pid:p.id,name:p.name,old:p.price,price:a.price,unit:p.unit});p.price=a.price}save(K('products'));done.push('prix de '+p.name+' mis à jour')}break}
+      case'nouveau':{const np={id:newId(),name:String(a.name).trim().slice(0,80),cat:String(a.cat||'Divers').slice(0,40),unit:UNITS.includes(a.unit)?a.unit:'pièce',code:'',cost:num(a.cost),price:num(a.price),qty:Math.round(num(a.qty)),min:Math.round(num(a.min))||5,...(isMob()?{pub:true}:{})};P.list.push(np);logMv(np.id,'creation',np.qty,'Créé par la voix',{p:np.price,c:np.cost});notify('new',{pid:np.id,name:np.name,price:np.price,unit:np.unit});save(K('products'));done.push('produit '+np.name+' créé');if(num(a.panier)>0&&vaCaisse()&&np.qty>0){cart[np.id]=qround(Math.min(num(a.panier),np.qty),np.unit);done.push(cart[np.id]+' dans le panier')}break}
+      case'prix':{const p=prod(a.pid);if(p){logMod(p,{...(a.cost>0?{cost:a.cost}:{}),...(a.price>0?{price:a.price}:{})},'Par la voix');if(a.cost>0)p.cost=a.cost;if(a.price>0&&a.price!==p.price){notify('price',{pid:p.id,name:p.name,old:p.price,price:a.price,unit:p.unit});p.price=a.price}save(K('products'));done.push('prix de '+p.name+' mis à jour')}break}
       case'paiement':case'achat_credit':SUP.moves.push({id:newId(),sid:a.sid,type:a.type==='paiement'?'paiement':'achat',amount:num(a.amount),note:String(a.note||'').slice(0,120),t:Date.now()});save(K('sup'));done.push(a.type==='paiement'?'paiement de '+fmt(num(a.amount))+' noté':'dette de '+fmt(num(a.amount))+' notée');break;
       case'fournisseur':SUP.list.push({id:newId(),name:String(a.name).slice(0,80),tel:String(a.tel||'').slice(0,30)});save(K('sup'));done.push('fournisseur ajouté');break;
       case'depense':await doExpense(String(a.label||'Dépense').slice(0,80),num(a.amount));done.push('dépense de '+fmt(num(a.amount))+' notée');break;
@@ -6467,7 +6486,7 @@ document.addEventListener('click',e=>{
   if(ro()&&RO_ACTS.has(a)){toast(roMsg());return}
   if(a==='licwa'){const l=lic();if(l&&l.contact)openUrl(waUrl(l.contact,'Bonjour, je souhaite renouveler l’abonnement Cauriva Pro de « '+shop.name+' ».'));return}
   if(a==='tfa'){tfaSetup();return}
-  if(!isAdm()&&(ADM_ACTS.has(a)||(a==='go'&&el.dataset.t==='finance'))){toast('Réservé à l’administrateur de la boutique.');audit('refus','Action refusée : '+(ADM_L[a]||a));return}
+  if(!isAdm()&&((ADM_ACTS.has(a)&&!(isGest()&&GEST_ACTS.has(a)))||(a==='go'&&el.dataset.t==='finance'))){toast('Réservé à l’administrateur de la boutique.');audit('refus','Action refusée : '+(ADM_L[a]||a));return}
   if(!isAdm()&&AUD_V[a]){const pp=id&&prod(id);audit('facture',AUD_V[a]+(pp?' : '+pp.name:''))}
   switch(a){
     case'go':{const t=el.dataset.t;if(el.closest('header.top')&&tab===t&&!$('#modal').innerHTML){tab=prevTab&&prevTab!==t?prevTab:'bord';csub=prevSub||csub}else{if(tab!==t){prevTab=tab;prevSub=csub}tab=t}closeM();render();scrollTo(0,0);break}
@@ -6546,7 +6565,7 @@ document.addEventListener('click',e=>{
     case'printinv':{document.body.classList.add('print-inv');const off=()=>{document.body.classList.remove('print-inv');removeEventListener('afterprint',off)};addEventListener('afterprint',off);setTimeout(off,60000);try{window.print()}catch(e){off();toast('Impression impossible ici : téléchargez le PDF puis imprimez-le.')}break}
     case'viewinv':{const sh=$('#modal .sheet');if(sh){const on=sh.classList.toggle('full');const l=sh.querySelector('.vi-l');if(l)l.textContent=L(on?'Réduire':'Visualiser')}break}
     case'editstamp':stampModal();break;
-    case'dupadd':{const p=prod(id),q=+v,c=num(el.dataset.c);if(p&&q>0){doRestock(p,q,c||0);save(K('products'));audit('stock','Article déjà existant : '+qtxt(q,p.unit)+' ajouté(s) au stock de '+p.name);closeM();render();toast(qtxt(q,p.unit)+' ajouté(s) au stock de '+p.name+' · nouveau stock : '+qtxt(p.qty,p.unit)+'.')}break}
+    case'dupadd':{const p=prod(id),q=+v,c=num(el.dataset.c);if(p&&q>0&&isGest()){closeM();BFC.arr(p,q,c);break}if(p&&q>0){doRestock(p,q,c||0);save(K('products'));audit('stock','Article déjà existant : '+qtxt(q,p.unit)+' ajouté(s) au stock de '+p.name);closeM();render();toast(qtxt(q,p.unit)+' ajouté(s) au stock de '+p.name+' · nouveau stock : '+qtxt(p.qty,p.unit)+'.')}break}
     case'dupforce':dupForce=true;$('#modal form')?.requestSubmit();break;
     case'chpw':chPwModal();break;
     case'easyz':lsS('bf:easyz:'+user.id,Date.now()+7*DAY);render();break;
@@ -6557,7 +6576,7 @@ document.addEventListener('click',e=>{
     case'ntsale':shop.ntSale=!!el.checked;save('cfg');toast(el.checked?'Vous serez prévenu à chaque vente des vendeurs.':'Notifications de vente désactivées.');break;
     case'ntok':lsS(ntSeenK(),Date.now());ntLast=0;document.querySelectorAll('.nt-box').forEach(b=>b.remove());toast('Bien noté.');break;
     case'artmgr':artMgr(v);break;
-    case'apdel':confirmBtn(el,'Supprimer ?',()=>{const p=prod(id);P.list=P.list.filter(x=>x.id!==id);delete cart[id];save(K('products'));if(p)audit('stock','Article supprimé : '+p.name+(p.code?' ('+p.code+')':'')+' · stock '+p.qty+' · prix '+fmt(p.price));render();const qv=$('#apq')?.value||'',l=$('#apl');if(l&&artMgr.rows)l.innerHTML=artMgr.rows(qv)});break;
+    case'apdel':confirmBtn(el,'Supprimer ?',()=>{const p=prod(id);if(p)logDel(p);P.list=P.list.filter(x=>x.id!==id);delete cart[id];save(K('products'));if(p)audit('stock','Article supprimé : '+p.name+(p.code?' ('+p.code+')':'')+' · stock '+p.qty+' · prix '+fmt(p.price));render();const qv=$('#apq')?.value||'',l=$('#apl');if(l&&artMgr.rows)l.innerHTML=artMgr.rows(qv)});break;
     case'fset':{const p=prod(id);if(p){cart[id]=Math.min(+v,avail(p));if(!(cart[id]>0)){delete cart[id];delete cartPrice[id]}renderCart()}break}
     case'mkpf':mkProforma();break;
     case'pflist':pfModal();break;
@@ -6641,8 +6660,8 @@ document.addEventListener('click',e=>{
     case'newprod':if(bfLimitOk('prod'))prodForm();break;
     case'product':productView(prod(id));break;
     case'editprod':prodForm(prod(id));break;
-    case'delprod':confirmBtn(el,'Confirmer la suppression',()=>{const p0=prod(id);if(p0)audit('stock','Article supprimé : '+p0.name+(p0.code?' ('+p0.code+')':'')+' · stock '+p0.qty+' · prix '+fmt(p0.price));P.list=P.list.filter(p=>p.id!==id);delete cart[id];save(K('products'));closeM();render()});break;
-    case'restock':restockForm(prod(id));break;
+    case'delprod':confirmBtn(el,'Confirmer la suppression',()=>{const p0=prod(id);if(p0)audit('stock','Article supprimé : '+p0.name+(p0.code?' ('+p0.code+')':'')+' · stock '+p0.qty+' · prix '+fmt(p0.price));if(p0)logDel(p0);P.list=P.list.filter(p=>p.id!==id);delete cart[id];save(K('products'));closeM();render()});break;
+    case'restock':if(isGest())BFC.arr(prod(id));else restockForm(prod(id));break;
     case'newsup':supForm();break;
     case'sup':supView(supp(id));break;
     case'editsup':supForm(supp(id));break;
@@ -6685,7 +6704,7 @@ document.addEventListener('click',e=>{
     case'whs':whModal();break;
     case'whdel':{const w=id;if(P.list.some(p=>+(p.dist||{})[w]>0)){toast('Transférez d’abord le stock de cet entrepôt.');break}const w0=whs().find(x=>x.id===w);P.wh=whs().filter(x=>x.id!==w);save(K('products'));if(w0)audit('stock','Entrepôt supprimé : '+(w0.name||''));whModal();break}
     case'mvlog':mvLog();break;
-    case'inventaire':invForm();break;
+    case'inventaire':if(isGest())BFC.cnt();else invForm();break;
     case'imgdel':{const h=$('#f_img'),pv=$('#imgPrev');if(h)h.value='';if(pv)pv.innerHTML=ic('plus');el.remove();break}
     case'scan':scanOpen();break;
     case'waauto':shop.waAuto=el.checked;save('cfg');{const b=$('#waNumBox');if(b)b.hidden=!el.checked}document.querySelectorAll('input[data-act=waauto]').forEach(x=>x.checked=el.checked);toast(el.checked?'Envoi automatique par WhatsApp activé.':'Envoi automatique par WhatsApp désactivé.');break;
@@ -7274,6 +7293,207 @@ document.addEventListener('click',async e=>{const el=e.target.closest&&e.target.
   if(a==='rd_push'){try{await saPushOn();toast('Ce téléphone recevra les urgences et les alertes de connexion.')}catch(x){toast(saPushNo())}}},true);
 })();
 try{Object.assign(MK_H,{recu:'Colis reçu par le client',verse:'Argent versé par Cauriva',rembourse:'Client remboursé'})}catch(e){}
+
+/* ========== contrôle du stock : gestionnaire de stock, bilans de séance, arrivages avec bon, comptages, journal ==========
+   Le serveur (api/_ctl.js) garde le journal et n'accepte aucun changement sur ce qui est envoyé ; ici, seulement les écrans. */
+const BFC=(()=>{
+const $=s=>document.querySelector(s),T=x=>esc(L(x)),arr=x=>Array.isArray(x)?x:[];
+const saveC=()=>{if(CT.list.length>400)CT.list=CT.list.slice(-400);save(K('ctl'))};
+const push=o=>{CT.list.push({id:newId(),uid:user.id,u:user.name,t:Date.now(),...o});saveC();return CT.list[CT.list.length-1]};
+const q=(n,u)=>esc(qtxt(n,u)),df=n=>(n>0?'+':n<0?'−':'')+qtxt(Math.abs(n),'');
+const gaps=x=>arr(x.lines).filter(l=>r4(l.qb)!==r4(l.qr));
+const need=x=>!x.rv&&x.uid!==shop.uid&&(x.k==='sea'||x.k==='cnt'||(x.k==='arr'&&(gaps(x).length>0||!x.ph)));
+const pend=()=>arr(CT&&CT.list).filter(need).sort((a,b)=>b.t-a.t);
+const tm=t=>new Date(t).toLocaleTimeString(LOC(),{hour:'2-digit',minute:'2-digit'});
+
+/* ---------- photos des bons : gardées sur l'appareil jusqu'à ce que le serveur les ait reçues ---------- */
+const db=()=>new Promise((ok,ko)=>{const r=indexedDB.open('bf-ctl',1);r.onupgradeneeded=()=>r.result.createObjectStore('ph',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)});
+async function dbo(mode,fn){const d=await db();try{return await new Promise((ok,ko)=>{const t=d.transaction('ph',mode),r=fn(t.objectStore('ph'));t.oncomplete=()=>ok(r&&r.result);t.onerror=t.onabort=()=>ko(t.error)})}finally{d.close()}}
+let sending=false;
+async function sent(){if(sending||!shop||!shop.sk||!navigator.onLine||!SYNC_OK())return;sending=true;const sid=shop.id,k=shop.sk;
+  try{for(const x of(await dbo('readonly',s=>s.getAll()))||[]){if(x.sid!==sid)continue;
+      try{await syncCall({k,op:'php',id:x.id,d:x.d});await dbo('readwrite',s=>s.delete(x.id))}catch(e){if(['photo','id'].includes(e.code))await dbo('readwrite',s=>s.delete(x.id));else break}}}catch(e){}finally{sending=false}}
+async function shrink(file){const u=URL.createObjectURL(file);try{const im=await new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=u});
+  const s=Math.min(1,1280/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.naturalWidth*s));c.height=Math.max(1,Math.round(im.naturalHeight*s));
+  const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,c.width,c.height);let ql=.72,d=c.toDataURL('image/jpeg',ql);while(d.length>260000&&ql>.3){ql-=.08;d=c.toDataURL('image/jpeg',ql)}return d}finally{URL.revokeObjectURL(u)}}
+
+/* ---------- compte et code personnel du gestionnaire (administrateur) ---------- */
+function gadd(){if(!isAdm()||!bfLimitOk('vend'))return;
+  if(!shop.sk){modal('Gestionnaire de stock',`<p>${T('Activez d’abord la synchronisation entre appareils : le gestionnaire travaille sur son propre téléphone, et le journal est gardé sur le serveur.')}</p><div class="actions"><button type="button" class="btn main" data-act="syncset">${ic('sync')}${T('Activer la synchronisation')}</button></div>`);return}
+  modal('Ajouter un gestionnaire de stock',`<p class="mute">${T('Il enregistre les articles, les prix et les arrivages avec son propre compte. Il ne voit ni vos bénéfices ni vos dépenses, et ne peut pas supprimer un article. Tout ce qu’il fait est noté dans un journal que personne ne peut effacer.')}</p>${field('vname','Nom complet','','text','required maxlength="60"')}${field('vlogin','Téléphone ou e-mail','','text','required')}<label for="f_vpin">${T('Mot de passe provisoire (au moins 4 caractères)')}</label><input id="f_vpin" name="vpin" type="text" minlength="4" maxlength="32" required autocomplete="off"><small class="mute">${T('Il choisira le sien à sa première connexion : vous ne le connaîtrez pas, et lui seul pourra agir sous son nom.')}</small>`,
+  async v=>{const lk=loginKey(v.vlogin),name=v.vname.trim();if(!name||!lk){toast(L('Remplissez le nom et le téléphone.'));return false}if(!pwOk(v.vpin)){toast(L('Au moins 4 caractères, sans espace.'));return false}if(weakPw(v.vpin,v.vlogin)){toast(L(PW_EASY));return false}
+    const ex=cfg.users.find(x=>x.login===lk);if(ex&&ex.role!=='vendeur'){toast(L('Ce téléphone est déjà celui d’un administrateur.'));return false}
+    if(ex&&(ex.shops||[]).some(i=>i!==shop.id)){toast(L('Ce téléphone est déjà utilisé dans une autre de vos boutiques.'));return false}
+    if(!navigator.onLine){toast(L('Connectez-vous à internet pour créer son code.'));return false}
+    let u=ex;if(!u){const salt=newId();u={id:'u'+newId(),name,login:lk,shown:v.vlogin.trim(),salt,hash:await hashPin(salt,v.vpin),t:Date.now(),role:'vendeur',shops:[shop.id],by:user.id,pinReset:true}}
+    const nk=newSyncKey();try{await syncCall({k:shop.sk,op:'gk',uid:u.id,n:u.name,nk})}catch(e){toast(L('Création impossible pour l’instant, réessayez.'));return false}
+    u.gs=1;if(!ex)cfg.users.push(u);else u.shops=[...new Set([...(u.shops||[]),shop.id])];shop.gk={...(shop.gk||{}),[u.id]:nk};save('cfg');audit('equipe','Gestionnaire de stock ajouté : '+u.name);render();setTimeout(()=>{syncNow();gcode(u.id)},60)},'Créer son accès')}
+function gcode(id){const u=cfg.users.find(x=>x.id===id),c=u&&(shop.gk||{})[id];if(!isAdm()||!u)return;
+  modal('Code personnel de '+u.name,`${c?`<p class="sa-sec" data-notr style="font-size:20px;text-align:center;letter-spacing:.06em">${esc(fmtKey(c))}</p><div class="sa-qr">${QR.svg(c,150)}</div>`:`<p>${T('Pas de code pour l’instant.')}</p>`}
+  <ol class="mute" style="padding-left:18px"><li>${T('Sur son téléphone, il ouvre l’application et touche « Rejoindre une boutique avec un code ».')}</li><li>${T('Il saisit ce code, puis se connecte avec son téléphone et son mot de passe.')}</li></ol>
+  <p class="lot-note">${T('Ce code est à lui seul : ne le donnez à personne d’autre, et ne lui donnez jamais votre code administrateur.')}</p><div class="actions"><button type="button" class="btn" data-ctl="gnew" data-id="${esc(id)}">${ic('sync')}${T(c?'Changer son code':'Créer son code')}</button></div>`)}
+async function gnew(id){const u=cfg.users.find(x=>x.id===id);if(!isAdm()||!u)return;const nk=newSyncKey();try{await syncCall({k:shop.sk,op:'gk',uid:u.id,n:u.name,nk})}catch(e){toast(L('Changement impossible pour l’instant : vérifiez internet.'));return}
+  shop.gk={...(shop.gk||{}),[id]:nk};save('cfg');audit('equipe','Code personnel changé : '+u.name);gcode(id);toast(L('L’ancien code ne marche plus.'))}
+/* retrait : si le code ne peut pas être coupé tout de suite (pas d'internet), on réessaie jusqu'à ce que ce soit fait */
+const offK=()=>'bf:gxq:'+shop.id;
+function gdel(u){if(shop.gk)delete shop.gk[u.id];lsS(offK(),[...new Set([...lsJ(offK(),[]),u.id])]);gxRun(true)}
+let gxB=false;
+async function gxRun(say){if(gxB||!shop||!shop.sk||!isAdm())return;const l=lsJ(offK(),[]);if(!l.length)return;gxB=true;const sid=shop.id;let bad=false;
+  for(const id of l){const back=cfg.users.some(u=>u.id===id&&isGs(u)&&(u.shops||[]).includes(sid)&&(shop.gk||{})[id]);if(!back){try{await syncCall({k:shop.sk,op:'gx',uid:id})}catch(e){bad=true;break}}lsS('bf:gxq:'+sid,lsJ('bf:gxq:'+sid,[]).filter(x=>x!==id))}
+  gxB=false;if(bad&&say)toast(L('Pas d’internet : son code sera coupé dès le retour du réseau.'))}
+
+/* ---------- séance du gestionnaire ---------- */
+const SN={creation:'article créé',modif:'fiche modifiée',entree:'entrée de stock',sortie:'sortie de stock',transfert:'transfert',ajust:'correction',inventaire:'inventaire',cnt:'comptage',suppr:'suppression'};
+const seaTot=n=>Object.values(n||{}).reduce((a,b)=>a+b,0);
+const seaTxt=n=>Object.entries(n||{}).map(([k,v])=>v+' '+L(SN[k]||k)+(v>1&&lang!=='en'?'':'')).map(x=>x.replace(/^(\d+) (.*)$/,(m,a,b)=>+a>1&&lang!=='en'?a+' '+b.split(' ').map((w,i)=>i===0||['créé','modifiée'].includes(w)?w+'s':w).join(' '):m)).join(', ');
+function seaEnd(auto,note){const o=seaGet();if(!o)return;try{localStorage.removeItem(seaK())}catch(e){}if(!seaTot(o.n))return;push({id:o.id,k:'sea',t0:o.t0,n:o.n,...(note?{note:String(note).slice(0,300)}:{}),...(auto?{auto:1,t:o.t||Date.now()}:{})})}
+function seaAsk(){const o=seaGet();if(!o){toast(L('Aucune séance en cours.'));return}
+  modal('Terminer ma séance',`<p>${T('Commencée le')} <b>${esc(dstr(o.t0))}</b></p><div class="card"><b>${esc(seaTxt(o.n))}</b></div><p class="mute">${T('L’administrateur reçoit ce bilan et le valide, ou vous signale une erreur. Après l’envoi, vous ne pouvez plus le modifier.')}</p>${field('note',T('Message pour l’administrateur (facultatif)'),'','text','maxlength="300"')}`,
+  v=>{seaEnd(0,v.note.trim());render();toast(L(navigator.onLine?'Bilan envoyé à l’administrateur.':'Bilan enregistré : il partira au retour d’internet.'));setTimeout(syncNow,300)},'Envoyer le bilan')}
+function enter(){const o=seaGet();if(o&&day0(o.t||o.t0)<day0(Date.now()))seaEnd(1);gxRun();sent();if(location.hash==='#controle'){history.replaceState(null,'',location.pathname+location.search);if(isAdm())setTimeout(open,400)}}
+
+/* ---------- arrivage : bon de livraison, quantité annoncée et quantité reçue ---------- */
+let AR=null;
+function arrRow(l,i){const p=prod(l.pid);if(!p)return'';const g=l.qb!==''&&l.qr!==''&&r4(parseQ(l.qr)-parseQ(l.qb));
+  return`<div class="ctl-l" data-i="${i}"><div class="row" style="border:0;padding:0 0 6px">${pav(p)}<div class="grow"><b>${esc(p.name)}</b></div><button type="button" class="icon" data-ctl="arx" data-v="${i}" aria-label="${T('Retirer')}">✕</button></div>
+  <div class="ctl-3"><label>${T('Sur le bon')}<input data-ar="qb" inputmode="decimal" value="${esc(l.qb)}"></label><label>${T('Reçu, compté')}<input data-ar="qr" inputmode="decimal" value="${esc(l.qr)}"></label><label>${T('Prix d’achat')}<input data-ar="c" inputmode="decimal" value="${esc(l.c)}"></label></div>
+  <small class="ctl-g${g?' bad':''}">${g?esc((g<0?L('Il manque'):L('En trop :'))+' '+qtxt(Math.abs(g),p.unit)):''}</small></div>`}
+const arrLines=()=>AR.lines.map(arrRow).join('')||`<p class="mute">${T('Cherchez un article ci-dessus pour l’ajouter à cet arrivage.')}</p>`;
+function arrFind(v){const b=$('#arF');if(!b)return;v=v.trim();const l=v?P.list.filter(p=>matchQ(p,v)&&!AR.lines.some(x=>x.pid===p.id)).slice(0,8):[];
+  b.innerHTML=v?l.map(p=>`<button type="button" class="ctl-f" data-ctl="arp" data-id="${esc(p.id)}">${pav(p)}<span>${esc(p.name)}</span></button>`).join('')||`<p class="mute">${T('Aucun article avec ce nom. Créez-le d’abord, vos saisies restent gardées.')}</p><button type="button" class="btn sm" data-act="newprod">＋ ${T('Nouvel article')}</button>`:''}
+function arrForm(p,qn,c){if(!isAdm()&&!isGest())return;AR=AR&&AR.sid===shop.id?AR:{sid:shop.id,four:'',no:'',d:'',why:'',nob:false,lines:[]};
+  if(p&&!AR.lines.some(l=>l.pid===p.id))AR.lines.push({pid:p.id,qb:'',qr:qn?String(qn).replace('.',','):'',c:String(c||p.cost||'')});AR.lines=AR.lines.filter(l=>prod(l.pid));
+  modal('Arrivage de marchandises',`<div class="psec"><h3>${T('Bon de livraison')}</h3><div class="two"><div>${field('four','Fournisseur',AR.four,'text','maxlength="80" data-arh="four"')}</div><div>${field('no','Numéro du bon ou de la facture',AR.no,'text','maxlength="60" data-arh="no"')}</div></div>
+   <div class="ctl-ph" id="arPh">${arrPh()}</div>
+   <label class="check"><input type="checkbox" data-arh="nob" ${AR.nob?'checked':''}><span>${T('Je n’ai pas de bon')}</span></label><div id="arWhy" ${AR.nob?'':'hidden'}>${field('why','Pourquoi ?',AR.why,'text','maxlength="160" data-arh="why"')}<small class="mute">${T('L’administrateur sera prévenu.')}</small></div></div>
+   <div class="psec"><h3>${T('Articles reçus')}</h3><div class="search">${SEARCH}<input id="arQ" type="search" placeholder="${T('Chercher un article…')}" aria-label="${T('Chercher un article')}" autocomplete="off"></div><div id="arF"></div><div id="arL">${arrLines()}</div></div>`,
+  async()=>{const A=AR;if(!A.lines.length){toast(L('Ajoutez au moins un article.'));return false}
+    if(A.nob){if(A.why.trim().length<3){toast(L('Expliquez pourquoi il n’y a pas de bon.'));return false}}else{if(!A.no.trim()){toast(L('Indiquez le numéro du bon.'));return false}if(!A.d){toast(L('Prenez le bon en photo.'));return false}}
+    const out=[];for(const l of A.lines){const x=prod(l.pid);if(!x)continue;if(l.qr===''||(!A.nob&&l.qb==='')){toast(L('Remplissez les quantités de')+' '+x.name+'.');return false}
+      const qr=qround(parseQ(l.qr),x.unit),qb=A.nob&&l.qb===''?qr:qround(parseQ(l.qb),x.unit),c=num(l.c);if(!qr&&!qb){toast(L('Remplissez les quantités de')+' '+x.name+'.');return false}
+      if(!(c>0)){toast(L('Indiquez le prix d’achat de')+' '+x.name+'.');return false}
+      if(lossBad(c,x.price)){toast(x.name+' : '+L(LOSS_MSG));return false}out.push({p:x,pid:x.id,name:x.name,u:x.unit||'',qb,qr,c})}
+    const id=newId();if(A.d&&!A.nob){try{await dbo('readwrite',s=>s.put({id,sid:shop.id,d:A.d,t:Date.now()}))}catch(e){toast(L('La photo n’a pas pu être gardée sur cet appareil. Libérez de la place et réessayez.'));return false}}
+    for(const o of out)if(o.qr>0)doRestock(o.p,o.qr,o.c,'',false,0,(A.nob?'Arrivage sans bon':'Bon n° '+A.no.trim()+' · annoncé '+qtxt(o.qb,o.u)+', reçu '+qtxt(o.qr,o.u))+(A.four.trim()?' · '+A.four.trim():''));
+    const s=(seaGet()||{}).id,it=push({id,k:'arr',...(s?{s}:{}),four:A.four.trim(),no:A.nob?'':A.no.trim(),...(A.d&&!A.nob?{ph:1}:{}),...(A.nob?{why:A.why.trim()}:{}),lines:out.map(({p,...l})=>l)});
+    AR=null;const g=gaps(it).length;audit('stock','Arrivage enregistré : '+out.length+' article(s)'+(g?' · '+g+' écart(s) avec le bon':''));render();setTimeout(syncNow,300);toast(g?L('Arrivage enregistré. Écart signalé à l’administrateur sur')+' '+g+' '+L(g>1?'articles':'article')+'.':L('Arrivage enregistré : le stock est à jour.'))},'Enregistrer l’arrivage',true);
+  const a=$('#arQ');if(a&&!AR.lines.length&&!matchMedia('(pointer:coarse)').matches)a.focus()}
+const arrPh=()=>`${AR.d?`<img src="${AR.d}" alt="${T('Photo du bon')}">`:''}<label class="btn ${AR.d?'':'main'}" for="arFile">${ic('scan')}${T(AR.d?'Reprendre la photo':'Photographier le bon')}</label><input type="file" id="arFile" class="vh-in" accept="image/*" capture="environment">`;
+
+/* ---------- comptage : la quantité attendue n'est pas montrée, l'écart part chez l'administrateur ---------- */
+function cntForm(){const L2=P.list.slice().sort((a,b)=>(a.cat||'').localeCompare(b.cat||'','fr')||a.name.localeCompare(b.name,'fr'));if(!L2.length){toast(L('Le catalogue est vide.'));return}const TH={};
+  modal('Compter le stock',`<p class="mute">${T('Comptez ce qu’il y a réellement en rayon et en réserve. Laissez vide un article non compté. Le résultat est envoyé à l’administrateur : c’est lui qui corrige le stock.')}</p><div class="search">${SEARCH}<input id="cnQ" type="search" placeholder="${T('Chercher un article…')}" aria-label="${T('Chercher un article')}" autocomplete="off"></div>
+  <div class="invl" id="cnL" style="margin-top:12px">${L2.map(p=>`<div class="row" data-n="${esc(p.id)}">${pav(p)}<div class="grow"><b>${esc(p.name)}</b><small>${esc(p.unit||'')}</small></div><input name="i_${esc(p.id)}" type="text" inputmode="decimal" data-cn="${esc(p.id)}" aria-label="${T('Quantité comptée pour')} ${esc(p.name)}" style="width:96px"></div>`).join('')}</div>${field('note','Remarque (facultatif)','','text','maxlength="300"')}`,
+  v=>{const lines=[];for(const p of P.list){const r=v['i_'+p.id];if(r===''||r==null)continue;lines.push({pid:p.id,name:p.name,u:p.unit||'',q:qround(parseQ(r),p.unit),th:TH[p.id]!=null?TH[p.id]:r4(p.qty)})}
+    if(!lines.length){toast(L('Comptez au moins un article.'));return false}const s=seaAdd('cnt');push({k:'cnt',...(s?{s}:{}),note:v.note.trim(),lines});render();setTimeout(syncNow,300);toast(L('Comptage envoyé à l’administrateur.'))},'Envoyer le comptage',true);
+  /* la quantité attendue est relevée au moment où l'article est compté : une vente faite pendant le comptage ne crée pas de faux écart */
+  $('#cnL').addEventListener('input',e=>{const id=e.target.dataset.cn,p=id&&prod(id);if(p)TH[id]=r4(p.qty)});
+  $('#cnQ').addEventListener('input',e=>{const v=e.target.value;document.querySelectorAll('#cnL .row').forEach(r=>{const p=prod(r.dataset.n);r.hidden=!!v.trim()&&!(p&&matchQ(p,v))})})}
+
+/* ---------- administrateur : à vérifier, journal ---------- */
+const KT={sea:['📋','Bilan de séance'],arr:['📦','Arrivage'],cnt:['🔢','Comptage']};
+const stTag=x=>x.rv?`<span class="tag ${x.rv.st==='ok'?'ok':'out'}">${T(x.rv.st==='ok'?'Validé':'Erreur signalée')}</span>`:need(x)?`<span class="tag low">${T('À vérifier')}</span>`:`<span class="tag ok">${T('Conforme')}</span>`;
+const subOf=x=>x.k==='sea'?seaTxt(x.n):x.k==='cnt'?arr(x.lines).length+' '+L('article'+(arr(x.lines).length>1?'s':'')+' compté'+(arr(x.lines).length>1?'s':'')):[x.no?L('Bon n°')+' '+x.no:L('sans bon'),x.four,gaps(x).length?gaps(x).length+' '+L('écart'+(gaps(x).length>1?'s':'')):''].filter(Boolean).join(' · ');
+const itRow=x=>`<button type="button" class="row ctl-r" data-ctl="see" data-id="${esc(x.id)}"><span class="ctl-i" aria-hidden="true">${KT[x.k][0]}</span><span class="grow"><b>${T(KT[x.k][1])} · ${esc(x.u||'?')}</b><small>${esc(dstr(x.t))} · ${esc(subOf(x))}</small></span>${stTag(x)}</button>`;
+let JR={tab:'todo',list:[],next:null,f:{},busy:0,err:''};
+function open(tab){if(!isAdm())return;JR.tab=typeof tab==='string'&&tab?tab:'todo';const n=pend().length;
+  modal('Contrôle du stock',`<div class="seg" role="group"><button type="button" data-ctl="tab" data-v="todo" aria-pressed="${JR.tab==='todo'}">${T('À vérifier')}${n?' ('+n+')':''}</button><button type="button" data-ctl="tab" data-v="jr" aria-pressed="${JR.tab==='jr'}">${T('Journal')}</button><button type="button" data-ctl="tab" data-v="all" aria-pressed="${JR.tab==='all'}">${T('Déjà vus')}</button></div><div id="ctlB"></div>`,null,'',true);paint();if(JR.tab==='jr')jload(true)}
+function paint(){const b=$('#ctlB');if(!b)return;
+  if(JR.tab==='todo'){const l=pend();b.innerHTML=l.length?`<div class="aud">${l.map(itRow).join('')}</div>`:`<div class="card"><b>✓ ${T('Rien à vérifier')}</b><p class="mute" style="margin:4px 0 0">${T('Les bilans, les comptages et les arrivages avec un écart ou sans photo du bon arrivent ici.')}</p></div>`;return}
+  if(JR.tab==='all'){const l=arr(CT.list).filter(x=>!need(x)).sort((x,y)=>y.t-x.t).slice(0,150);b.innerHTML=l.length?`<div class="aud">${l.map(itRow).join('')}</div>`:`<p class="mute">${T('Rien pour l’instant.')}</p>`;return}
+  const us=shopTeam();
+  b.innerHTML=`<p class="mute">${T('Gardé sur le serveur : personne ne peut modifier ni effacer une ligne, même vous. Les ventes sont dans vos reçus.')}</p><div class="two"><div><label for="jrU">${T('Personne')}</label><select id="jrU"><option value="">${T('Tout le monde')}</option>${us.map(u=>`<option value="${esc(u.id)}" ${JR.f.uid===u.id?'selected':''}>${esc(u.name)}</option>`).join('')}</select></div><div><label for="jrK">${T('Type')}</label><select id="jrK">${[['','Tout'],['creation,modif,suppr,srv,bulk','Articles et prix'],['entree,arr,sortie,transfert,ajust,inventaire,cnt','Stock'],['srv,bulk','Changements non déclarés'],['act','Équipe et caisse'],['sea,rv','Bilans et validations']].map(([v,l])=>`<option value="${v}" ${(JR.f.k||'')===v?'selected':''}>${T(l)}</option>`).join('')}</select></div></div>
+  <div class="aud" style="margin-top:10px;max-height:none">${JR.list.map(jRow).join('')||`<p class="mute" style="padding:12px">${JR.busy?T('Chargement…'):JR.err?esc(JR.err):T('Aucune ligne.')}</p>`}</div>
+  <div class="actions">${JR.next!=null&&JR.list.length?`<button type="button" class="btn" data-ctl="more" ${JR.busy?'disabled':''}>${T(JR.busy?'Chargement…':'Voir plus ancien')}</button>`:''}<button type="button" class="btn" data-ctl="csv">${ic('doc')}${T('Exporter en tableur (CSV)')}</button></div>`}
+const jcall=o=>{if(!shop.sk)return Promise.reject({code:'nosk'});return syncCall({k:shop.sk,op:'jr',...o})};
+const jerr=e=>e.code==='nosk'?L('Activez la synchronisation : le journal est gardé sur le serveur.'):!navigator.onLine?L('Pas d’internet : le journal se lit en ligne.'):L('Lecture impossible pour l’instant, réessayez.');
+async function jload(first){if(JR.busy&&!first)return;const tk=JR.tk=(JR.tk||0)+1;JR.busy=1;JR.err='';if(first){JR.list=[];JR.next=null}paint();
+  try{const j=await jcall({n:60,f:JR.f,...(first?{}:{before:JR.next})});if(tk!==JR.tk)return;JR.list=JR.list.concat(arr(j.list));JR.next=j.next}catch(e){if(tk!==JR.tk)return;JR.err=jerr(e);if(!first)toast(JR.err)}JR.busy=0;if(JR.tab==='jr')paint()}
+const BK={first:'Catalogue envoyé pour la première fois',old:'Anciens mouvements revenus (sauvegarde remise)',new:'Articles ajoutés en une fois',del:'Articles supprimés en une fois',mod:'Fiches changées en une fois',sa:'Boutique remise à un état antérieur par le service Cauriva'};
+/* titre et détail d'une ligne, en texte simple (écran et tableur) */
+function jTxt(e){const u=e.un||'',Q=n=>qtxt(n,u)+(u?' '+u:'');
+  switch(e.k){
+    case'creation':return[L('Article créé')+' : '+e.n,[L('stock de départ')+' '+Q(e.q||0),e.p!=null?L('vente')+' '+fmt(e.p):'',e.c!=null?L('achat')+' '+fmt(e.c):'',e.note==='Stock de départ'?'':e.note]];
+    case'modif':return[L('Fiche modifiée')+' : '+e.n,[fsTxt(e.fs),e.note]];
+    case'suppr':return[L('Article supprimé')+' : '+e.n,[L('stock')+' '+Q(Math.abs(e.q||0)),e.p!=null?fmt(e.p):'']];
+    case'srv':return[L(e.op==='new'?'Article apparu sans être déclaré':e.op==='del'?'Article disparu sans être déclaré':'Changement non déclaré')+' : '+e.n,[e.fs?fsTxt(e.fs):L('stock')+' '+Q(e.q||0)+(e.p?' · '+fmt(e.p):'')]];
+    case'bulk':return[L(BK[e.what]||'Changement en une fois')+(e.nb?' ('+e.nb+')':''),[e.ex]];
+    case'act':return[e.d||'',[]];
+    case'sea':return[L('Bilan de séance envoyé'),[(e.nb||0)+' '+L('enregistrement(s)'),e.note]];
+    case'arr':return[L('Arrivage')+' · '+(e.no?L('Bon n°')+' '+e.no:L('sans bon')),[e.four,e.gap?e.gap+' '+L('écart(s) avec le bon'):L('conforme au bon'),e.why,...arr(e.ls).filter(l=>!e.gap||l[1]!==l[2]).slice(0,12).map(l=>l[0]+' : '+L('bon')+' '+qtxt(l[1],'')+', '+L('reçu')+' '+qtxt(l[2],''))]];
+    case'cnt':return[L('Comptage envoyé'),arr(e.ls).slice(0,12).map(l=>l[0]+' : '+L('compté')+' '+qtxt(l[2],'')+' / '+L('attendu')+' '+qtxt(l[1],'')).concat(e.note||'')];
+    case'rv':return[L(KT[e.of]?KT[e.of][1]:'Contrôle')+' '+L('de')+' '+(e.who2||'?')+' : '+L(e.st==='ok'?'validé':'erreur signalée'),[e.ap?L('stock corrigé'):'',e.note]];
+    default:return[L(MVL[e.k]||e.k)+' : '+(e.n||'')+(e.q?' ('+(e.q>0?'+':'−')+Q(Math.abs(e.q))+')':''),[e.note]]}}
+const whoT=e=>(e.u||L('Personne non indiquée'))+(e.kn?' · '+L('avec le code de')+' '+e.kn:e.dk==='g'?' · '+L('son code personnel'):e.dk==='v'?' · '+L('code vendeur'):e.dk==='a'?' · '+L('code administrateur'):'');
+const late=e=>e.t-e.at>5*6e4;
+function jRow(e){const[t,d]=jTxt(e),bad=e.k==='srv'||e.k==='suppr'||(e.k==='bulk'&&e.what!=='first')||(e.k==='arr'&&(e.gap||!e.ph))||e.kn;
+  return`<div class="row${bad?' ctl-bad':''}"><div class="grow"><b data-notr>${esc(t)}</b>${d.filter(Boolean).length?`<small data-notr>${esc(d.filter(Boolean).join(' · '))}</small>`:''}<small data-notr>${esc(whoT(e))}${late(e)?' · '+esc(L('reçu par le serveur le')+' '+dstr(e.t)):''}</small></div><span class="a-t">${esc(dstr(e.at))}</span></div>`}
+async function csv(){const rows=[['Heure de l’action','Reçu par le serveur','Personne','Appareil','Action','Détail'].map(L)];let b=null;toast(L('Préparation du fichier…'));
+  try{for(let i=0;i<100;i++){const j=await jcall({n:200,f:JR.f,...(b==null?{}:{before:b})});for(const e of arr(j.list)){const[t,d]=jTxt(e);rows.push([new Date(e.at).toLocaleString(LOC()),new Date(e.t).toLocaleString(LOC()),e.u||'',whoT(e).split(' · ').slice(1).join(' · '),t,d.filter(Boolean).join(' · ')])}b=j.next;if(b==null)break}}catch(e){toast(jerr(e));return}
+  /* une cellule qui commence par = + - @ serait lue comme une formule par le tableur */
+  const c=v=>{v=String(v??'');if(/^[=+\-@\t]/.test(v))v="'"+v;return'"'+v.replace(/"/g,'""')+'"'},a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(c).join(';')).join('\n')],{type:'text/csv'}));a.download='journal-'+(shop.name||'boutique').replace(/\W+/g,'-')+'.csv';document.body.appendChild(a);a.click();a.remove()}
+
+async function see(id){const x=arr(CT.list).find(z=>z.id===id);if(!x)return;const adm=isAdm();let h='';
+  if(x.k==='sea')h=`<div class="card"><b>${esc(seaTxt(x.n))}</b><small class="mute" style="display:block">${esc(dstr(x.t0||x.t))} → ${esc(tm(x.t))}${x.auto?' · '+T('fermé automatiquement'):''}</small></div>${adm?`<h2 style="margin:14px 0 6px">${T('Tout ce qui a été enregistré')}</h2><div class="aud" id="seaL"><p class="mute" style="padding:12px">${T('Chargement…')}</p></div>`:''}`;
+  if(x.k==='arr')h=`<div class="card"><b>${esc(x.no?L('Bon n°')+' '+x.no:L('sans bon'))}</b><small class="mute" style="display:block">${esc([x.four,x.why].filter(Boolean).join(' · '))}</small></div>${x.ph?`<div class="ctl-ph" id="arrP"><p class="mute">${T('Chargement…')}</p></div>`:''}<div class="aud">${arr(x.lines).map(l=>{const g=r4(l.qr-l.qb);return`<div class="row${g?' ctl-bad':''}"><div class="grow"><b>${esc(l.name)}</b><small>${T('Sur le bon')} : ${q(l.qb,l.u)} · ${T('Reçu')} : ${q(l.qr,l.u)}${seeCost()?' · '+esc(fmt(l.c)):''}</small></div><b class="num ${g?'neg':'pos'}">${g?esc(df(g)):'✓'}</b></div>`}).join('')}</div>`;
+  if(x.k==='cnt'){const ds=arr(x.lines).map(l=>({...l,d:l.th==null?0:r4(l.q-l.th),v:l.th==null?0:r4(l.q-l.th)*((prod(l.pid)||{}).cost||0)}));const tot=sum(ds,'v');
+    h=`${adm?`<div class="card"><small class="mute">${T('Écart total au prix d’achat')}</small><b class="${tot<0?'neg':''}" style="display:block;font-size:24px">${tot>0?'+':''}${fmt(tot)}</b></div>`:''}<div class="aud">${ds.map(l=>`<div class="row${adm&&l.d?' ctl-bad':''}"><div class="grow"><b>${esc(l.name)}</b><small>${T('Compté')} : ${q(l.q,l.u)}${adm&&l.th!=null?' · '+T('Attendu')+' : '+q(l.th,l.u):''}</small></div>${adm?`<b class="num ${l.d<0?'neg':'pos'}">${l.d?esc(df(l.d)):'✓'}</b>`:''}</div>`).join('')}</div>`}
+  const fix=x.k==='cnt'&&adm&&!(x.rv&&x.rv.ap)&&arr(x.lines).some(l=>l.th!=null&&r4(l.q-l.th)&&prod(l.pid));
+  modal(L(KT[x.k][1])+' · '+(x.u||''),`<p class="mute">${esc(dstr(x.t))} ${stTag(x)}</p>${x.note?`<div class="lot-note"><b>${T('Message')} :</b> ${esc(x.note)}</div>`:''}${h}
+  ${x.rv?`<div class="card" style="margin-top:12px"><b>${T(x.rv.st==='ok'?'Validé':'Erreur signalée')}</b><small class="mute" style="display:block">${esc(x.rv.by||'')} · ${esc(dstr(x.rv.t))}${x.rv.ap?' · '+T('stock corrigé'):''}</small>${x.rv.note?`<p style="margin:6px 0 0">${esc(x.rv.note)}</p>`:''}</div>`:''}
+  ${adm?`<label for="rvN" style="margin-top:12px">${T('Message pour cette personne (obligatoire pour signaler une erreur)')}</label><input id="rvN" maxlength="300" autocomplete="off"><div class="actions ctl-a">${fix?`<button type="button" class="btn main" data-ctl="fix" data-id="${esc(id)}">${T('Corriger le stock avec ce comptage')}</button>`:''}<button type="button" class="btn ${fix?'':'main'}" data-ctl="ok" data-id="${esc(id)}">✓ ${T(fix?'Valider sans corriger':'Valider')}</button><button type="button" class="btn red" data-ctl="ko" data-id="${esc(id)}">${T('Signaler une erreur')}</button></div>`:''}`,null,'',true);
+  if(x.k==='arr'&&x.ph){const put=(d,m)=>{const b=$('#arrP');if(!b)return;b.innerHTML=d?'':`<p class="mute">${esc(m)}</p>`;if(d){const i=new Image();i.alt=L('Photo du bon');i.src=d;b.appendChild(i)}};
+    let d='';try{const l=await dbo('readonly',s=>s.get(id));d=l&&l.d||''}catch(e){}if(d)put(d);else try{const j=await syncCall({k:shop.sk,op:'phg',id});put(j.d,L('Photo pas encore envoyée par son téléphone.'))}catch(e){put('',L('Photo visible avec internet.'))}}
+  if(x.k==='sea'&&adm){let out=[],b=null,m='';try{do{const j=await jcall({n:200,f:{s:id,since:(x.t0||x.t)-2*864e5},...(b==null?{}:{before:b})});out=out.concat(arr(j.list));b=j.next}while(b!=null&&out.length<1000)}catch(e){m=jerr(e)}
+    const el=$('#seaL');if(el)el.innerHTML=out.filter(e=>e.k!=='sea').map(jRow).join('')||`<p class="mute" style="padding:12px">${esc(m||L('Aucune ligne.'))}</p>`}}
+function review(id,st,ap){const x=arr(CT.list).find(z=>z.id===id);if(!x||!isAdm())return;const note=(($('#rvN')||{}).value||'').trim();if(st==='err'&&note.length<3){toast(L('Écrivez ce qui ne va pas.'));$('#rvN')&&$('#rvN').focus();return}
+  if(ap){if(x.rv&&x.rv.ap)return;let n=0;for(const l of arr(x.lines)){const p=prod(l.pid),d=l.th==null?0:r4(l.q-l.th);if(!p||!d)continue;p.qty=r4(p.qty+d);logMv(p.id,'inventaire',d,'Comptage de '+(x.u||'?')+' : compté '+qtxt(l.q,l.u)+', attendu '+qtxt(l.th,l.u));n++}save(K('products'));toast(L('Stock corrigé :')+' '+n+' '+L(n>1?'articles':'article')+'.')}
+  x.rv={st,by:user.name,t:Date.now(),...(note?{note}:{}),...(ap||(x.rv&&x.rv.ap)?{ap:1}:{})};saveC();if(!ap)toast(L(st==='ok'?'Validé.':'Erreur signalée : la personne la verra sur son téléphone.'));render();setTimeout(syncNow,300);open('todo')}
+
+/* ---------- ce que voit chacun dans les pages ---------- */
+function banner(){if(!shop||!user)return'';
+  if(isAdm()){const l=pend(),n=l.length;if(!n)return'';const g=l.filter(x=>x.k==='arr').length;return`<button type="button" class="card ctl-ban" data-ctl="open"><span class="ctl-i" aria-hidden="true">${g?'⚠️':'📋'}</span><span class="grow"><b>${n} ${T(n>1?'contrôles de stock à vérifier':'contrôle de stock à vérifier')}</b><small>${esc([...new Set(l.map(x=>x.u).filter(Boolean))].slice(0,3).join(', '))}</small></span><span aria-hidden="true">›</span></button>`}
+  if(isGs(user)&&!isGest())return`<div class="lic warn" role="alert">${ic('lock')}<div class="grow"><b>${T('Reliez ce téléphone avec votre code personnel')}</b><small>${T('Demandez votre code à l’administrateur, déconnectez-vous, puis touchez « Rejoindre une boutique avec un code ».')}</small></div></div>`;
+  const o=seaGet(),er=arr(CT.list).filter(x=>x.uid===user.id&&x.rv&&x.rv.st==='err'&&x.rv.t>+lsJ('bf:rvs:'+shop.id+user.id,0));
+  return(er.length?`<button type="button" class="card ctl-ban ctl-bad" data-ctl="mine"><span class="ctl-i" aria-hidden="true">⚠️</span><span class="grow"><b>${T('L’administrateur a signalé une erreur')}</b><small>${esc(er[er.length-1].rv.note||'')}</small></span><span aria-hidden="true">›</span></button>`:'')
+   +(o&&seaTot(o.n)?`<div class="card ctl-ban"><span class="ctl-i" aria-hidden="true">📋</span><span class="grow"><b>${T('Séance en cours')}</b><small>${esc(seaTxt(o.n))}</small></span><button type="button" class="btn sm main" data-ctl="end">${T('Terminer')}</button></div>`:'')}
+function mineList(){const l=arr(CT.list).filter(x=>x.uid===user.id).sort((a,b)=>b.t-a.t).slice(0,60);lsS('bf:rvs:'+shop.id+user.id,Date.now());modal('Mes envois',l.length?`<div class="aud">${l.map(x=>itRow(x)).join('')}</div>`:`<p class="mute">${T('Rien pour l’instant.')}</p>`,null,'',true);render()}
+const mine=()=>`<div class="actions" style="justify-content:flex-start;margin:10px 0 0">${isGest()?`<button type="button" class="btn main" data-ctl="arr">${ic('box')}${T('Arrivage')}</button>`:''}<button type="button" class="btn" data-ctl="cnt">${ic('doc')}${T('Compter le stock')}</button><button type="button" class="btn" data-ctl="mine">${ic('hist')}${T('Mes envois')}</button></div>`;
+const menu=()=>isAdm()?`<button data-ctl="open">${ic('box')}${T('Contrôle du stock')}${pend().length?` <span class="tag low">${pend().length}</span>`:''}</button>`:'';
+const tools=()=>isAdm()?`<button type="button" class="btn" data-ctl="arr">${ic('box')}${T('Arrivage avec bon')}</button><button type="button" class="btn" data-ctl="open">${ic('hist')}${T('Contrôle du stock')}</button>`:isGest()?`<button type="button" class="btn main" data-ctl="arr">${ic('box')}${T('Arrivage')}</button>`:'';
+
+/* ---------- touches ---------- */
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ctl]');if(!b||!shop||!user||stage!=='app')return;const a=b.dataset.ctl,id=b.dataset.id,v=b.dataset.v;e.preventDefault();
+  if(ro()&&['arr','cnt','end','ok','ko','fix','gadd','gnew'].includes(a)){toast(roMsg());return}
+  if(b.closest('#drawer'))closeDrawer();
+  switch(a){case'gadd':gadd();break;case'gcode':gcode(id);break;case'gnew':confirmBtn(b,L('L’ancien code ne marchera plus : confirmer ?'),()=>gnew(id));break;
+    case'open':open();break;case'tab':open(v);break;case'more':jload();break;case'csv':csv();break;case'see':see(id);break;
+    case'ok':review(id,'ok');break;case'ko':review(id,'err');break;case'fix':review(id,'ok',true);break;
+    case'end':seaAsk();break;case'mine':mineList();break;case'cnt':cntForm();break;case'arr':arrForm();break;
+    case'arp':{const p=prod(id);if(p){AR.lines.push({pid:id,qb:'',qr:'',c:String(p.cost||'')});$('#arQ').value='';arrFind('');$('#arL').innerHTML=arrLines();const i=$(`#arL [data-i="${AR.lines.length-1}"] input`);if(i)i.focus()}break}
+    case'arx':AR.lines.splice(+v,1);$('#arL').innerHTML=arrLines();break}});
+document.addEventListener('input',e=>{const t=e.target;if(!AR||!t.dataset)return;if(t.id==='arQ')arrFind(t.value);
+  if(t.dataset.arh){const k=t.dataset.arh;if(k==='nob'){AR.nob=t.checked;$('#arWhy').hidden=!t.checked}else AR[k]=t.value}
+  if(t.dataset.ar){const r=t.closest('.ctl-l'),l=AR.lines[+r.dataset.i];l[t.dataset.ar]=t.value;const d=document.createElement('div');d.innerHTML=arrRow(l,+r.dataset.i);const g=d.querySelector('.ctl-g'),o=r.querySelector('.ctl-g');o.className=g.className;o.textContent=g.textContent}});
+document.addEventListener('change',async e=>{const t=e.target;if(t.id==='jrU'||t.id==='jrK'){JR.f={...JR.f,[t.id==='jrU'?'uid':'k']:t.value};jload(true)}
+  if(t.id==='arFile'&&t.files&&t.files[0]&&AR){try{AR.d=await shrink(t.files[0])}catch(x){toast(L('Photo illisible : réessayez.'));return}const b=$('#arPh');if(b)b.innerHTML=arrPh()}});
+addEventListener('online',()=>setTimeout(()=>{gxRun();sent()},1500));
+addEventListener('hashchange',()=>{if(location.hash==='#controle'&&stage==='app'&&shop)enter()});
+{const s=document.createElement('style');s.textContent=`.ctl-ban{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:inherit;margin:0 0 12px;border-left:4px solid var(--brand)}button.ctl-ban{cursor:pointer}.ctl-ban small,.ctl-r small{display:block;color:var(--mute)}.ctl-i{font-size:22px;flex:none}
+.ctl-r{width:100%;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}.ctl-bad{box-shadow:inset 4px 0 0 var(--bad)}.ctl-ban.ctl-bad{border-left-color:var(--bad);box-shadow:var(--shadow)}
+.ctl-l{border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0 0}.ctl-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.ctl-3 label{margin:0;font-size:12.5px}.ctl-3 input{width:100%;margin-top:4px}.ctl-g{display:block;min-height:0;font-weight:700}.ctl-g.bad{color:var(--bad);margin-top:6px}
+.ctl-f{display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px}.ctl-f span:last-child{overflow-wrap:anywhere}
+@media(max-width:600px){.ctl-a{flex-direction:column}.ctl-a .btn{width:100%}}.ctl-ph{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}.ctl-ph img{max-width:100%;max-height:300px;border-radius:12px;border:1px solid var(--line)}.aud .row b{overflow-wrap:anywhere}`;document.head.appendChild(s)}
+return{gadd,gcode,gdel,arr:arrForm,cnt:cntForm,seaEnd,enter,sent,banner,mine,menu,tools,open}})();
+window.BFC=BFC;
+/* traductions */
+try{Object.assign(D,{'Gestionnaire de stock':'Stock manager','Gestionnaire':'Manager','Ajouter un gestionnaire de stock':'Add a stock manager','Contrôle du stock':'Stock control','Code personnel':'Personal code','Arrivage':'Delivery','Arrivage avec bon':'Delivery with note','Arrivage de marchandises':'Goods delivery','Compter':'Count','Compter le stock':'Count the stock','Mes envois':'My submissions',
+'À vérifier':'To check','Journal':'Log','Déjà vus':'Already seen','Validé':'Approved','Erreur signalée':'Error reported','Conforme':'Matches','Bilan de séance':'Session report','Comptage':'Count','Rien à vérifier':'Nothing to check','Les bilans, les comptages et les arrivages avec un écart ou sans photo du bon arrivent ici.':'Reports, counts and deliveries with a difference or without a photo of the note arrive here.',
+'Gardé sur le serveur : personne ne peut modifier ni effacer une ligne, même vous. Les ventes sont dans vos reçus.':'Kept on the server: nobody can change or delete a line, not even you. Sales are in your receipts.','Type':'Type','Tout':'All','Articles et prix':'Items and prices','Changements non déclarés':'Undeclared changes','Équipe et caisse':'Team and till','Bilans et validations':'Reports and approvals','Voir plus ancien':'Show older','Aucune ligne.':'No lines.',
+'Bon de livraison':'Delivery note','Numéro du bon ou de la facture':'Note or invoice number','Photographier le bon':'Take a photo of the note','Reprendre la photo':'Retake the photo','Je n’ai pas de bon':'I have no delivery note','Pourquoi ?':'Why?','L’administrateur sera prévenu.':'The administrator will be told.','Articles reçus':'Items received','Sur le bon':'On the note','Reçu, compté':'Received, counted','Reçu':'Received','Il manque':'Missing','En trop :':'Extra:','Enregistrer l’arrivage':'Save the delivery',
+'Séance en cours':'Session in progress','Terminer':'Finish','Terminer ma séance':'Finish my session','Envoyer le bilan':'Send the report','Envoyer le comptage':'Send the count','Tout ce qui a été enregistré':'Everything recorded','Valider':'Approve','Valider sans corriger':'Approve without correcting','Signaler une erreur':'Report an error','Corriger le stock avec ce comptage':'Correct the stock with this count','Compté':'Counted','Attendu':'Expected','Message':'Message',
+'contrôle de stock à vérifier':'stock check to review','contrôles de stock à vérifier':'stock checks to review','L’administrateur a signalé une erreur':'The administrator reported an error','Article créé':'Item created','Fiche modifiée':'Item edited','Article supprimé':'Item deleted','Changement non déclaré':'Undeclared change','quantité':'quantity','nom':'name','prix de vente':'selling price','prix d’achat':'purchase price',
+'Pour changer la quantité : arrivage, sortie ou comptage.':'To change the quantity: delivery, stock out or count.','article créé':'item(s) created','fiche modifiée':'item(s) edited','entrée de stock':'stock entry(ies)','sortie de stock':'stock exit(s)','comptage':'count(s)','sans bon':'no note','Bon n°':'Note no.','son code personnel':'own personal code','code administrateur':'administrator code','code vendeur':'seller code','avec le code de':'with the code of','reçu par le serveur le':'received by the server on'})}catch(e){}
 
 }
 </script>
