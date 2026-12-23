@@ -11,7 +11,7 @@ const t=(x,k)=>String(x==null?'':x).replace(/[\u0000-\u0008\u000b-\u001f]/g,' ')
 const PAYS=['Espèces','Mobile Money','MoMo Pay','Moov Money','Celtiis Cash','Chèque','Virement','Carte','Crédit client'];
 const TYPES=new Set(['panier','quantite','retirer','vider','encaisser','vente','stock','nouveau','prix','consulter','paiement','achat_credit','fournisseur','depense']);
 
-const SYSTEM=`Tu es l'assistant de caisse de Boutique Facile, une application de vente pour les petits commerces d'Afrique de l'Ouest.
+const SYSTEM=`Tu es l'assistant de caisse de Cauriva, une application de vente pour les petits commerces d'Afrique de l'Ouest.
 Le commerçant ou son vendeur te parle (souvent par dictée vocale : fautes de reconnaissance, français parlé, mots locaux, anglais, ou un mélange des deux langues dans la même phrase).
 Tu reçois l'état de la boutique (articles, panier en cours, chiffres) puis la demande. Tu traduis la demande en actions que l'application affichera. Tu ne valides jamais une vente : c'est toujours la personne qui touche « Valider ».
 

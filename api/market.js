@@ -73,13 +73,13 @@ const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,...(
   ...(o.ready?{ready:+o.ready}:{}),...(isO(o.rep)?{rep:{a:o.rep.a?1:0,p:o.rep.p?1:0}}:{}),
   ...(o.st==='nouvelle'&&isO(o.prop)&&Array.isArray(o.prop.items)?{prop:{t:+o.prop.t||0,n:s(o.prop.n,160),items:o.prop.items.filter(isO).map(i=>({name:s(i.name,80),qty:+i.qty||0,price:+i.price||0,unit:s(i.unit,20),was:s(i.was,80)})),sub:+o.prop.sub||0,total:(+o.prop.sub||0)+(+o.fee||0),ready:+o.prop.ready||0}}:{})});
 /* ---------- compte client (facultatif) : connexion par un code envoyé à l'adresse e-mail ---------- */
-const MAIL_KEY=process.env.BREVO_API_KEY||'',MAIL_FROM=process.env.MAIL_FROM||'',MAIL_NAME=process.env.MAIL_FROM_NAME||'Marché Boutique Facile';
+const MAIL_KEY=process.env.BREVO_API_KEY||'',MAIL_FROM=process.env.MAIL_FROM||'',MAIL_NAME=process.env.MAIL_FROM_NAME||'Cauriva';
 const mailOk=()=>!!(MAIL_KEY&&MAIL_FROM);
 const emailOf=x=>{const e=String(x||'').trim().toLowerCase().slice(0,120);return/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(e)?e:''};
 async function sendCode(to,code){const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':MAIL_KEY,'Content-Type':'application/json',accept:'application/json'},
   body:JSON.stringify({sender:{email:MAIL_FROM,name:MAIL_NAME},to:[{email:to}],subject:'Votre code de connexion : '+code,
-    htmlContent:`<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:20px;color:#1b1d2b"><h2 style="color:#4f5bd5">Marché Boutique Facile</h2><p>Voici votre code pour vous connecter :</p><p style="font-size:34px;font-weight:bold;letter-spacing:6px;color:#4f5bd5">${code}</p><p>Ce code est valable 15 minutes. Si vous n’avez rien demandé, ignorez ce message.</p></div>`,
-    textContent:'Marché Boutique Facile. Votre code de connexion : '+code+' (valable 15 minutes). Si vous n’avez rien demandé, ignorez ce message.'})});
+    htmlContent:`<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:20px;color:#1b1d2b"><h2 style="color:#4f5bd5">Cauriva</h2><p>Voici votre code pour vous connecter :</p><p style="font-size:34px;font-weight:bold;letter-spacing:6px;color:#4f5bd5">${code}</p><p>Ce code est valable 15 minutes. Si vous n’avez rien demandé, ignorez ce message.</p></div>`,
+    textContent:'Cauriva. Votre code de connexion : '+code+' (valable 15 minutes). Si vous n’avez rien demandé, ignorez ce message.'})});
   return r.ok}
 const uKey=e=>'bf:mku:'+L.sha('mail:'+e);
 async function sesUser(tk){if(!/^[0-9a-f]{48}$/.test(String(tk||'')))return null;const e=await L.kv1('GET','bf:mks:'+L.sha(tk));return e||null}
@@ -266,7 +266,7 @@ async function oprop(q,req,res){if(req.method!=='POST')return L.err(res,405,'met
 async function orep(q,req,res){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return L.err(res,403,'key');const ko=await L.keyOf(k);if(!ko)return L.err(res,403,'key');
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns);if(!sid||sid!==String(q.id||''))return L.err(res,403,'shop');const oid=String(q.o||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');
   const r=await PX.repGet(sid,oid);if(!r)return L.err(res,404,'rep');return L.ok(res,{rep:r})}
-/* frais de service Boutique Facile, figés sur la commande au moment où elle est passée (seulement si la commission ou la part livraison est allumée) :
+/* frais de service Cauriva, figés sur la commande au moment où elle est passée (seulement si la commission ou la part livraison est allumée) :
    c : % de commission sur les articles, ca : montant · d : % sur les frais de livraison, da : montant. Jamais sur les ventes en caisse. */
 function bfOf(sub,fee){const M=L.moneyNow(),b={};if(M.com.on&&M.com.pct>0){b.c=M.com.pct;b.ca=Math.round(sub*M.com.pct/100)}if(M.dlv.on&&M.dlv.pct>0&&fee>0){b.d=M.dlv.pct;b.da=Math.round(fee*M.dlv.pct/100)}return b.c||b.d?{bf:b}:{}}
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});

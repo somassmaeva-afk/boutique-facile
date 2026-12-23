@@ -1,4 +1,4 @@
-# Boutique Facile
+# Cauriva
 
 Ventes, stock, factures et bénéfices pour les commerces : une seule page web, installable sur téléphone, tablette et ordinateur, qui fonctionne aussi hors ligne.
 

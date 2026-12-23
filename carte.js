@@ -18,8 +18,8 @@ async function poster(o){try{if(document.fonts&&document.fonts.ready)await Promi
   const g=c.createLinearGradient(0,0,W,H);g.addColorStop(0,'#4f5bd5');g.addColorStop(1,'#7a4fd5');c.fillStyle=g;c.fillRect(0,0,W,H);
   c.globalAlpha=.10;c.fillStyle='#fff';c.beginPath();c.arc(W-80,150,260,0,7);c.fill();c.beginPath();c.arc(70,H-140,220,0,7);c.fill();c.globalAlpha=1;
   /* en-tête : logo et nom du Marché */
-  const logo=await load(o.logo||'/marche-192.png');if(logo){c.save();rr(c,60,64,104,104,26);c.clip();c.drawImage(logo,60,64,104,104);c.restore()}
-  c.fillStyle='#fff';c.textBaseline='middle';fit(c,o.brand||'Marché Boutique Facile',W-260,50,800,34);c.fillText(o.brand||'Marché Boutique Facile',190,118);
+  const logo=await load(o.logo||'/marche-192.png?v=2');if(logo){c.save();rr(c,60,64,104,104,26);c.clip();c.drawImage(logo,60,64,104,104);c.restore()}
+  c.fillStyle='#fff';c.textBaseline='middle';fit(c,o.brand||'Cauriva',W-260,50,800,34);c.fillText(o.brand||'Cauriva',190,118);
   /* carte blanche */
   const X=60,Y=220,CW=W-120,CH=1600,PH=760;c.save();c.shadowColor='rgba(10,12,40,.35)';c.shadowBlur=60;c.shadowOffsetY=24;rr(c,X,Y,CW,CH,48);c.fillStyle='#fff';c.fill();c.restore();
   /* photos : une grande, ou une mosaïque de 4 pour une boutique */

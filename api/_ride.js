@@ -101,7 +101,7 @@ async function dispatch(r){if(r.st!=='att'){await L.kv1('SREM','bf:ratt',r.id);r
     if(!n&&c.idle){const p=J(await L.kv1('HGET','bf:rpres',c.h));if(p&&p.t===c.x.t)await L.kv1('HSET','bf:rpres',c.h,JSON.stringify({...p,pu:0}));
       const f=await edit(r.id,x=>{if(x.st!=='att'||!x.offer||x.offer.k!==ok1)return'state';x.tried=[...new Set([...(x.tried||[]),c.h])];delete x.offer});await unoffer(c.h,r.id);return f.r?dispatch(f.r):await rGet(r.id)||e.r}}
   if(said)await toSuper(e.r,'⏱️ '+said+' n’a pas répondu','La course attend toujours un conducteur.');
-  if(ask){await toSuper(e.r,'🚨 Personne ne répond',(r.svc==='pers'?'Passager':'Colis')+' · '+(r.from.txt||'?')+' → '+(r.to.txt||'?')+' · '+money(r.price)+'. Choisissez un conducteur.');await toCli(r,'Nous cherchons encore','Boutique Facile cherche un conducteur pour vous.')}
+  if(ask){await toSuper(e.r,'🚨 Personne ne répond',(r.svc==='pers'?'Passager':'Colis')+' · '+(r.from.txt||'?')+' → '+(r.to.txt||'?')+' · '+money(r.price)+'. Choisissez un conducteur.');await toCli(r,'Nous cherchons encore','Cauriva cherche un conducteur pour vous.')}
   if(end)await toCli(r,'Aucun conducteur disponible','Personne n’a pu prendre votre course. Réessayez dans quelques minutes.');
   return e.r}
 /* frais de service : retenus dans le portefeuille du conducteur, seulement si le portefeuille est allumé */
@@ -235,7 +235,7 @@ async function admin(a,b,res){
     M.ride=o;await L.kv1('SET','bf:money',JSON.stringify(M));await L.money(true);return L.ok(res,{cfg:cfg()})}
   if(a==='sr_psub'){return await PU.addSub('super',b.sub,'bf:spush')?L.ok(res,{}):L.err(res,400,'sub')}
   if(a==='sr_adone'){const id=String(b.id||''),all=await L.kv1('LRANGE','bf:rsos','0','499')||[],i=all.findIndex(x=>(J(x)||{}).id===id);if(i<0)return L.err(res,404,'id');await L.kv1('LSET','bf:rsos',String(i),JSON.stringify({...J(all[i]),st:'regle',rt:Date.now()}));return L.ok(res,{})}
-  if(a==='sr_close'){const e=await edit(String(b.id||''),x=>{if(!OPEN.includes(x.st))return'state';x.st='ann';x.end=Date.now();x.can={by:'adm',why:s(b.why,160)||'Fermée par Boutique Facile'};step(x,'ann','Boutique Facile',x.can.why)});if(e.why)return L.err(res,409,e.why);await closeRide(e.r);await toCli(e.r,'Course fermée',e.r.can.why);return L.ok(res,{})}
+  if(a==='sr_close'){const e=await edit(String(b.id||''),x=>{if(!OPEN.includes(x.st))return'state';x.st='ann';x.end=Date.now();x.can={by:'adm',why:s(b.why,160)||'Fermée par Cauriva'};step(x,'ann','Cauriva',x.can.why)});if(e.why)return L.err(res,409,e.why);await closeRide(e.r);await toCli(e.r,'Course fermée',e.r.can.why);return L.ok(res,{})}
   const h=String(b.h||'');if(!HRE.test(h))return L.err(res,400,'h');const d=await drvGet(h),r=await indGet(h);if(!d||!r)return L.err(res,404,'drv');
   if(a==='sr_doc'){const f=String(b.f||'');if(!DOCS.includes(f))return L.err(res,400,'doc');return L.ok(res,{data:(f==='photo'?await L.kv1('GET','bf:cph:'+d.pid):await L.kv1('HGET','bf:rdoc:'+h,f))||''})}
   if(a==='sr_set'){const op=String(b.op||''),why=s(b.why,200);
@@ -263,9 +263,9 @@ async function assign(id,h){const r=await rGet(id);if(!r)return{why:'ride'};if(!
   if(!(await L.kv1('SET','bf:roff:'+h,id,'NX','EX',String(OFFER/1000+5)))&&await L.kv1('GET','bf:roff:'+h)!==id)return{why:'asked2'};
   const d=await drvGet(h),k=L.rnd(8),at=Date.now();let po='',pd=null;const e=await edit(id,x=>{po='';pd=null;if(!['att','acc','arr'].includes(x.st))return'state';if(x.offer&&x.offer.h!==h){po=x.offer.h;if(x.offer.adm)asgRes(x,po,'chg')}
     if(x.drv){if(x.drv.h===h)return'same';pd=x.drv;x.tried=[...new Set([...(x.tried||[]),pd.h])];x.code=String(L.crypto.randomInt(1000,10000));delete x.drv;delete x.want;delete x.how;x.again=Date.now()}
-    x.st='att';x.adm=Date.now();x.offer={h,pid:d.pid,name:shortName(c.name),t:Date.now(),k,adm:1};x.asg=[...(x.asg||[]),{t:at,h,name:c.name,...(pd?{from:pd.name}:{})}].slice(-20);step(x,'asg','Boutique Facile',c.name)});
+    x.st='att';x.adm=Date.now();x.offer={h,pid:d.pid,name:shortName(c.name),t:Date.now(),k,adm:1};x.asg=[...(x.asg||[]),{t:at,h,name:c.name,...(pd?{from:pd.name}:{})}].slice(-20);step(x,'asg','Cauriva',c.name)});
   if(!e.r){await unoffer(h,id);return e}await L.kv1('SADD','bf:ratt',id);if(po)await unoffer(po,id);
-  if(pd){await free(pd.h,id);await toDrv(pd.pid,{ttl:600,title:'Course confiée à un autre conducteur',body:'Boutique Facile a repris cette course.',tag:'o-'+id});await toCli(e.r,'Nous changeons votre conducteur','Boutique Facile en a choisi un autre pour vous.')}
-  await toDrv(d.pid,{ttl:OFFER/1000,of:id,rk:k,title:(r.svc==='pers'?'🧍 Passager':'📦 Colis')+' · '+money(r.price),body:'Boutique Facile vous a choisi. '+(r.from.txt||'Départ sur la carte')+' → '+(r.to.txt||'Arrivée sur la carte')+'. Répondez en 45 secondes.',tag:'o-'+id});
+  if(pd){await free(pd.h,id);await toDrv(pd.pid,{ttl:600,title:'Course confiée à un autre conducteur',body:'Cauriva a repris cette course.',tag:'o-'+id});await toCli(e.r,'Nous changeons votre conducteur','Cauriva en a choisi un autre pour vous.')}
+  await toDrv(d.pid,{ttl:OFFER/1000,of:id,rk:k,title:(r.svc==='pers'?'🧍 Passager':'📦 Colis')+' · '+money(r.price),body:'Cauriva vous a choisi. '+(r.from.txt||'Départ sur la carte')+' → '+(r.to.txt||'Arrivée sur la carte')+'. Répondez en 45 secondes.',tag:'o-'+id});
   return{r:e.r,t:at,name:c.name,old:pd?pd.name:''}}
 module.exports={api,admin,liveAll,cands,assign,many,get:rGet,sweep,cfg,presOf,pick,indOf,forget,changed,invite,near,allow,priceOf,dist,inZone};

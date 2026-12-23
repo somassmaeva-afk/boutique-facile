@@ -4,7 +4,7 @@
    bf:rhelp : commandes de boutique sans livreur · bf:rasg : ce que le Super admin a affecté */
 const L=require('./_lib.js'),PU=require('./_push.js'),RD=require('./_ride.js'),CW=require('./_cw.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x),s=(x,n)=>String(x==null?'':x).replace(/\s+/g,' ').trim().slice(0,n),J=x=>{try{return JSON.parse(x)}catch(e){return null}};
-const HRE=/^[0-9a-f]{64}$/,SRE=/^[\w-]{4,40}$/,BY='Boutique Facile';
+const HRE=/^[0-9a-f]{64}$/,SRE=/^[\w-]{4,40}$/,BY='Cauriva';
 const pt=g=>isO(g)&&isFinite(+g.lat)&&isFinite(+g.lng)&&(+g.lat||+g.lng)?{lat:+g.lat,lng:+g.lng}:null;
 /* une commande attend un livreur : à livrer, acceptée par la boutique, et aucun livreur n'a encore dit oui */
 const waits=o=>isO(o)&&o.mode==='livraison'&&['acceptee','prete'].includes(o.st)&&!(isO(o.cour)&&o.cour.ok);
