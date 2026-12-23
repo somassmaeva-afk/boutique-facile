@@ -9,7 +9,8 @@
      bf:mtk          application et rôles créés chez Cloudflare                    bf:mtu:<AAAAMM>  consommation : s secondes × personnes, rec, n, o:<adr>
    Variables Vercel : CLOUDFLARE_REALTIME_TOKEN (droit Realtime) ; compte : CLOUDFLARE_ACCOUNT_ID, sinon R2_ACCOUNT_ID.
    Réglages (bf:money, meet), tout est éteint au départ :
-     who : list (boutiques choisies) | paid (abonnement payant) | shops (toutes les boutiques) | all (et les personnes de Contacts)
+     apps : où l'on peut créer une réunion, chacune séparément : m Cauriva · p Cauriva Pro · l Cauriva Go · r Cauriva Réunion (toute personne qui a un compte)
+     who : dans Cauriva Pro, quelles boutiques : list (choisies) | paid (abonnement payant) | shops (toutes) ; all : ancien réglage, toutes les boutiques avec Cauriva et Cauriva Go
      max personnes · cmax personnes en conférence · dur minutes · sim réunions en même temps par créateur · cap minutes par mois pour tout le monde (0 = sans limite)
      conf, poll, board, grp, blur, files : outils gratuits · rec enregistrement · tr texte et résumé · cap2 sous-titres en direct (payants) */
 const L=require('./_lib.js'),PU=require('./_push.js');
@@ -17,12 +18,15 @@ const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n);
 const J=(x,d)=>{try{const v=JSON.parse(x);return v==null?d:v}catch(e){return d}};
 const hOf=a=>{const o={};for(let i=0;i<(a||[]).length;i+=2)o[a[i]]=a[i+1];return o};
-const DEF={on:false,who:'list',list:[],max:10,cmax:50,dur:60,sim:1,cap:10000,conf:true,poll:true,board:true,grp:true,blur:true,files:true,rec:false,tr:false,cap2:false};
+const DEF={on:false,apps:null,who:'list',list:[],max:10,cmax:50,dur:60,sim:1,cap:10000,conf:true,poll:true,board:true,grp:true,blur:true,files:true,rec:false,tr:false,cap2:false};
 const NUM={max:[2,100],cmax:[2,500],dur:[5,720],sim:[1,20],cap:[0,1e7]},BOOL=['on','conf','poll','board','grp','blur','files','rec','tr','cap2'];
-const cfg=()=>({...DEF,...(isO(L.moneyNow().meet)?L.moneyNow().meet:{})});
+const APPS=['m','p','l','r'];
+/* réglage d'avant les interrupteurs par application : Pro allumé, Cauriva et Cauriva Go seulement si c'était ouvert à tous */
+const full=c=>{const A=isO(c.apps)?c.apps:{m:c.who==='all',p:true,l:c.who==='all',r:false};c.apps={};for(const k of APPS)c.apps[k]=!!A[k];return c};
+const cfg=()=>full({...DEF,...(isO(L.moneyNow().meet)?L.moneyNow().meet:{})});
 const ABC='abcdefghjkmnpqrstuvwxyz23456789',CODE=/^[a-hjkmnp-z2-9]{10}$/,G=/^[0-9a-f]{32}$/;
 /* version de la page /reunion : une page plus ancienne propose de s'actualiser */
-const VR=10,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
+const VR=11,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
 const newCode=()=>{let c='';for(let i=0;i<10;i++)c+=ABC[L.crypto.randomInt(0,ABC.length)];return c};
 const codeOf=x=>{const c=String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');return CODE.test(c)?c:''};
 const pidOf=g=>G.test(String(g||''))?L.sha('mtg:'+g).slice(0,16):'';
@@ -57,10 +61,14 @@ async function room(M,sub){const C=cfg(),k=await kit(),ai=!sub&&M.tr==='1'&&C.tr
   const id=j.data&&j.data.id;if(!id)throw new Error('cf');return id}
 const shut=async id=>{const k=await kit();try{await cf('PATCH','/'+k.app+'/meetings/'+id,{status:'INACTIVE'});return true}catch(e){return e.cf===404}};
 /* ---------- qui peut créer une réunion ---------- */
-async function maker(b){let me=null;try{me=await require('./_msg.js').who(b)}catch(e){}if(!me)return null;const C=cfg();
+/* l'application d'où vient la demande ; une page plus ancienne ne le dit pas : code livreur → Cauriva Go, sinon Cauriva */
+const appOf=(b,me)=>['m','l','r'].includes(b.app)?b.app:me&&me.role==='c'?'l':'m';
+/* une réunion se crée avec un compte (numéro et code secret), même si la rubrique « Appels entre tous » est éteinte */
+const pers=b=>{const C=cfg();return!!(C.on&&['m','l','r'].includes(b.app)&&C.apps[b.app])};
+async function maker(b){let me=null;try{me=await require('./_msg.js').who(b)}catch(e){}if(b.ps&&!(me&&(me.p||me.role==='s'))&&pers(b)){const x=await require('./_pers.js').ofSes(b.ps);if(x&&x.on)me={...(me||{role:'p'}),p:x.pid}}if(!me)return null;const C=cfg();
   if(me.role==='s'&&me.sid){const r=await L.getShop(me.sid);if(!r||L.isRO(r))return{by:'s:'+me.sid,can:0};const paid=r.status==='active'&&!(r.exp&&Date.now()>r.exp)&&!!r.plan&&!['gratuit','essai'].includes(r.plan);
-    return{by:'s:'+me.sid,n:s(r.name,60),can:C.who==='all'||C.who==='shops'||(C.who==='paid'?paid:C.list.includes(me.sid))?1:0}}
-  if(me.p)return{by:'p:'+me.p,n:s(((await require('./_pers.js').cardOf(me.p))||{}).nm,60),can:C.who==='all'?1:0};
+    return{by:'s:'+me.sid,n:s(r.name,60),can:C.apps.p&&(C.who==='all'||C.who==='shops'||(C.who==='paid'?paid:C.list.includes(me.sid)))?1:0}}
+  if(me.p)return{by:'p:'+me.p,n:s(((await require('./_pers.js').cardOf(me.p))||{}).nm,60),ap:appOf(b,me),can:C.apps[appOf(b,me)]?1:0,why:'app'};
   return null}
 const pubM=(c,M)=>({c,t:M.t,n:M.n,at:+M.at||0,k:M.k||'g',tr:M.tr==='1'&&cfg().tr?1:0,on:+M.on||0,end:+M.end||0,ct:+M.ct||0});
 const capHit=async C=>C.cap>0&&(+(await L.kv1('HGET','bf:mtu:'+mon(),'s'))||0)>=C.cap*60;
@@ -80,15 +88,17 @@ const load=async(c,o={})=>{const k=K(c),r=await L.pipe([['HGETALL',k.m],['HGETAL
 const crew=(P,S)=>Object.keys(P).filter(p=>P[p].st==='w'?alive(S,p):P[p].st==='ok'&&alive(S,p)).map(p=>({p,n:P[p].n,st:P[p].st,r:P[p].r||'p',gr:P[p].gr||0})).slice(0,520);
 const toolsOf=(C,M)=>({poll:C.poll?1:0,board:C.board?1:0,grp:C.grp?1:0,blur:C.blur?1:0,files:C.files?1:0,rec:C.rec?1:0,cap:C.cap2?1:0,conf:M.k==='c'?1:0,tr:M.tr==='1'&&C.tr?1:0});
 async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
+  /* ce que la page doit savoir avant toute connexion */
+  if(a==='mt_app')return L.ok(res,{on:C.on?1:0,apps:C.on?C.apps:{}});
   /* ---------- mes réunions ---------- */
   if(a==='mt_me'||a==='mt_new'||a==='mt_del'){if(!C.on)return L.err(res,403,'off');const me=await maker(b);if(!me)return L.err(res,403,'who');
     if(a==='mt_me'){const ids=await L.kv1('ZREVRANGE','bf:mtl:'+me.by,'0','39')||[],H=ids.length?await L.pipe(ids.map(c=>['HGETALL',K(c).m])):[],list=[],old=[];ids.forEach((c,i)=>{const M=hOf(H[i]);if(M.by===me.by)list.push({...pubM(c,M),hk:M.hk});else old.push(c)});
-      if(old.length)await L.kv1('ZREM','bf:mtl:'+me.by,...old);return L.ok(res,{can:me.can&&ready()?1:0,why:!ready()?'key':me.can?'':'plan',n:me.n,lim:{max:C.max,cmax:C.cmax,dur:C.dur},conf:C.conf?1:0,tr:C.tr?1:0,list,now:Date.now()})}
+      if(old.length)await L.kv1('ZREM','bf:mtl:'+me.by,...old);return L.ok(res,{can:me.can&&ready()?1:0,why:!ready()?'key':me.can?'':me.why||'plan',n:me.n,lim:{max:C.max,cmax:C.cmax,dur:C.dur},conf:C.conf?1:0,tr:C.tr?1:0,list,now:Date.now()})}
     if(a==='mt_del'){const c=codeOf(b.r),D=c&&await load(c);if(!D||D.M.by!==me.by)return L.err(res,404,'room');if(D.M.cf&&!D.M.end)await close(c,D.M,'fin');await L.pipe([['ZREM','bf:mtl:'+me.by,c],['ZREM','bf:mtat',c],...(D.M.cf?[]:[['DEL',K(c).m,K(c).p,K(c).s]])]);return L.ok(res,{ok:1})}
-    if(!ready())return L.err(res,503,'key');if(!me.can)return L.err(res,403,'plan');if(await L.limited('mtn:'+me.by,40,86400))return L.err(res,429,'too_many');if(await capHit(C))return L.err(res,403,'cap');
+    if(!ready())return L.err(res,503,'key');if(!me.can)return L.err(res,403,me.why||'plan');if(await L.limited('mtn:'+me.by,40,86400))return L.err(res,429,'too_many');if(await capHit(C))return L.err(res,403,'cap');
     const c=newCode(),now=Date.now(),at=Math.round(+b.at||0),t=s(b.t,80)||'Réunion',hk=L.rnd(16),n=me.n||s(b.n,60)||'Organisateur',kk=b.kd==='c'&&C.conf?'c':'g';if(at&&(at<now-36e5||at>now+366*L.DAY))return L.err(res,400,'at');
     const ttl=String(Math.ceil(Math.max(0,at-now)/1000)+KEEP);
-    await L.pipe([['HSET',K(c).m,'t',t,'by',me.by,'n',n,'at',String(at||0),'ct',String(now),'k',kk,'lg',b.lg==='en'?'en':'fr','tr',b.tr&&C.tr?'1':'0','hk',hk],['EXPIRE',K(c).m,ttl],['ZADD','bf:mtl:'+me.by,String(at||now),c],['ZREMRANGEBYRANK','bf:mtl:'+me.by,'0','-101'],...(at>now+15*6e4?[['ZADD','bf:mtat',String(at),c]]:[])]);
+    await L.pipe([['HSET',K(c).m,'t',t,'by',me.by,'n',n,'at',String(at||0),'ct',String(now),'k',kk,'lg',b.lg==='en'?'en':'fr','tr',b.tr&&C.tr?'1':'0','hk',hk,'ap',me.ap||'p'],['EXPIRE',K(c).m,ttl],['ZADD','bf:mtl:'+me.by,String(at||now),c],['ZREMRANGEBYRANK','bf:mtl:'+me.by,'0','-101'],...(at>now+15*6e4?[['ZADD','bf:mtat',String(at),c]]:[])]);
     return L.ok(res,{...pubM(c,{t,n,at,k:kk,tr:b.tr?'1':'0',ct:now}),hk})}
   /* ---------- une réunion ---------- */
   const c=codeOf(b.r);if(!c)return L.err(res,404,'room');
@@ -171,10 +181,10 @@ async function sweep(){const now=Date.now();if(!(await L.kv1('SET','bf:mtsw','1'
   for(const c of live.slice(0,200)){try{const D=await load(c);if(!D){await L.kv1('ZREM','bf:mtlive',c);continue}if(!ready())break;if(D.M.end||!C.on)await close(c,D.M,'off');else if(!(await idle(c,D.M,D.S))&&now>+D.M.on+C.dur*6e4)await close(c,D.M,'time')}catch(e){console.error('reunion',e&&e.message)}}
   if(process.env.VERCEL_ENV&&process.env.VERCEL_ENV!=='production')return;
   const soon=await L.kv1('ZRANGEBYSCORE','bf:mtat','-inf',String(now+10*6e4))||[];for(const c of soon.slice(0,100)){if(!+(await L.kv1('ZREM','bf:mtat',c))||!C.on)continue;const M=hOf(await L.kv1('HGETALL',K(c).m));if(!M.by||M.end||+M.at<now-9e5)continue;
-    const m={title:'🎥 '+M.t,body:'Votre réunion commence dans quelques minutes. Touchez pour ouvrir la salle.',tag:'mt-'+c,kind:'cli',...(M.by[0]==='s'?{url:'/pro#bfr='+c}:require('./_pers.js').url('#bfr='+c))};try{await PU.pushTo(M.by.slice(2),m,M.by[0]==='s'?'bf:spush':'bf:mpush')}catch(e){}}}
+    const m={title:'🎥 '+M.t,body:'Votre réunion commence dans quelques minutes. Touchez pour ouvrir la salle.',tag:'mt-'+c,kind:'cli',...(M.by[0]==='s'?{url:'/pro#bfr='+c}:M.ap==='r'?{url:'/reunion?r='+c}:require('./_pers.js').url('#bfr='+c))};try{await PU.pushTo(M.by.slice(2),m,M.by[0]==='s'?'bf:spush':'bf:mpush')}catch(e){}}}
 /* ---------- super administrateur ---------- */
 async function admin(a,b,res){
-  if(a==='mt_get'||a==='mt_set'){if(a==='mt_set'){const M0=J(await L.kv1('GET','bf:money'),{}),c={...DEF,...(isO(M0.meet)?M0.meet:{})};for(const k of BOOL)if(b[k]!=null)c[k]=!!b[k];for(const k in NUM)if(b[k]!=null&&isFinite(+b[k]))c[k]=Math.max(NUM[k][0],Math.min(NUM[k][1],Math.round(+b[k])));
+  if(a==='mt_get'||a==='mt_set'){if(a==='mt_set'){const M0=J(await L.kv1('GET','bf:money'),{}),c=full({...DEF,...(isO(M0.meet)?M0.meet:{})});if(isO(b.apps))for(const k of APPS)if(b.apps[k]!=null)c.apps[k]=!!b.apps[k];for(const k of BOOL)if(b[k]!=null)c[k]=!!b[k];for(const k in NUM)if(b[k]!=null&&isFinite(+b[k]))c[k]=Math.max(NUM[k][0],Math.min(NUM[k][1],Math.round(+b[k])));
       if(['list','paid','shops','all'].includes(b.who))c.who=b.who;if(Array.isArray(b.list))c.list=[...new Set(b.list.map(String).filter(x=>/^[\w-]{4,40}$/.test(x)))].slice(0,500);M0.meet=c;await L.kv1('SET','bf:money',JSON.stringify(M0))}await L.money(true);
     if(a==='mt_set'&&b.on===false){await L.kv1('DEL','bf:mtsw');if(ready())await sweep()}
     const U=hOf(await L.kv1('HGETALL','bf:mtu:'+mon())),ids=await L.kv1('ZREVRANGE','bf:mtlive','0','49')||[],live=[];for(const c of ids){const D=await load(c);if(D&&D.M.on&&!D.M.end)live.push({c,t:D.M.t,n:D.M.n,on:+D.M.on,k:D.M.k,rec:D.M.rec?1:0,p:crew(D.P,D.S).filter(x=>x.st==='ok').length})}
@@ -184,6 +194,6 @@ async function admin(a,b,res){
     catch(e){if(e.cf===404)await L.kv1('DEL','bf:mtk');return L.ok(res,{ok:0,why:e.cf===401||e.cf===403?'right':'cf',st:e.cf||0,msg:e.msg||''})}finally{if(id)await shut(id).catch(()=>{})}}
   if(a==='mt_stop'){const c=codeOf(b.r),D=c&&await load(c);if(!D)return L.err(res,404,'room');await close(c,D.M,'off');return L.ok(res,{ok:1})}
   return L.err(res,400,'action')}
-/* ce que les applications doivent savoir : bouton « Réunions » caché (0), pour les boutiques (1), pour tout le monde (2) */
-const flag=sid=>{const C=cfg();return!C.on?0:C.who==='all'?2:C.who==='list'?(sid&&C.list.includes(sid)?1:0):sid?1:0};
-module.exports={act,admin,cfg,flag,sweep,lines};
+/* ce que les applications doivent savoir : bouton « Réunions » caché (0), pour cette boutique (1), pour toute personne (2) */
+const flag=(sid,app)=>{const C=cfg();return!C.on?0:sid?(C.apps.p&&(C.who!=='list'||C.list.includes(sid))?1:0):C.apps[app]?2:0};
+module.exports={act,admin,cfg,flag,appOf,pers,sweep,lines};

@@ -1,5 +1,5 @@
 /* Boutique Facile · © 2026 MESMIN — Tous droits réservés. Hors ligne : l'application reste disponible sans internet. */
-const V='bf-v97',CORE=['/','/manifest.webmanifest','/icon-192.png?v=2','/icon-512.png?v=2'];
+const V='bf-v98',CORE=['/','/manifest.webmanifest','/icon-192.png?v=2','/icon-512.png?v=2'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(CORE)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request;if(r.method!=='GET')return;const u=new URL(r.url);
@@ -30,7 +30,7 @@ async function ring(d,show){const rg=d.call||d.of+d.rk;if(RING.has(rg))return;RI
     (await mine()).forEach(n=>n.close())}finally{RING.delete(rg)}}
 self.addEventListener('notificationclose',e=>{const d=e.notification.data||{};if(d.call)e.waitUntil(callSt(d.call,{rk:d.rk,q:1}).catch(()=>{}))});
 self.addEventListener('push',e=>{let d={};try{d=e.data?e.data.json():{}}catch(x){d={title:'Cauriva',body:e.data?e.data.text():''}}
-  const url=typeof d.url==='string'&&d.url.startsWith('/')?d.url:'/',k=d.kind||(url.startsWith('/livreur')?'cour':'shop'),ic=url.startsWith('/livreur')?'/livreur-192.png?v=2':url.startsWith('/marche')?'/marche-192.png?v=2':'/icon-192.png?v=2';
+  const url=typeof d.url==='string'&&d.url.startsWith('/')?d.url:'/',k=d.kind||(url.startsWith('/livreur')?'cour':'shop'),ic=url.startsWith('/livreur')?'/livreur-192.png?v=2':url.startsWith('/marche')?'/marche-192.png?v=2':url.startsWith('/reunion')?'/reunion-192.png':'/icon-192.png?v=2';
   const show=()=>self.registration.showNotification(d.title||'Cauriva',{body:d.body||'',icon:ic,badge:ic,tag:d.tag||'bf',renotify:true,silent:false,requireInteraction:k!=='cli'&&k!=='msg',vibrate:VIB[k]||VIB.shop,timestamp:Date.now(),data:{url,rg:k==='call'?d.call:d.of?d.of+d.rk:'',call:k==='call'?d.call:'',rk:d.rk||''},actions:k==='call'?[{action:'yes',title:'Répondre'},{action:'no',title:'Refuser'}]:[]});
   e.waitUntil(Promise.all([show().then(()=>k==='call'&&d.call||k==='cour'&&d.of&&d.rk?ring(d,show):0),
     self.clients.matchAll({type:'window',includeUncontrolled:true}).then(L=>L.forEach(c=>c.postMessage({t:'push',d})))]))});
