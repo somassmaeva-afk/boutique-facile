@@ -12,7 +12,8 @@ const L=require('./_lib.js'),PU=require('./_push.js'),CW=require('./_cw.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f<>]/g,' ').trim().slice(0,n);
 const J=(v,d=null)=>{try{const o=JSON.parse(v||'null');return o==null?d:o}catch(e){return d}};
-const FRESH=4*6e4,OFFER=45e3,SEARCH=4*6e4,MAXTRY=8,BUSY_EX='43200';
+/* FRESH : position récente · STAY : téléphone verrouillé, le conducteur reste joignable par notification · CONF : délai laissé au passager pour confirmer l'arrivée */
+const FRESH=4*6e4,STAY=30*6e4,REMIND=20*6e4,CONF=3*6e4,OFFER=45e3,SEARCH=4*6e4,MAXTRY=8,BUSY_EX='43200';
 const VEH=['moto','tricycle','voiture','velo'],VPERS=['moto','tricycle','voiture'],SVC=['colis','pers'];
 /* pièces : la première liste pour porter des colis, les deux pour transporter des personnes ; EXP : pièces avec une date de fin */
 const NC=['photo','id1','id2','selfie'],NP=['permis','assur','grise','visite','taxi'],EXP=['permis','assur','visite','taxi'],DOCS=[...NC,...NP];
@@ -31,6 +32,8 @@ const dist=(a,b)=>{const r=x=>x*Math.PI/180,h=Math.sin(r(b.lat-a.lat)/2)**2+Math
 const blur=p=>({lat:Math.round(p.lat*200)/200,lng:Math.round(p.lng*200)/200});
 const priceOf=(v,km)=>{const t=cfg().t[v];return Math.max(0,Math.ceil((t.b+Math.ceil(Math.max(0,km-t.i)-1e-9)*t.k)/50)*50)};
 async function kmOf(a,b){const d=dist(a,b);let k=null;try{k=await require('./_route.js').roadKm(a,b,d)}catch(e){}return Math.max(.1,Math.round((k!=null?k:d*cfg().r)*10)/10)}
+/* présence d'un conducteur : 0 hors ligne, 1 en ligne, 2 joignable par notification (alertes activées, position de moins de 30 minutes) */
+const lv=(p,now=Date.now())=>!p?0:now-p.t<FRESH?1:p.pu&&now-p.t<STAY?2:0;
 const digits=t=>String(t||'').replace(/\D/g,'').replace(/^00/,'');
 const hOf=t=>L.sha('indep:'+digits(t));
 const HRE=/^[0-9a-f]{64}$/,IDRE=/^t[0-9a-f]{16}$/,TKRE=/^[0-9a-f]{32}$/,PRE=/^c[0-9a-f]{12}$/;
@@ -52,16 +55,16 @@ async function rating(list){const ids=[...new Set(list.flatMap(x=>[x.d.pid,...((
   return list.map(x=>{let n=0,t=0;for(const id of[x.d.pid,...((x.r&&x.r.cids)||[])])if(m[id]){n+=m[id].n;t+=m[id].s}return n?{n,a:Math.round(t/n*10)/10}:null})}
 /* état en ligne de quelques conducteurs (annuaire des boutiques, commandes) */
 async function presOf(hs){const o={};hs=[...new Set(hs)].filter(h=>HRE.test(h)).slice(0,200);if(!hs.length)return o;const[p,d,b]=await L.pipe([['HMGET','bf:rpres',...hs],['HMGET','bf:rdrv',...hs],['MGET',...hs.map(h=>'bf:rbusy:'+h)]]);
-  hs.forEach((h,i)=>{const x=J(p[i]),v=J(d[i]),on=!!(x&&Date.now()-x.t<FRESH);o[h]={on:on?1:0,busy:on&&b[i]?1:0,vf:v&&v.st==='ok'?1:0,pos:on?blur(x):null}});return o}
+  hs.forEach((h,i)=>{const x=J(p[i]),v=J(d[i]),l=lv(x),on=l>0;o[h]={on:on?1:0,...(l===2?{idle:1}:{}),busy:on&&b[i]?1:0,vf:v&&v.st==='ok'?1:0,pos:on?blur(x):null}});return o}
 /* conducteurs proches : en ligne d'abord, puis ceux de la zone qui sont hors ligne */
 async function near(p,o={}){const[P,D]=await Promise.all([pairs('bf:rpres'),pairs('bf:rdrv')]),now=Date.now(),C=cfg(),A=[],old=[];
-  for(const h in D){const d=D[h],x=P[h],on=!!(x&&now-x.t<FRESH);if(x&&now-x.t>L.DAY)old.push(h);if(d.st!=='ok')continue;const fav=(o.ids||[]).includes(d.pid);
-    if(on){const k=dist(p,blur(x));if(k<=C.rad||fav)A.push({h,d,x,on:1,k})}else if(o.off&&(fav||(d.base&&dist(p,d.base)<=C.rad+8)))A.push({h,d,x:null,on:0,k:999,fav})}
+  for(const h in D){const d=D[h],x=P[h],l=lv(x,now),on=l>0;if(x&&now-x.t>L.DAY)old.push(h);if(d.st!=='ok')continue;const fav=(o.ids||[]).includes(d.pid);
+    if(on){const k=dist(p,blur(x));if(k<=C.rad||fav)A.push({h,d,x,on:1,idle:l===2,k})}else if(o.off&&(fav||(d.base&&dist(p,d.base)<=C.rad+8)))A.push({h,d,x:null,on:0,k:999,fav})}
   if(old.length)L.kv1('HDEL','bf:rpres',...old).catch(()=>{});
-  A.sort((a,b)=>b.on-a.on||(b.fav?1:0)-(a.fav?1:0)||a.k-b.k);const T=A.slice(0,30);if(!T.length)return[];
+  A.sort((a,b)=>b.on-a.on||(b.fav?1:0)-(a.fav?1:0)||(a.idle?1:0)-(b.idle?1:0)||a.k-b.k);const T=A.slice(0,30);if(!T.length)return[];
   const[iv,bv]=await L.pipe([['HMGET','bf:indep',...T.map(z=>z.h)],['MGET',...T.map(z=>'bf:rbusy:'+z.h)]]);T.forEach((z,i)=>{z.r=J(iv[i]);z.busy=!!bv[i]});
   const G=T.filter(z=>z.r),R=await rating(G);
-  return G.map((z,i)=>({h:z.h,x:z.x,busy:z.busy,svc:z.on?(z.x.svc||[]).filter(v=>allow(z.d,z.r.veh).includes(v)):allow(z.d,z.r.veh),pub:{pid:z.d.pid,name:shortName(z.r.name),ph:phUrl(z.d),veh:z.r.veh,city:s(z.r.city,40),n:z.d.n||0,rt:R[i],st:!z.on?'off':z.busy?'busy':'on',...(z.on?{...blur(z.x),km:Math.round(z.k*2)/2}:{})}})).filter(z=>z.pub.st==='off'||z.svc.length)}
+  return G.map((z,i)=>({h:z.h,x:z.x,idle:z.idle,busy:z.busy,svc:z.on?(z.x.svc||[]).filter(v=>allow(z.d,z.r.veh).includes(v)):allow(z.d,z.r.veh),pub:{pid:z.d.pid,name:shortName(z.r.name),ph:phUrl(z.d),veh:z.r.veh,city:s(z.r.city,40),n:z.d.n||0,rt:R[i],st:!z.on?'off':z.busy?'busy':'on',...(z.idle?{idle:1}:{}),...(z.on?{...blur(z.x),km:Math.round(z.k*2)/2}:{})}})).filter(z=>z.pub.st==='off'||z.svc.length)}
 /* conducteur choisi par un client pour livrer sa commande : gardé avec la commande */
 async function pick(pid){if(!PRE.test(String(pid||'')))return null;const h=await L.kv1('HGET','bf:rpid',pid);if(!h)return null;const[d,r]=await Promise.all([drvGet(h),indGet(h)]);return d&&d.st==='ok'&&r?{pid,name:s(r.name,60)}:null}
 const indOf=async pid=>PRE.test(String(pid||''))?await L.kv1('HGET','bf:rpid',pid):null;
@@ -85,27 +88,42 @@ const toCli=(r,title,body)=>PU.pushTo('ride|'+r.id,{kind:'cli',title,body,url:'/
 async function dispatch(r){if(r.st!=='att'){await L.kv1('SREM','bf:ratt',r.id);return r}const now=Date.now();if(r.offer&&now-r.offer.t<OFFER)return r;
   const lost=r.offer?r.offer.h:'',tried=lost?[...new Set([...(r.tried||[]),lost])]:(r.tried||[]),base=(r.again||r.t);
   let c=null;if(tried.length<MAXTRY&&now-base<SEARCH){const N=(await near(r.from,{ids:r.want?[r.want]:[]})).filter(z=>z.pub.st==='on'&&z.svc.includes(r.svc)&&!tried.includes(z.h)&&(z.pub.pid===r.want||z.pub.veh===r.veh));
-    N.sort((a,b)=>(b.pub.pid===r.want)-(a.pub.pid===r.want)||dist(r.from,a.x)-dist(r.from,b.x));
+    N.sort((a,b)=>(b.pub.pid===r.want)-(a.pub.pid===r.want)||(a.idle?1:0)-(b.idle?1:0)||dist(r.from,a.x)-dist(r.from,b.x));
     for(const z of N.slice(0,6)){if(!(await canPay(z.h,r)))continue;if(await L.kv1('SET','bf:roff:'+z.h,r.id,'NX','EX',String(OFFER/1000+5))){c=z;break}}}
-  const end=!c&&(tried.length>=MAXTRY||now-base>=SEARCH);if(!c&&!lost&&!end)return r;
-  const e=await edit(r.id,x=>{if(x.st!=='att'||((x.offer||{}).h||'')!==lost||((x.offer||{}).t||0)!==((r.offer||{}).t||0))return'state';x.tried=tried;if(c)x.offer={h:c.h,pid:c.pub.pid,name:c.pub.name,t:now};else delete x.offer;if(end){x.st='nul';step(x,'nul','')}});
+  const ok1=L.rnd(8),end=!c&&(tried.length>=MAXTRY||now-base>=SEARCH);if(!c&&!lost&&!end)return r;
+  const e=await edit(r.id,x=>{if(x.st!=='att'||((x.offer||{}).h||'')!==lost||((x.offer||{}).t||0)!==((r.offer||{}).t||0))return'state';x.tried=tried;if(c)x.offer={h:c.h,pid:c.pub.pid,name:c.pub.name,t:now,k:ok1};else delete x.offer;if(end){x.st='nul';step(x,'nul','')}});
   if(!e.r){if(c)await unoffer(c.h,r.id);return await rGet(r.id)||r}
-  if(c)await toDrv(c.pub.pid,{title:(r.svc==='pers'?'🧍 Passager':'📦 Colis')+' · '+money(r.price),body:(r.from.txt||'Départ sur la carte')+' → '+(r.to.txt||'Arrivée sur la carte')+' · '+String(r.km).replace('.',',')+' km. Répondez en 45 secondes.',tag:'o-'+r.id});
+  if(c){const n=await toDrv(c.pub.pid,{ttl:OFFER/1000,of:r.id,rk:ok1,title:(r.svc==='pers'?'🧍 Passager':'📦 Colis')+' · '+money(r.price),body:(r.from.txt||'Départ sur la carte')+' → '+(r.to.txt||'Arrivée sur la carte')+' · '+String(r.km).replace('.',',')+' km. Répondez en 45 secondes.',tag:'o-'+r.id});
+    /* téléphone verrouillé et notification impossible à remettre : on passe tout de suite au suivant */
+    if(!n&&c.idle){const p=J(await L.kv1('HGET','bf:rpres',c.h));if(p&&p.t===c.x.t)await L.kv1('HSET','bf:rpres',c.h,JSON.stringify({...p,pu:0}));
+      const f=await edit(r.id,x=>{if(x.st!=='att'||!x.offer||x.offer.k!==ok1)return'state';x.tried=[...new Set([...(x.tried||[]),c.h])];delete x.offer});await unoffer(c.h,r.id);return f.r?dispatch(f.r):await rGet(r.id)||e.r}}
   if(end)await toCli(r,'Aucun conducteur disponible','Personne n’a pu prendre votre course. Réessayez dans quelques minutes.');
   return e.r}
 /* frais de service : retenus dans le portefeuille du conducteur, seulement si le portefeuille est allumé */
 const feeOf=r=>CW.cfg().on&&cfg().com>0?Math.round(r.price*cfg().com/100):0;
 async function canPay(h,r){const f=feeOf(r);return!f||CW.okBal((await CW.bal(wid(h))).b,f)}
 const posOf=async h=>{const p=J(await L.kv1('HGET','bf:rpres',h));return p&&Date.now()-p.t<15*6e4?{lat:p.lat,lng:p.lng,t:p.t}:null};
+/* fin d'une course : le conducteur redevient libre, les frais sont retenus ; conf : confirmée par le passager (cli) ou sans réponse de sa part (auto) */
+async function finish(r,conf){const h=r.drv.h,fee=feeOf(r),e=await edit(r.id,x=>{if(x.st!=='go'||conf==='auto'&&!(x.fq&&Date.now()-x.fq>=CONF))return'state';x.st='fin';x.end=Date.now();x.fee=fee;if(conf)x.conf=conf;delete x.fq;step(x,'fin',conf==='cli'?'client':x.drv.name)});if(e.why)return e;await closeRide(e.r);
+  if(fee)try{await CW.take(wid(h),{amt:fee,ca:0,da:fee},'course',r.svc==='pers'?'Transport':'Colis')}catch(x){}
+  const x=await drvGet(h);if(x){x.n=(x.n||0)+1;await drvPut(h,x)}await toCli(e.r,r.svc==='pers'?'✅ Vous êtes arrivé':'✅ Colis remis','Total : '+money(r.price)+'. Donnez une note à '+r.drv.name+'.');return e}
+/* le passager n'a pas répondu à « Êtes-vous bien arrivé ? » : la course se termine toute seule */
+async function settle(r){if(!r||r.st!=='go'||!r.fq||Date.now()-r.fq<CONF)return r;const e=await finish(r,'auto');return e.r||await rGet(r.id)||r}
+/* passage régulier (toutes les 5 minutes environ) : rappel aux conducteurs joignables, recherches en attente */
+async function sweep(){const P=await pairs('bf:rpres'),now=Date.now();let n=0;
+  for(const h in P){const p=P[h],age=now-p.t;if(!p.pu||age<REMIND||age>2*STAY||p.rm>=(age<STAY?1:2)||n>=60)continue;const[d,bz,cur]=await Promise.all([drvGet(h),L.kv1('GET','bf:rbusy:'+h),L.kv1('HGET','bf:rpres',h)]);const c=J(cur);if(!d||d.st!=='ok'||bz||!c||c.t!==p.t)continue;n++;
+    const off=age>=STAY;await L.kv1('HSET','bf:rpres',h,JSON.stringify({...c,rm:off?2:1}));
+    await toDrv(d.pid,off?{ttl:3600,tag:'stay',title:'Vous êtes hors ligne',body:'Ouvrez l’application pour recevoir de nouveau des courses.'}:{ttl:600,tag:'stay',title:'Toujours disponible ?',body:'Touchez ici pour rester en ligne. Sinon, vous passerez hors ligne dans quelques minutes.'})}
+  for(const id of(await L.kv1('SMEMBERS','bf:ratt')||[]).slice(0,20)){const w=await rGet(id);if(w)await dispatch(w);else await L.kv1('SREM','bf:ratt',id)}return n}
 /* ce que voit le client */
-async function cliRide(r){const live=LIVE.includes(r.st);return{id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,pay:r.pay,note:r.note,rcv:r.rcv||null,code:OPEN.includes(r.st)?r.code:'',h:(r.h||[]).map(x=>({st:x.st,t:x.t,n:x.n})),rate:r.rate||0,can:r.can||null,sos:(r.sos||[]).length,
+async function cliRide(r){const live=LIVE.includes(r.st);return{id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,pay:r.pay,note:r.note,fq:r.fq||0,fno:r.fno||0,rcv:r.rcv||null,code:OPEN.includes(r.st)?r.code:'',h:(r.h||[]).map(x=>({st:x.st,t:x.t,n:x.n})),rate:r.rate||0,can:r.can||null,sos:(r.sos||[]).length,
   ask:r.st==='att'&&r.offer?r.offer.name:'',want:r.want||'',drv:r.drv&&(live||r.st==='fin')?{pid:r.drv.pid,name:r.drv.name,ph:r.drv.ph,pl:r.drv.pl,veh:r.drv.veh,rt:r.drv.rt||null,...(live||Date.now()-(r.end||0)<L.DAY?{tel:r.drv.tel}:{})}:null,pos:live&&r.drv?await posOf(r.drv.h):null}}
 /* ce que voit le conducteur : le téléphone du client seulement une fois la course acceptée, et un jour après la fin */
-const drvRide=(r,mine)=>({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,fee:r.fee!=null?r.fee:feeOf(r),pay:r.pay,note:r.note,end:r.end||0,can:r.can||null,rate:r.rate||0,cli:{name:mine?r.cli.name:shortName(r.cli.name),...(mine&&(LIVE.includes(r.st)||Date.now()-(r.end||0)<L.DAY)?{tel:r.cli.tel}:{})},rcv:mine&&LIVE.includes(r.st)?r.rcv||null:null});
+const drvRide=(r,mine)=>({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,fee:r.fee!=null?r.fee:feeOf(r),pay:r.pay,note:r.note,fq:r.fq||0,fno:r.fno||0,end:r.end||0,can:r.can||null,rate:r.rate||0,cli:{name:mine?r.cli.name:s(r.cli.name,60).split(/\s+/)[0],...(mine&&(LIVE.includes(r.st)||Date.now()-(r.end||0)<L.DAY)?{tel:r.cli.tel}:{})},rcv:mine&&LIVE.includes(r.st)?r.rcv||null:null});
 async function alertAdmin(x,urgent){await L.pipe([['LPUSH','bf:rsos',JSON.stringify({id:'a'+L.rnd(6),t:Date.now(),st:'ouvert',...x})],['LTRIM','bf:rsos','0','499']]);
   try{await PU.pushTo('super',{kind:'shop',title:(urgent?'🆘 Urgence':'⚠️ Signalement')+' · course',body:s(x.who,60)+' : '+s(x.msg,140),url:'/pro#super',tag:'sos-'+x.ride,ttl:86400},'bf:spush')}catch(e){}}
 async function byDrv(tok){if(!/^[0-9a-f]{64}$/.test(String(tok||'')))return null;const o=J(await L.kv1('GET','bf:rtok:'+L.sha(tok)));if(!o)return null;const[r,v]=await L.pipe([['HGET','bf:indep',o.h],['GET','bf:rver:'+o.h]]);const me=J(r);return me&&String(v||0)===String(o.v)?{h:o.h,r:me,d:await drvOf(o.h)}:null}
-const pubMe=async X=>{const p=J(await L.kv1('HGET','bf:rpres',X.h)),on=!!(p&&Date.now()-p.t<FRESH),R=await rating([X]);return{pid:X.d.pid,name:X.r.name,tel:X.r.tel,city:X.r.city,country:X.r.country,zone:X.r.zone,veh:X.r.veh,pl:X.r.pl,ph:phUrl(X.d),on:on?1:0,svc:on?p.svc:X.d.svc||null,may:allow(X.d,X.r.veh),rt:R[0],pon:cfg().pers?1:0,
+const pubMe=async X=>{const p=J(await L.kv1('HGET','bf:rpres',X.h)),on=lv(p)>0,R=await rating([X]);return{pid:X.d.pid,name:X.r.name,tel:X.r.tel,city:X.r.city,country:X.r.country,zone:X.r.zone,veh:X.r.veh,pl:X.r.pl,ph:phUrl(X.d),on:on?1:0,al:on&&p.pu?1:0,svc:on?p.svc:X.d.svc||null,may:allow(X.d,X.r.veh),rt:R[0],pon:cfg().pers?1:0,
   dos:{st:X.d.st,docs:X.d.docs||[],ex:X.d.ex||{},idno:X.d.idno||'',why:X.d.why||'',pers:X.d.pers?1:0,late:X.d.st==='ok'&&X.d.pers?EXP.filter(k=>!((X.d.ex||{})[k]>=today())):[]}}};
 const needOf=pers=>pers?[...NC,...NP]:NC;
 /* une fois terminée ou annulée, le conducteur redevient libre */
@@ -128,11 +146,16 @@ async function api(a,b,req,res){const ip=String(req.headers['x-forwarded-for']||
     const tk=L.rnd(16),sh=L.rnd(16),r={id:'t'+L.rnd(8),t:Date.now(),st:'att',svc:b.svc,veh:b.veh,from:f,to:t,km,price,pay:b.pay==='mobile'?'mobile':'especes',cli:{name,tel},...(rcv?{rcv}:{}),note:s(b.note,200),tkh:L.sha(tk),shh:L.sha(sh),code:String(L.crypto.randomInt(1000,10000)),tried:[],...(PRE.test(String(b.want||''))?{want:b.want}:{})};
     step(r,'att',name);await L.pipe([['HSET','bf:ride',r.id,JSON.stringify(r)],['HSET','bf:rider',r.id,'1'],['LPUSH','bf:rides',r.id],['SADD','bf:ratt',r.id]]);if(Math.random()<.05)purge().catch(()=>{});
     return ok({ride:await cliRide(await dispatch(r)),tk,sh})}
-  if(['r_get','r_cancel','r_rate','r_sos','r_rep','r_csub'].includes(a)&&b.id&&!b.tok){let r=await rGet(b.id);if(!r||!TKRE.test(String(b.tk||''))||!L.same(r.tkh,L.sha(b.tk)))return bad(404,'ride');
-    if(a==='r_get'){r=await dispatch(r);return ok({ride:await cliRide(r)})}
+  if(['r_get','r_fin','r_cancel','r_rate','r_sos','r_rep','r_csub'].includes(a)&&b.id&&!b.tok){let r=await rGet(b.id);if(!r||!TKRE.test(String(b.tk||''))||!L.same(r.tkh,L.sha(b.tk)))return bad(404,'ride');
+    if(a==='r_get'){r=await settle(await dispatch(r));return ok({ride:await cliRide(r)})}
     if(a==='r_csub'){if(await lim('rcs:'+r.id,20,86400))return bad(429,'too_many');return await PU.addSub('ride|'+r.id,b.sub,'bf:opush')?ok({}):bad(400,'sub')}
     if(a==='r_cancel'){const was=r,e=await edit(r.id,x=>{if(!['att','acc','arr'].includes(x.st))return'state';x.st='ann';x.end=Date.now();x.can={by:'cli',why:s(b.why,160)};step(x,'ann','client',b.why)});if(e.why)return bad(409,e.why);await closeRide(e.r);
       const p=(e.r.drv||e.r.offer||{}).pid;if(p)await toDrv(p,{title:'Course annulée',body:'Le client a annulé la course.',tag:'o-'+was.id});return ok({ride:await cliRide(e.r)})}
+    /* réponse du passager à « Êtes-vous bien arrivé ? » */
+    if(a==='r_fin'){if(r.svc!=='pers'||r.st!=='go'||!r.fq)return bad(409,'state');if(b.ok){const e=await finish(r,'cli');if(e.why)return bad(409,e.why);await toDrv(r.drv.pid,{ttl:600,title:'✅ Course terminée',body:'Le passager a confirmé son arrivée. '+money(r.price),tag:'o-'+r.id});return ok({ride:await cliRide(e.r)})}
+      const first=!r.fno,e=await edit(r.id,x=>{if(x.st!=='go'||!x.fq)return'state';delete x.fq;x.fno=Date.now();step(x,'fno','client')});if(e.why)return bad(409,e.why);
+      await toDrv(r.drv.pid,{ttl:600,title:'Le passager n’est pas encore arrivé',body:'Il a répondu non. Terminez le trajet, puis demandez de nouveau.',tag:'o-'+r.id});
+      if(first)await alertAdmin({k:'sig',ride:r.id,by:'client',who:r.cli.name,tel:r.cli.tel,msg:'Le conducteur a demandé la fin de la course, mais le passager dit ne pas être arrivé.',drv:{name:r.drv.name,tel:r.drv.tel,pl:r.drv.pl},cli:r.cli,pos:await posOf(r.drv.h)},false);return ok({ride:await cliRide(e.r)})}
     if(a==='r_rate'){const n=Math.round(+b.n);if(!(n>=1&&n<=5))return bad(400,'n');let old=0;const e=await edit(r.id,x=>{if(x.st!=='fin')return'state';old=x.rate||0;x.rate=n});if(e.why)return bad(409,e.why);
       const o=J(await L.kv1('HGET','bf:crt',e.r.drv.pid),{n:0,s:0});if(old)o.s+=n-old;else{o.n++;o.s+=n}await L.kv1('HSET','bf:crt',e.r.drv.pid,JSON.stringify(o));return ok({ride:await cliRide(e.r)})}
     return await help(a,b,r,'client',r.cli,lim,bad,ok,async x=>({ride:await cliRide(x)}))}
@@ -142,19 +165,21 @@ async function api(a,b,req,res){const ip=String(req.headers['x-forwarded-for']||
   if(a==='r_login'){const dg=digits(b.tel),pin=String(b.pin||'');if(dg.length<8||dg.length>15)return bad(400,'tel');if(!/^\d{4,6}$/.test(pin))return bad(400,'pin');const h=hOf(b.tel);if(await lim('ir:'+ip,30,3600))return bad(429,'too_many');
     const r=await indGet(h);if(!r)return bad(404,'none');if(await lim('irf:'+h,8,3600))return bad(429,'locked');if(!L.same(r.pin.h,L.pwHash(pin,r.pin.s)))return bad(401,'pin');await L.kv1('DEL','bf:rl:irf:'+h);
     const tok=L.rnd(32);await L.kv1('SET','bf:rtok:'+L.sha(tok),JSON.stringify({h,v:String(await L.kv1('GET','bf:rver:'+h)||0)}),'EX',String(90*86400));return ok({tok,me:await pubMe({h,r,d:await drvOf(h)})})}
+  /* demandé par le téléphone qui sonne : la demande attend-elle encore une réponse ? (rk : secret envoyé avec la notification) */
+  if(a==='r_ost'){let r=await rGet(b.id);const live=x=>!!(x&&x.st==='att'&&x.offer&&x.offer.k&&L.same(x.offer.k,String(b.rk||''))&&Date.now()-x.offer.t<OFFER);if(live(r))return ok({st:'ring'});if(r&&r.st==='att')await dispatch(r);return ok({st:'end'})}
   const X=await byDrv(b.tok);if(!X)return bad(401,'tok');const h=X.h,d=X.d;
   if(a==='r_logout'){await L.pipe([['DEL','bf:rtok:'+L.sha(b.tok)],['HDEL','bf:rpres',h]]);return ok({})}
   if(a==='r_me'){/* une recherche avance aussi quand le client a fermé son application : chaque conducteur connecté la fait avancer */
     try{for(const id of(await L.kv1('SMEMBERS','bf:ratt')||[]).slice(0,4)){const w=await rGet(id);if(w)await dispatch(w);else await L.kv1('SREM','bf:ratt',id)}}catch(e){}
     const[bz,of,inv,ids]=await L.pipe([['GET','bf:rbusy:'+h],['GET','bf:roff:'+h],['LRANGE','bf:rinv:'+h,'0','-1'],['LRANGE','bf:rdh:'+h,'0',b.hist?'99':'0']]);
-    let ride=bz?await rGet(bz):null,offer=!ride&&of?await rGet(of):null;if(ride&&!(LIVE.includes(ride.st)&&ride.drv.h===h)){await free(h,bz);ride=null}if(offer&&!(offer.st==='att'&&offer.offer&&offer.offer.h===h&&Date.now()-offer.offer.t<OFFER))offer=null;
-    const out={me:await pubMe(X),ride:ride?drvRide(ride,true):null,offer:offer?{...drvRide(offer,false),left:Math.max(0,Math.round((OFFER-(Date.now()-offer.offer.t))/1000))}:null,inv:(inv||[]).map(x=>J(x)).filter(Boolean)};
+    let ride=bz?await settle(await rGet(bz)):null,offer=!ride&&of?await rGet(of):null;if(ride&&!(LIVE.includes(ride.st)&&ride.drv.h===h)){await free(h,bz);ride=null}if(offer&&!(offer.st==='att'&&offer.offer&&offer.offer.h===h&&Date.now()-offer.offer.t<OFFER))offer=null;
+    const w=IDRE.test(String(b.was||''))?await rGet(b.was):null;const out={...(w&&w.drv&&w.drv.h===h?{was:w.st}:{}),me:await pubMe(X),ride:ride?drvRide(ride,true):null,offer:offer?{...drvRide(offer,false),left:Math.max(0,Math.round((OFFER-(Date.now()-offer.offer.t))/1000))}:null,inv:(inv||[]).map(x=>J(x)).filter(Boolean)};
     if(offer){const p=await posOf(h);if(p)out.offer.away=Math.round(dist(p,offer.from)*cfg().r*10)/10}
     if(b.hist&&ids.length){const v=await L.kv1('HMGET','bf:ride',...ids);out.hist=v.map(x=>J(x)).filter(x=>x&&x.drv&&x.drv.h===h).map(x=>drvRide(x,true))}else if(b.hist)out.hist=[];
     if(b.hist&&CW.cfg().on&&cfg().com>0){const M=L.moneyNow();out.cw={...(await CW.pub(wid(h))),com:cfg().com,pend:await CW.pending(wid(h)),momo:M.momo&&M.momo.on&&M.momo.num?{name:M.momo.name,num:M.momo.num,holder:M.momo.holder}:null}}return ok(out)}
   if(a==='r_inv'){await L.kv1('DEL','bf:rinv:'+h);return ok({})}
   if(a==='r_top'){if(!CW.cfg().on)return bad(403,'off');if(await lim('cwt:'+wid(h),10,86400))return bad(429,'too_many');const C={cid:d.pid,sid:'',name:X.r.name,tel:X.r.tel,ind:h},x=await CW.topAsk(wid(h),C,'',b);if(x.err)return bad(400,x.err);await CW.seen(wid(h),C,'Conducteur indépendant');return ok({})}
-  if(a==='r_psub'){if(await lim('rps:'+h,20,86400))return bad(429,'too_many');if(!await PU.addSub(d.pid,b.sub))return bad(400,'sub');if(b.test)await toDrv(d.pid,{title:'🔔 Alertes activées',body:'Ce téléphone sonnera à chaque demande de course.',tag:'test'});return ok({})}
+  if(a==='r_psub'){if(await lim('rps:'+h,20,86400))return bad(429,'too_many');if(!await PU.addSub(d.pid,b.sub))return bad(400,'sub');{const p=J(await L.kv1('HGET','bf:rpres',h));if(p&&!p.pu)await L.kv1('HSET','bf:rpres',h,JSON.stringify({...p,pu:1}))}if(b.test)await toDrv(d.pid,{title:'🔔 Alertes activées',body:'Ce téléphone sonnera à chaque demande de course.',tag:'test'});return ok({})}
   if(a==='r_doc'){if(d.st==='att'||d.st==='susp')return bad(409,'state');const f=String(b.f||''),v=String(b.data||'');if(!DOCS.includes(f))return bad(400,'doc');if(!IMG_RE.test(v)||v.length>(f==='photo'?220000:500000))return bad(400,'img');if(await lim('rdc:'+h,80,86400))return bad(429,'too_many');
     if(f==='photo'){await L.kv1('SET','bf:cph:'+d.pid,v);d.phv=L.sha(v).slice(0,10)}else await L.kv1('HSET','bf:rdoc:'+h,f,v);
     /* une pièce remplacée après l'accord doit être revue : le dossier est à renvoyer */
@@ -164,8 +189,8 @@ async function api(a,b,req,res){const ip=String(req.headers['x-forwarded-for']||
     if(await require('./_trust.js').blHit([X.r.tel],[idno]))return bad(403,'bl');Object.assign(d,{st:'att',pers,ex,idno,why:'',t:Date.now()});await drvPut(h,d);await L.kv1('HDEL','bf:rpres',h);
     try{await PU.pushTo('super',{kind:'shop',title:'🪪 Dossier de conducteur',body:X.r.name+' ('+X.r.city+') attend votre vérification.',url:'/pro#super',tag:'dos'},'bf:spush')}catch(e){}return ok({me:await pubMe(X)})}
   if(a==='r_on'){if(!b.on){await L.kv1('HDEL','bf:rpres',h);return ok({me:await pubMe(X)})}const p=geo(b);if(!p)return bad(400,'pos');const may=allow(d,X.r.veh),svc=(Array.isArray(b.svc)?b.svc:may).filter(x=>may.includes(x));if(d.st!=='ok')return bad(403,'dossier');if(!svc.length)return bad(403,'svc');
-    d.svc=svc;d.base={lat:Math.round(p.lat*20)/20,lng:Math.round(p.lng*20)/20};await drvPut(h,d);await L.kv1('HSET','bf:rpres',h,JSON.stringify({...p,t:Date.now(),svc}));return ok({me:await pubMe(X)})}
-  if(a==='r_pos'){const p=geo(b);if(!p)return bad(400,'pos');const o=J(await L.kv1('HGET','bf:rpres',h));if(!o||d.st!=='ok')return bad(409,'off');await L.kv1('HSET','bf:rpres',h,JSON.stringify({...p,t:Date.now(),svc:o.svc}));return ok({})}
+    d.svc=svc;d.base={lat:Math.round(p.lat*20)/20,lng:Math.round(p.lng*20)/20};await drvPut(h,d);await L.kv1('HSET','bf:rpres',h,JSON.stringify({...p,t:Date.now(),svc,pu:(await PU.subsOf(d.pid)).length?1:0}));return ok({me:await pubMe(X)})}
+  if(a==='r_pos'){const p=geo(b);if(!p)return bad(400,'pos');const o=J(await L.kv1('HGET','bf:rpres',h));if(!o||d.st!=='ok'||Date.now()-o.t>STAY&&!(await L.kv1('GET','bf:rbusy:'+h)))return bad(409,'off');await L.kv1('HSET','bf:rpres',h,JSON.stringify({...p,t:Date.now(),svc:o.svc,pu:o.pu?1:0}));return ok({})}
   /* actions sur une course */
   const r=await rGet(b.id);if(!r)return bad(404,'ride');
   if(a==='r_acc'){if(!allow(d,X.r.veh).includes(r.svc))return bad(403,'svc');if(!(await canPay(h,r)))return bad(409,'cw_low');if(!(await L.kv1('SET','bf:rbusy:'+h,r.id,'NX','EX',BUSY_EX)))return bad(409,'busy2');const R=await rating([X]);
@@ -178,9 +203,9 @@ async function api(a,b,req,res){const ip=String(req.headers['x-forwarded-for']||
   if(a==='r_go'){if(r.svc==='pers'){if(await lim('rcd:'+r.id,8,600))return bad(429,'too_many');if(!L.same(String(b.code||'').replace(/\D/g,''),r.code))return bad(403,'code')}
     const e=await edit(r.id,x=>{if(!['acc','arr'].includes(x.st))return'state';x.st='go';x.go=Date.now();step(x,'go',X.r.name)});if(e.why)return bad(409,e.why);await toCli(e.r,r.svc==='pers'?'Bon voyage !':'📦 Votre colis est en route','Suivez le trajet sur la carte.');return ok({ride:drvRide(e.r,true)})}
   if(a==='r_end'){if(r.svc==='colis'){if(await lim('rcd:'+r.id,8,600))return bad(429,'too_many');if(!L.same(String(b.code||'').replace(/\D/g,''),r.code))return bad(403,'code')}
-    const fee=feeOf(r),e=await edit(r.id,x=>{if(x.st!=='go')return'state';x.st='fin';x.end=Date.now();x.fee=fee;step(x,'fin',X.r.name)});if(e.why)return bad(409,e.why);await closeRide(e.r);
-    if(fee)try{await CW.take(wid(h),{amt:fee,ca:0,da:fee},'course',r.svc==='pers'?'Transport':'Colis')}catch(x){}
-    const x=await drvGet(h);if(x){x.n=(x.n||0)+1;await drvPut(h,x)}await toCli(e.r,r.svc==='pers'?'✅ Vous êtes arrivé':'✅ Colis remis','Total : '+money(r.price)+'. Donnez une note à '+r.drv.name+'.');return ok({ride:drvRide(e.r,true)})}
+    /* passager : c'est lui qui confirme son arrivée ; sans réponse, la course se termine seule après 3 minutes */
+    if(r.svc==='pers'){const e=await edit(r.id,x=>{if(x.st!=='go')return'state';if(!x.fq){x.fq=Date.now();step(x,'fq',X.r.name)}});if(e.why)return bad(409,e.why);if(!r.fq)await toCli(e.r,'Êtes-vous bien arrivé ?','Touchez ici pour confirmer la fin du trajet.');return ok({ride:drvRide(await settle(e.r),true)})}
+    const e=await finish(r,'');if(e.why)return bad(409,e.why);return ok({ride:drvRide(e.r,true)})}
   if(a==='r_dcan'){const w=s(b.why,160);if(w.length<3)return bad(400,'why');let back=false;const e=await edit(r.id,x=>{if(!['acc','arr'].includes(x.st))return'state';back=x.st==='acc';
       if(back){x.st='att';x.again=Date.now();x.tried=[...new Set([...(x.tried||[]),h])];x.code=String(L.crypto.randomInt(1000,10000));delete x.drv;delete x.want;step(x,'dcan',X.r.name,w)}else{x.st='ann';x.end=Date.now();x.can={by:'drv',why:w};step(x,'ann',X.r.name,w)}});
     if(e.why)return bad(409,e.why);await free(h,r.id);if(back){await L.kv1('SADD','bf:ratt',r.id);await toCli(e.r,'Votre conducteur a annulé','Nous cherchons quelqu’un d’autre.');await dispatch(e.r)}else await toCli(e.r,'Course annulée',X.r.name+' : '+w);return ok({})}
@@ -196,8 +221,8 @@ async function purge(){for(let i=0;i<10;i++){const id=await L.kv1('LINDEX','bf:r
 /* ---------- super administrateur ---------- */
 async function admin(a,b,res){
   if(a==='sr_get'){const[P,D,al,ids]=await Promise.all([pairs('bf:rpres'),pairs('bf:rdrv'),L.kv1('LRANGE','bf:rsos','0','99'),L.kv1('LRANGE','bf:rides','0','149')]),hs=Object.keys(D),iv=hs.length?await L.kv1('HMGET','bf:indep',...hs):[],now=Date.now();
-    const drv=hs.map((h,i)=>{const r=J(iv[i]),d=D[h],p=P[h];return r?{h,name:r.name,tel:r.tel,city:r.city,zone:r.zone,veh:r.veh,pl:r.pl,st:d.st,pers:d.pers?1:0,docs:d.docs||[],ex:d.ex||{},idno:d.idno||'',why:d.why||'',t:d.t,n:d.n||0,ph:phUrl(d),on:p&&now-p.t<FRESH?1:0,late:d.st==='ok'&&d.pers?EXP.filter(k=>!((d.ex||{})[k]>=today())):[]}:null}).filter(Boolean).sort((x,y)=>(y.st==='att')-(x.st==='att')||y.t-x.t);
-    const R=(ids||[]).length?(await L.kv1('HMGET','bf:ride',...ids)).map(x=>J(x)).filter(Boolean).map(r=>({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from.txt,to:r.to.txt,km:r.km,price:r.price,fee:r.fee||0,cli:r.cli,drv:r.drv?{name:r.drv.name,tel:r.drv.tel,pl:r.drv.pl}:null,can:r.can||null,rate:r.rate||0,sos:(r.sos||[]).length})):[];
+    const drv=hs.map((h,i)=>{const r=J(iv[i]),d=D[h],p=P[h];return r?{h,name:r.name,tel:r.tel,city:r.city,zone:r.zone,veh:r.veh,pl:r.pl,st:d.st,pers:d.pers?1:0,docs:d.docs||[],ex:d.ex||{},idno:d.idno||'',why:d.why||'',t:d.t,n:d.n||0,ph:phUrl(d),on:lv(p,now)?1:0,idle:lv(p,now)===2?1:0,late:d.st==='ok'&&d.pers?EXP.filter(k=>!((d.ex||{})[k]>=today())):[]}:null}).filter(Boolean).sort((x,y)=>(y.st==='att')-(x.st==='att')||y.t-x.t);
+    const R=(ids||[]).length?(await L.kv1('HMGET','bf:ride',...ids)).map(x=>J(x)).filter(Boolean).map(r=>({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from.txt,to:r.to.txt,km:r.km,price:r.price,fee:r.fee||0,cli:r.cli,drv:r.drv?{name:r.drv.name,tel:r.drv.tel,pl:r.drv.pl}:null,can:r.can||null,conf:r.conf||'',fno:r.fno?1:0,rate:r.rate||0,sos:(r.sos||[]).length})):[];
     return L.ok(res,{cfg:cfg(),cw:CW.cfg().on?1:0,drv,rides:R,al:(al||[]).map(x=>J(x)).filter(Boolean),need:{NC,NP}})}
   if(a==='sr_cfg'){const M=L.moneyFix(await L.money(true)),c=isO(b.cfg)?b.cfg:{},o=cfg(),n=(v,lo,hi,d)=>{v=+v;return isFinite(v)?Math.max(lo,Math.min(hi,v)):d};
     for(const k of SVC)if(c[k]!=null)o[k]=!!c[k];if(c.com!=null)o.com=n(c.com,0,50,o.com);if(c.rad!=null)o.rad=n(c.rad,1,50,o.rad);if(c.max!=null)o.max=n(c.max,1,300,o.max);
@@ -214,4 +239,4 @@ async function admin(a,b,res){
     else return L.err(res,400,'op');d.rt=Date.now();await drvPut(h,d);
     await toDrv(d.pid,{ttl:86400,tag:'dos',title:op==='ok'?'✅ Dossier accepté':op==='no'?'Dossier refusé':'Compte suspendu',body:op==='ok'?'Passez en ligne pour recevoir des courses.':'Motif : '+why});return L.ok(res,{st:d.st,pers:d.pers?1:0})}
   return L.err(res,400,'action')}
-module.exports={api,admin,cfg,presOf,pick,indOf,forget,changed,invite,near,allow,priceOf,dist,inZone};
+module.exports={api,admin,sweep,cfg,presOf,pick,indOf,forget,changed,invite,near,allow,priceOf,dist,inZone};
