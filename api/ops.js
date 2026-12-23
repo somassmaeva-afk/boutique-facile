@@ -206,7 +206,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         o.disp={t:Date.now(),msg,st:'ouvert'};step(o,'litige','client',msg);out=o;return JSON.stringify(O)});
       if(why)return L.err(res,why==='order'?404:409,why);if(!done||!out)return L.err(res,503,'busy');
       const sh=await shopName(r.ns,sid);
-      await L.kv1('HSET','bf:disp',sid+'|'+oid,JSON.stringify({sid,oid,no:out.no,shop:sh.name||r.name||'',stel:sh.tel||r.tel||'',client:out.client||{},total:out.total,cur:sh.cur,t:out.disp.t,msg,st:'ouvert'}));
+      await L.kv1('HSET','bf:disp',sid+'|'+oid,JSON.stringify({sid,oid,no:out.no,shop:sh.name||r.name||'',stel:sh.tel||r.tel||'',client:out.client||{},total:out.total,cur:sh.cur,t:out.disp.t,msg,st:'ouvert'}));try{await require('./_msg.js').keepOrder(sid+'|'+oid)}catch(e){}
       try{await AL.toShop(sid,{title:'⚠️ Problème signalé · '+out.no,body:s(out.client&&out.client.name,60)+' : '+msg.slice(0,140),tag:'d-'+oid})}catch(e){}
       return L.ok(res,{disp:out.disp})}
     return L.err(res,400,'action')
