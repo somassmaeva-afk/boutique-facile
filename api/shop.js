@@ -8,6 +8,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(!/^[\w-]{4,40}$/.test(id)||!/^[0-9a-f]{40,64}$/.test(tok))return L.err(res,400,'bad_id');
     const S=await L.settings();let r=await L.getShop(id);
     if(r&&!L.same(r.tokh,L.sha(tok)))return L.err(res,403,'bad_tok');
+    if(!r&&await require('./_legal.js').gone(id))return L.err(res,410,'gone');/* boutique supprimée : un ancien téléphone ne la recrée pas */
     if(a==='hello'){const now=Date.now();
       if(!r){if(await L.limited('reg:'+(String(req.headers['x-forwarded-for']||'').split(',')[0]||'ip'),20,3600))return L.err(res,429,'too_many');
         r={id,tokh:L.sha(tok),created:now,status:'trial',plan:'essai',exp:now+S.trialDays*L.DAY,log:[{t:now,m:`Inscription · essai gratuit de ${S.trialDays} jours`}]};

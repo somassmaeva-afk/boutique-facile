@@ -53,6 +53,12 @@ async function wipe(pid,P){const c=[['DEL','bf:pct:'+pid,'bf:prq:'+pid,'bf:pver:
 /* code secret changé avec un code envoyé au numéro : les anciennes sessions perdent les contacts ; si le numéro n'était pas vérifié, on repart de zéro */
 async function reset(e){const pid=await L.kv1('GET','bf:pe:'+L.sha(e));if(!pid)return;const P=await cardOf(pid);if(!P)return;
   if(P.ban||(P.ok&&sameTel(P.tl,e)))await L.pipe([['HSET','bf:pers:'+pid,'rs',String(Date.now())],['HDEL','bf:mpush',pid]]);else await wipe(pid,P)}
+/* compte supprimé : la fiche, les contacts et les messages entre contacts disparaissent, des deux côtés */
+async function erase(e){const pid=await L.kv1('GET','bf:pe:'+L.sha(e));if(!pid)return;const P=await cardOf(pid);if(!P)return;const ids=Object.keys(hOf(await L.kv1('HGETALL','bf:pct:'+pid))),c=[];
+  for(const o of ids){const cv=cvOf(pid,o);c.push(['HDEL','bf:pct:'+o,pid],['ZREM','bf:prq:'+o,pid],['DEL','bf:msg:'+cv,'bf:msgm:'+cv],['ZREM','bf:msgi:p:'+o,cv],['HDEL','bf:msgu:p:'+o,cv])}
+  for(let i=0;i<c.length;i+=100)await L.pipe(c.slice(i,i+100));
+  /* une personne suspendue le reste : son numéro garde sa fiche, sans rien d'autre */
+  if(P.ban)await L.pipe([['DEL','bf:pct:'+pid,'bf:prq:'+pid],['HDEL','bf:mpush',pid]]);else await wipe(pid,P)}
 /* déconnexion : ce téléphone ne reçoit plus les messages ni les appels de cette personne */
 async function out(tk,ep){const x=await ofSes(tk);if(!x||!x.pid)return;if(ep)await PU.delSub(x.pid,String(ep),'bf:mpush');else await L.kv1('HDEL','bf:mpush',x.pid)}
 /* ---------- vérification du numéro ---------- */
@@ -123,4 +129,4 @@ const report=async(me,to,P,Q,why)=>{const[,n]=await L.pipe([['SADD','bf:prep:'+t
 /* super administrateur : suspendre une personne signalée, ou lever la suspension */
 async function ban(pid,on){if(!PID.test(pid)||!(await cardOf(pid)))return false;await L.pipe(on?[['HSET','bf:pers:'+pid,'ban',String(Date.now())],['SADD','bf:pbans',pid],['HDEL','bf:mpush',pid]]:[['HDEL','bf:pers:'+pid,'ban'],['SREM','bf:pbans',pid]]);return true}
 async function bans(){const ids=await L.kv1('SMEMBERS','bf:pbans')||[];if(!ids.length)return[];const r=await L.pipe(ids.slice(0,100).map(i=>['HMGET','bf:pers:'+i,'nm','ban','tl']));return ids.slice(0,100).map((id,i)=>({id,n:r[i][0]||'',t:+r[i][1]||0,tl:r[i][2]||''}))}
-module.exports={nameKo,act,ofSes,pair,block,report,cardOf,reset,out,ban,bans,cvOf,url,PID};
+module.exports={nameKo,act,ofSes,pair,block,report,cardOf,reset,erase,out,ban,bans,cvOf,url,PID};

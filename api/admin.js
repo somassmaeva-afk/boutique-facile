@@ -46,6 +46,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     /* vidéos du Marché : mises en avant, modération, tarifs */
     if(typeof a==='string'&&a.startsWith('v_'))return await require('./video.js').admin(a,b,res);
+    /* données et légal : identité de l'éditeur, demandes de suppression (api/_legal.js) */
+    if(typeof a==='string'&&a.startsWith('sg_'))return await require('./_legal.js').admin(a,b,res);
     /* messagerie et appels : réglages, conversations signalées */
     if(typeof a==='string'&&a.startsWith('ms_'))return await require('./_msg.js').admin(a,b,res);
     /* réunions vidéo : réglages, consommation, salles ouvertes */

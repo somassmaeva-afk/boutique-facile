@@ -97,7 +97,7 @@ async function account(a,q,req,res){
   if(a==='tlogin'){if(req.method!=='POST')return L.err(res,405,'method');const raw=String(q.tel||'').trim(),dg=raw.replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
     const pin=String(q.pin||'');if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mktl:'+ip,30,3600))return L.err(res,429,'too_many');
     const e='tel:'+dg,K='bf:mkpin:'+L.sha(e),FK='bf:rl:mktf:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}
-    if(!r){if(!q.create)return L.err(res,404,'new');if(L.weakPw(pin,dg))return L.err(res,400,'weak');const salt=L.rnd(8);r={s:salt,h:L.pwHash(pin,salt),t:Date.now()};await L.kv1('SET',K,JSON.stringify(r))}
+    if(!r){if(!q.create)return L.err(res,404,'new');if(L.weakPw(pin,dg))return L.err(res,400,'weak');const salt=L.rnd(8);r={s:salt,h:L.pwHash(pin,salt),t:Date.now(),...(/^\d{4}-\d{2}-\d{2}$/.test(String(q.cg||''))?{cg:q.cg}:{})/* version des conditions acceptée */};await L.kv1('SET',K,JSON.stringify(r))}
     else{if((+await L.kv1('GET',FK)||0)>=8)return L.err(res,429,'locked');if(!L.same(r.h,L.pwHash(pin,r.s))){await L.limited('mktf:'+L.sha(e),8,3600);return L.err(res,401,'pin')}}
     const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);
     const u=addOrd(await getUser(e),q.orders);if(!u.tel)u.tel=s(raw,30);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u),...(L.weakPw(pin,dg)?{weak:1}:{})})}
