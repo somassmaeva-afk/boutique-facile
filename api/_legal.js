@@ -55,6 +55,8 @@ async function eraseUser(e){const V=require('./video.js'),PE=require('./_pers.js
 async function eraseShop(r){const V=require('./video.js'),MD=require('./_media.js'),sid=r.id,ns=r.ns||'';if(!/^[\w-]{4,40}$/.test(sid))throw fail('shop');
   const E=hOf(await L.kv1('HGETALL','bf:esc'));if(Object.keys(E).some(k=>k.startsWith(sid+'|')&&HELD.has((J(E[k])||{}).st)))throw fail('esc');
   if(await owed(sid))throw fail('bal');if((await ordsOf(ns,sid)).some(live))throw fail('cmd');
+  /* litige ouvert : la boutique reste joignable et ses preuves restent, jusqu'à la décision */
+  const DP=hOf(await L.kv1('HGETALL','bf:disp'));if(Object.keys(DP).some(k=>k.startsWith(sid+'|')&&(J(DP[k])||{}).st==='ouvert'))throw fail('lit');
   const co=ns?Object.values(hOf(await L.kv1('HGETALL',ns+':cour'))).map(x=>J(x)).filter(isO):[],CW=require('./_cw.js');
   for(const x of co)if(!x.ind&&!x.x&&(await CW.bal(CW.widOf(x))).b>=1)throw fail('cwb');
   await L.kv1('HSET','bf:gone',sid,String(Date.now()));
@@ -62,7 +64,7 @@ async function eraseShop(r){const V=require('./video.js'),MD=require('./_media.j
   if(ns){const K=hOf(await L.kv1('HGETALL','bf:keys')),off=JSON.stringify({x:1,t:Date.now()}),c=Object.keys(K).filter(k=>(J(K[k])||{}).ns===ns).map(k=>['HSET','bf:keys',k,off]);if(r.sk)c.push(['HSET','bf:keys',L.sha('key:'+r.sk),off]);if(c.length)await chunk(c)}
   await V.eraseShopVideos(sid);
   const im=hOf(await L.kv1('HGETALL','bf:mkimg:'+sid)),urls=Object.values(im).filter(x=>MD.R2_REF.test(String(x))).map(x=>MD.keyOfUrl(String(x).slice(3))).filter(Boolean);if(urls.length&&MD.on())await MD.del(urls);
-  if(ns){for(const x of co)await eraseCour(x);
+  if(ns){await require('./_ctl.js').phErase(ns);for(const x of co)await eraseCour(x);
     await scan(ns+':',async ks=>{await L.kv1('DEL',...ks)})}
   const c=[['DEL','bf:mkimg:'+sid,'bf:mkimgi:'+sid,'bf:kycd:'+sid,'bf:bal:'+sid,'bf:earn:'+sid,'bf:earnh:'+sid]];for(const H of['bf:mk:idx','bf:kyc','bf:spush','bf:vpos','bf:mkrt','bf:affp','bf:shops'])c.push(['HDEL',H,sid]);if(ns)c.push(['HDEL','bf:nsmap',ns]);
   await chunk(c)}
@@ -117,7 +119,7 @@ async function admin(a,b,res){
     if(q.app==='pro'&&q.vf&&Date.now()-q.t<WAIT*L.DAY)return L.err(res,409,'wait');
     try{if(q.app==='marche')await eraseUser(x);else if(q.app==='pro')await eraseShop(await L.getShop(x));
       else if(/^[0-9a-f]{64}$/.test(x)){const CW=require('./_cw.js'),w=CW.widOf({ind:x});if((await CW.bal(w)).b>=1)throw fail('bal');if(await rideBusy(x))throw fail('cmd');await L.pipe([['HDEL','bf:indep',x],['HDEL','bf:cwi',w],['DEL','bf:cwh:'+w]]);await require('./_ride.js').forget(x)}else{const c=(await courAll()).find(y=>y.cid===x);if(c)await eraseCour(c,true)}}
-    catch(e){if(['bal','esc','cmd','cwb'].includes(e.code))return L.err(res,409,e.code);throw e}
+    catch(e){if(['bal','esc','cmd','cwb','lit'].includes(e.code))return L.err(res,409,e.code);throw e}
     /* un livreur peut avoir plusieurs fiches : la demande reste ouverte tant qu'il en reste */
     if(q.app==='go'&&(await target(q)).length)return L.ok(res,{ok:true,more:1});
     return close('ok','Compte et données supprimés')}
