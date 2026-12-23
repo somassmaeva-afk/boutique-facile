@@ -34,12 +34,13 @@ function totpStep(secret,code,last){code=String(code||'').replace(/\D/g,'');if(c
 const otpUri=(label,secret)=>'otpauth://totp/'+encodeURIComponent('Cauriva:'+label)+'?secret='+secret+'&issuer=Cauriva&digits=6&period=30';
 /* écriture conditionnelle : n'écrit que si la version n'a pas changé depuis la lecture (aucune modification écrasée) */
 /* KEYS : données, versions, reçu de l'appareil · ARGV : nom, version lue, nouvelle valeur, reçu (ou vide), durée du reçu */
-const CAS="local r=redis.call('HGET',KEYS[2],ARGV[1]) if not r then r='0' end if r~=ARGV[2] then return -1 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) local nr=redis.call('HINCRBY',KEYS[2],ARGV[1],1) if ARGV[4]~='' then redis.call('SET',KEYS[3],ARGV[4],'EX',ARGV[5]) end return nr";
+const CAS="local r=redis.call('HGET',KEYS[2],ARGV[1]) if not r then r='0' end if r~=ARGV[2] then return -1 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) local nr=redis.call('HINCRBY',KEYS[2],ARGV[1],1) if ARGV[4]~='' then redis.call('SET',KEYS[3],ARGV[4],'EX',ARGV[5]) end for i=6,#ARGV do redis.call('RPUSH',KEYS[4],ARGV[i]) end return nr";
 async function readRev(D,R,n,LK){const c=[['HGET',R,n],['HGET',D,n]];if(LK)c.push(['GET',LK]);const[rv,v,rec]=await pipe(c);return{rev:String(rv==null?0:rv),v,rec:rec==null?null:rec}}
-const casSet=async(D,R,n,rev,json,LK,rec,ttl)=>+(await kv1('EVAL',CAS,'3',D,R,LK||D+':none',n,String(rev),json,rec||'',String(ttl||0)))>=0;
+/* jk, js : journal de la boutique (api/_ctl.js) et lignes à y ajouter, écrites en même temps que la donnée ou pas du tout */
+const casSet=async(D,R,n,rev,json,LK,rec,ttl,jk,js)=>+(await kv1('EVAL',CAS,'4',D,R,LK||D+':none',jk||D+':none',n,String(rev),json,rec||'',String(ttl||0),...(jk&&js||[])))>=0;
 /* lire, modifier, écrire sans perte : on recommence si un autre appareil a écrit entre-temps */
 /* o.LK : clé du reçu de l'appareil · o.rec : texte du reçu enregistré en même temps que la donnée · o.ttl : durée en secondes */
-async function update(D,R,n,fn,o={},tries=12){for(let i=0;i<tries;i++){const{rev,v,rec}=await readRev(D,R,n,o.LK);const nv=fn(v,rec);if(nv===undefined)return true;if(await casSet(D,R,n,rev,nv,o.LK,o.rec,o.ttl))return true;await new Promise(r=>setTimeout(r,20+Math.random()*80*(i+1)))}return false}
+async function update(D,R,n,fn,o={},tries=12){for(let i=0;i<tries;i++){const{rev,v,rec}=await readRev(D,R,n,o.LK);const nv=fn(v,rec);if(nv===undefined)return true;if(await casSet(D,R,n,rev,nv,o.LK,o.rec,o.ttl,o.jk,o.jk&&o.js?o.js():null))return true;await new Promise(r=>setTimeout(r,20+Math.random()*80*(i+1)))}return false}
 /* limite d'essais */
 /* une seule opération dans le cas courant : la durée n'est posée qu'au premier essai (et à chaque essai refusé, comme avant) */
 async function limited(key,max,sec){const K='bf:rl:'+key,[n]=await pipe([['INCR',K]]);if(n===1||n>max)await pipe([['EXPIRE',K,sec]]).catch(()=>{});return n>max}
@@ -104,6 +105,6 @@ const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),g:grace()?1:
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
 /* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
-   bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
-async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a'}}
+   bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} (code personnel d'un gestionnaire de stock : r:'v' avec g:1, uid et n, son identifiant et son nom) ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
+async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a',...(o.r==='v'&&o.g&&o.uid?{g:1,uid:String(o.uid),n:String(o.n||'')}:{})}}
 module.exports={weakPw,keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,lvFor,lvKey,LV_CURS,ok,err,hotp,b32dec};
