@@ -65,11 +65,11 @@ async function startCw(g,origin){if(!(g.amt>=100))throw Object.assign(new Error(
   const rec={tx:String(tx.id),kind:'cw',sid:g.sid,wid:g.wid,cid:g.cid,name:String(g.name||'').slice(0,60),shop:String(g.shop||'').slice(0,60),tel:String(g.tel||'').slice(0,30),amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
 /* forfait de minutes des réunions vidéo (api/_mtw.js) : les minutes sont ajoutées toutes seules quand FedaPay confirme le paiement */
-async function startMin(g,origin){if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · ${g.min} minutes de réunion vidéo · ${String(g.name||g.sid).slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
-    callback_url:origin+'/api/pay',custom_metadata:{sid:g.sid,kind:'mt',min:g.min}}));
+async function startMin(g,origin){const sid=g.by.slice(2);if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · ${g.min} minutes de réunion vidéo · ${String(g.name||sid).slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
+    callback_url:origin+'/api/pay',custom_metadata:{sid,kind:'mt',min:g.min}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
-  const rec={tx:String(tx.id),kind:'mt',sid:g.sid,min:g.min,amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
+  const rec={tx:String(tx.id),kind:'mt',by:g.by,sid,name:String(g.name||'').slice(0,60),min:g.min,amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
 /* vérifie une transaction auprès de FedaPay et active l'offre une seule fois ; renvoie 'ok', 'wait' ou 'no' */
 async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);if(!txid||!ready())return'no';
@@ -88,11 +88,11 @@ async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);
     await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));
     try{await require('./_push.js').pushTo(rec.cid,{title:'💳 Portefeuille rechargé',body:'+'+rec.amt+' sur votre portefeuille Cauriva.',url:'/livreur',tag:'cw'})}catch(e){}
     return'ok'}
-  if(rec.kind==='mt'){const test=rec.env!=='live';rec.ref=String(tx.reference||rec.ref||'');await require('./_mtw.js').credit('s:'+rec.sid,rec.min,{p:rec.amt,ref:rec.ref,test});
+  if(rec.kind==='mt'){const test=rec.env!=='live',by=rec.by||'s:'+rec.sid,per=by[0]==='p';rec.ref=String(tx.reference||rec.ref||'');await require('./_mtw.js').credit(by,rec.min,{p:rec.amt,ref:rec.ref,test});
     rec.st='ok';rec.rt=now;await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
-    const q={id:'f'+txid,sid:rec.sid,shop:String((r&&r.name)||'').slice(0,80),tel:String((r&&r.tel)||'').slice(0,80),kind:'mt',plan:'',months:0,mons:[],min:rec.min,amt:rec.amt,ref:rec.ref,how:'FedaPay'+(test?' (test)':'')+' · '+rec.min+' minutes de réunion',t:rec.t,st:'ok',rt:now};
+    const q={id:'f'+txid,sid:rec.sid,shop:per?String(rec.name||'Compte').slice(0,60)+' (Cauriva Réunion)':String((r&&r.name)||'').slice(0,80),tel:String((r&&r.tel)||'').slice(0,80),kind:'mt',plan:'',months:0,mons:[],min:rec.min,amt:rec.amt,ref:rec.ref,how:'FedaPay'+(test?' (test)':'')+' · '+rec.min+' minutes de réunion',t:rec.t,st:'ok',rt:now};
     await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));
-    try{await require('./_push.js').pushTo(rec.sid,{title:'🎥 Minutes ajoutées',body:rec.min+' minutes de réunion sont prêtes à être utilisées.',url:'/pro',tag:'mtw',kind:'cli'},'bf:spush')}catch(e){}
+    try{await require('./_push.js').pushTo(rec.sid,{title:'🎥 Minutes ajoutées',body:rec.min+' minutes de réunion sont prêtes à être utilisées.',url:per?'/reunion?app=1':'/pro',tag:'mtw',kind:'cli'},per?'bf:mpush':'bf:spush')}catch(e){}
     return'ok'}
   if(rec.kind==='ord'){await require('./_esc.js').paid(rec,tx);rec.st='ok';rec.rt=now;rec.ref=String(tx.reference||rec.ref||'');await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));return'ok'}
   if(rec.kind==='memb'){const E=require('./_earn.js'),share=E.r2(rec.amt*(Math.max(0,Math.min(100,+rec.pct||0)))/100);await require('./_dm.js').paid(rec);
