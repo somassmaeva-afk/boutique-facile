@@ -26,7 +26,7 @@ const DEV=rid(12);let O=null,N=0,CAN={c:1,vd:1},LS=null,TH=null,CALL=null,PT=0;
 
 /* ---------- serveur ---------- */
 async function api(a,d={}){const c=O.creds();if(!c)throw{code:'who'};let r;const ac=new AbortController(),t=setTimeout(()=>ac.abort(),d.ph||d.au?45000:15000);
-  try{r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,...c,...(a.startsWith('mp_')||pOn()?{ps:sGet()}:{}),...d}),signal:ac.signal})}catch(e){throw{code:'net'}}finally{clearTimeout(t)}
+  try{r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,app:O.app,...c,...(a.startsWith('mp_')||pOn()?{ps:sGet()}:{}),...d}),signal:ac.signal})}catch(e){throw{code:'net'}}finally{clearTimeout(t)}
   const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:j.error||r.status};return j}
 function toast(m,o={}){document.querySelectorAll('.bm-toast:not(.bm-up)').forEach(x=>x.remove());const t=document.createElement(o.go?'button':'div');t.className='bm-toast'+(o.go?' go':'');t.setAttribute('role','status');t.setAttribute('data-notr','');t.innerHTML=o.go?`<i>${ic('chat')}</i><span><b>${esc(o.t||T('Nouveau message'))}</b>${m?`<small>${esc(m)}</small>`:''}</span>`:esc(m);if(o.go)t.onclick=()=>{t.remove();o.go()};document.body.appendChild(t);setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),260)},o.go?5000:3400)}
 
@@ -214,8 +214,9 @@ function openList(noPush){if(!O.creds())return toast(O.need||T('Messagerie ferm�
 function bodyL(){const b=P.querySelector('.bm-b');b.scrollTop=0;if(TAB==='c'&&CAN.pr){b.innerHTML='<div class="bm-w" id="bm-al"></div><div class="bm-w" id="bm-ct"></div>'+pvH();mtCard();cLoad();if(pOn())alertCard();return}LS.sig='';b.innerHTML=`<div class="bm-w" id="bm-l">${LAST?listH(LAST):'<div class="bm-sk"></div>'.repeat(4)}</div>${pvH()}`;mtCard();alertCard();loadList()}
 const pvH=()=>`<p class="bm-pv">🔒 ${esc(T('Votre numéro reste caché'))}</p>`;
 let LAST=null;
-/* réunions vidéo : la page /reunion reçoit qui je suis par la mémoire de l'onglet (jamais dans l'adresse) */
-const mtOk=()=>!!CAN.mt&&(O.app==='p'||(CAN.mt===2&&pOn()));
+/* réunions vidéo : la page /reunion reçoit qui je suis par la mémoire de l'onglet (jamais dans l'adresse).
+   Le serveur dit si elles sont actives dans cette application ; sans compte, la page /reunion propose d'en ouvrir un */
+const mtOk=()=>!!CAN.mt&&(O.app==='p'||CAN.mt===2);
 /* l'application montre ses propres accès (menu de l'ordinateur, menu du compte) seulement si les réunions sont ouvertes pour cette personne */
 const mtNav=()=>document.documentElement.classList.toggle('bf-mt',mtOk()&&!!O.creds());
 const mtOpen=c=>{const k=O.creds();try{if(k)sessionStorage.setItem('bf:mtc',JSON.stringify({app:O.app,n:O.name?O.name():'',c:k,ps:pOn()?sGet():''}))}catch(e){}location.href='/reunion'+(c?'?r='+c:'')};

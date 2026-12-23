@@ -1,0 +1,42 @@
+{
+ "name": "Cauriva Réunion",
+ "short_name": "Cauriva Réunion",
+ "description": "Réunions vidéo à plusieurs : créez une salle, envoyez le lien, parlez et partagez votre écran.",
+ "id": "/reunion",
+ "start_url": "/reunion?app=1",
+ "scope": "/reunion",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#361050",
+ "theme_color": "#14152f",
+ "lang": "fr",
+ "categories": [
+  "business",
+  "productivity"
+ ],
+ "icons": [
+  {
+   "src": "/reunion-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/reunion-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "/reunion-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "related_applications": [
+  {
+   "platform": "webapp",
+   "url": "/reunion.webmanifest"
+  }
+ ],
+ "prefer_related_applications": false
+}

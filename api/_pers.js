@@ -78,7 +78,9 @@ async function state(x){const C=cfg(),b={pv:C.pv?1:0};if(!x.P)return{st:'new',..
   const R=hOf(await L.kv1('HGETALL','bf:pct:'+x.pid)),ids=Object.keys(R).slice(0,MAXC+100),N=ids.length?await L.pipe(ids.map(i=>['HMGET','bf:pers:'+i,'nm','ok','ban'])):[],list=[];
   ids.forEach((id,i)=>{const r=J(R[id],null),n=N[i]||[];if(!r||r.st==='no'||!n[0]||(n[2]&&r.st!=='bl'))return;list.push({id,n:n[0],vf:n[1]?1:0,st:r.st,t:r.t,cv:cvOf(x.pid,id)})});
   return{st:'on',...b,me,list:list.sort((p,q)=>p.n.localeCompare(q.n,'fr'))}}
-async function act(a,b,req,res){const C=cfg();if(!C.pers||C.on===false)return L.err(res,403,'off');
+async function act(a,b,req,res){const C=cfg();
+  /* créer son compte et vérifier son numéro sert aussi aux réunions vidéo : permis même quand les contacts sont éteints */
+  if((!C.pers||C.on===false)&&!(['mp_me','mp_on','mp_code'].includes(a)&&require('./_meet.js').pers(b)))return L.err(res,403,'off');
   const x=await ofSes(b.ps);if(!x)return L.err(res,401,'ses');if(x.old)return L.err(res,401,'ses');const P=x.P,pid=x.pid,ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
   if(a==='mp_me')return L.ok(res,await state(x));
   if(P&&P.ban)return L.err(res,403,'ban');
