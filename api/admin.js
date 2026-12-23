@@ -107,7 +107,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         await markPaid(r,mons,'Frais de service réglés : '+mons.join(', ')+(b.amt?' · '+n(b.amt,0,1e9,0):''));return L.ok(res,{ok:true,fp:r.fp})}
       /* correction à la main du portefeuille d'un livreur (motif obligatoire, gardé dans son historique) */
       if(a==='m_cwadj'){const CW=require('./_cw.js'),w=String(b.w||'');if(!CW.WID_RE.test(w))return L.err(res,400,'wid');const amt=Math.round(+b.amt||0);if(!amt||Math.abs(amt)>1e7)return L.err(res,400,'amt');
-        const why=t80(b.why,120);if(why.length<3)return L.err(res,400,'why');await CW.credit(w,amt,'adj','Correction par Boutique Facile : '+why);return L.ok(res,{bal:await CW.bal(w)})}
+        const why=t80(b.why,120);if(why.length<3)return L.err(res,400,'why');await CW.credit(w,amt,'adj','Correction par Cauriva : '+why);return L.ok(res,{bal:await CW.bal(w)})}
       if(a==='m_req'){const id=String(b.id||''),raw=await L.kv1('HGET','bf:payreq',id);if(!raw)return L.err(res,404,'req');const q=JSON.parse(raw);if(q.st!=='att')return L.err(res,409,'done');
         /* recharge du portefeuille d'un livreur : validée, le solde est crédité ; refusée, rien ne bouge */
         if(q.kind==='cw'){const CW=require('./_cw.js');if(!CW.WID_RE.test(String(q.wid||'')))return L.err(res,400,'wid');
@@ -115,7 +115,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
           else if(b.op==='no'){q.st='no';q.why=t80(b.why,160);await L.pipe([['RPUSH','bf:cwh:'+q.wid,JSON.stringify({t:Date.now(),k:'no',amt:0,note:'Recharge de '+q.amt+' refusée'+(q.why?' : '+q.why:''),ref:q.ref})],['LTRIM','bf:cwh:'+q.wid,'-300','-1']])}
           else return L.err(res,400,'op');
           q.rt=Date.now();await L.kv1('HSET','bf:payreq',id,JSON.stringify(q));
-          try{await require('./_push.js').pushTo(q.cid,{title:q.st==='ok'?'💳 Portefeuille rechargé':'⚠️ Recharge refusée',body:q.st==='ok'?'+'+q.amt+' sur votre portefeuille Boutique Facile.':'Recharge de '+q.amt+' non retrouvée'+(q.why?' : '+q.why:'.'),url:'/livreur',tag:'cw'})}catch(e){}
+          try{await require('./_push.js').pushTo(q.cid,{title:q.st==='ok'?'💳 Portefeuille rechargé':'⚠️ Recharge refusée',body:q.st==='ok'?'+'+q.amt+' sur votre portefeuille Cauriva.':'Recharge de '+q.amt+' non retrouvée'+(q.why?' : '+q.why:'.'),url:'/livreur',tag:'cw'})}catch(e){}
           return L.ok(res,{req:q})}
         const r=await L.getShop(q.sid);if(!r)return L.err(res,404,'shop');const now=Date.now();
         if(b.op==='ok'){if(q.kind==='abo'){const m=n(b.months||q.months,1,36,1),plan=L.PLAN_IDS.includes(b.plan||q.plan)&&(b.plan||q.plan)!=='gratuit'?(b.plan||q.plan):'starter';
@@ -177,7 +177,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='dispset'){const key=String(b.key||''),raw=await L.kv1('HGET','bf:disp',key);if(!raw)return L.err(res,404,'disp');const D=JSON.parse(raw),res0=String(b.res||'').replace(/\s+/g,' ').trim().slice(0,200);
       if(res0.length<3)return L.err(res,400,'res');D.st='resolu';D.res=res0;D.rt=Date.now();
       const r=await L.getShop(D.sid);if(r&&r.ns)await L.update(r.ns+':d',r.ns+':r',D.sid+'_orders',v=>{let O;try{O=JSON.parse(v||'null')}catch(e){O=null}const o=O&&Array.isArray(O.list)&&O.list.find(x=>x&&x.id===D.oid);if(!o)return;
-        o.disp={...(o.disp||{}),st:'resolu',res:res0,rt:D.rt};o.h=[...(Array.isArray(o.h)?o.h:[]),{st:'litige_ok',t:D.rt,by:'Assistance Boutique Facile',n:res0}].slice(-40);return JSON.stringify(O)});
+        o.disp={...(o.disp||{}),st:'resolu',res:res0,rt:D.rt};o.h=[...(Array.isArray(o.h)?o.h:[]),{st:'litige_ok',t:D.rt,by:'Assistance Cauriva',n:res0}].slice(-40);return JSON.stringify(O)});
       await L.kv1('HSET','bf:disp',key,JSON.stringify(D));return L.ok(res,{disp:{key,...D}})}
     if(a==='team'){const r=await L.getShop(String(b.id||''));if(!r)return L.err(res,404,'shop');if(!r.ns)return L.ok(res,{users:[],cours:[]});
       const[tv,ca]=await L.pipe([['HGET',r.ns+':d','team'],['HGETALL',r.ns+':cour']]);let T=null;try{T=JSON.parse(tv||'null')}catch(e){}

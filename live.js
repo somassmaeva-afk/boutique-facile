@@ -176,7 +176,7 @@ async function watch(o){if(o.L)TR=o.L;const lv=o.live;if(!lv||!lv.id)return;cons
     if(k==='login'){close();return o.login()}
     if(k==='say'){const i=$('#bfl-say'),t=(i.value||'').trim();if(!t)return;i.value='';try{const r=await o.vapi('lsay',{id:lv.id,ses:o.ses(),txt:t},true);if(r.c){S.since=Math.max(S.since,+r.c.i||0);addC(el,[r.c])}}catch(x){toast(T(x.code==='mot'?'Message refusé : restez poli.':x.code==='too_many'?'Doucement : attendez un peu avant d’écrire.':x.code==='session'?'Reconnectez-vous pour commenter.':'Message non envoyé.'))}return}
     if(k==='item'&&S.pin){close();return o.onItem(S.pin,lv)}if(k==='cart'&&S.pin)return o.onCart(S.pin,lv,b);
-    if(k==='wa'&&lv.wa){const u='https://wa.me/'+lv.wa+'?text='+encodeURIComponent(T('Bonjour, je regarde votre live sur le Marché Boutique Facile')+(lv.ttl?' : '+lv.ttl:''));if(window.bfSafeWa)window.bfSafeWa(u,(lv.own&&lv.own.vf)||0,lv.own&&lv.own.name);else window.open(u,'_blank','noopener');return}
+    if(k==='wa'&&lv.wa){const u='https://wa.me/'+lv.wa+'?text='+encodeURIComponent(T('Bonjour, je regarde votre live sur Cauriva')+(lv.ttl?' : '+lv.ttl:''));if(window.bfSafeWa)window.bfSafeWa(u,(lv.own&&lv.own.vf)||0,lv.own&&lv.own.name);else window.open(u,'_blank','noopener');return}
     if(k==='owner'){close();return o.onOwner(lv)}});
   el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='bfl-say'){e.preventDefault();const b=el.querySelector('[data-k=say]');if(b)b.click()}if(e.key==='Escape')close()});
   document.addEventListener('visibilitychange',function vis(){if(!el.isConnected)return document.removeEventListener('visibilitychange',vis);if(document.visibilityState==='visible'&&!S.end)ping()})}

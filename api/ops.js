@@ -178,7 +178,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
           /* paiement à la livraison : le livreur indique comment le client a payé */
           const pay=b.pay==='mobile'?'mobile':'especes';
           o.st='remise';delete o.arr;o.rem={t:Date.now(),by:C.name,cid:C.cid,how,pay,amt:Math.round(+o.total||0)};
-          /* portefeuille : Boutique Facile retient ses frais ; si le livreur les avance pour la boutique, il les garde sur l'argent rendu (espèces),
+          /* portefeuille : Cauriva retient ses frais ; si le livreur les avance pour la boutique, il les garde sur l'argent rendu (espèces),
              ou la boutique les lui rend (le client a payé la boutique par Mobile Money) */
           cwx=CW.cut(o);if(cwx){o.cw={...cwx,w:W,t:Date.now()};if(cwx.keep&&pay!=='mobile')o.rem.amt=Math.max(0,o.rem.amt-cwx.amt)}else delete o.cw;step(o,'remise',by,how+' · '+(pay==='mobile'?'payé par Mobile Money':'payé en espèces'))}
         out=o;return JSON.stringify(O)});

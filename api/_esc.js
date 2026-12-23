@@ -1,5 +1,5 @@
 /* Boutique Facile · paiement protégé des commandes avec expédition, et protection contre les arnaques · © 2026 MESMIN — Tous droits réservés
-   Le client paie en ligne avec FedaPay. L'argent reste chez Boutique Facile ; la boutique est payée après la réception du colis :
+   Le client paie en ligne avec FedaPay. L'argent reste chez Cauriva ; la boutique est payée après la réception du colis :
    - le client touche « J'ai reçu mon colis », ou
    - 15 jours (réglable) après la remise au transporteur, sans problème signalé par le client.
    Si la boutique refuse la commande, ou si un problème est signalé, le super administrateur décide : verser à la boutique ou rembourser le client.
@@ -53,14 +53,14 @@ async function paid(rec,tx){const k=K(rec.sid,rec.oid),now=Date.now();const e=aw
   e.st='held';e.pt=now;e.tx=String(rec.tx);e.ref=s((tx&&tx.reference)||rec.ref,60);await put(e);
   const o=await mirror(e,o=>{o.ship={...(isO(o.ship)?o.ship:{}),paid:now,ol:1};step(o,'paye','Paiement en ligne (FedaPay)',e.ref?'réf. '+e.ref:'')});
   if(o&&o.st==='refusee'){e.st='back';e.why='Commande déjà refusée par la boutique';await put(e);await mirror(e)}
-  await toShop(rec.sid,{title:'💳 Commande '+e.no+' payée en ligne',body:'Le client a payé '+fmt(e.amt)+'. Boutique Facile garde l’argent et vous le verse après la réception du colis. Préparez l’envoi.',tag:'e-'+rec.oid})}
+  await toShop(rec.sid,{title:'💳 Commande '+e.no+' payée en ligne',body:'Le client a payé '+fmt(e.amt)+'. Cauriva garde l’argent et vous le verse après la réception du colis. Préparez l’envoi.',tag:'e-'+rec.oid})}
 /* client : « J'ai reçu mon colis » → l'argent est libéré pour la boutique */
 async function recv(q,req,res){if(req.method!=='POST')return L.err(res,405,'method');if(await L.limited('erecv:'+ipOf(req),30,3600))return L.err(res,429,'too_many');
   const sid=String(q.id||''),oid=String(q.o||''),tk=String(q.tk||'');if(!ID_RE.test(sid)||!ID_RE.test(oid)||!TK_RE.test(tk))return L.err(res,400,'bad');
   const{o}=await orderOf(sid,oid),e=await get(K(sid,oid));if(!o||!L.same((e&&e.tkh)||o.tkh||'',L.sha(tk)))return L.err(res,404,'order');
   if(!e||e.st!=='held')return L.err(res,409,'state');if(!SHIPPED.includes(o.st))return L.err(res,409,'state');
   e.st='rel';e.rt=Date.now();e.how='client';await put(e);await mirror(e,x=>step(x,'recu','client','Colis reçu : argent libéré pour la boutique'));
-  await toShop(sid,{title:'✅ Colis '+e.no+' reçu par le client',body:'Votre argent ('+fmt(e.amt)+') est libéré : Boutique Facile vous l’envoie par Mobile Money.',tag:'e-'+oid});
+  await toShop(sid,{title:'✅ Colis '+e.no+' reçu par le client',body:'Votre argent ('+fmt(e.amt)+') est libéré : Cauriva vous l’envoie par Mobile Money.',tag:'e-'+oid});
   return L.ok(res,{esc:{st:e.st,amt:e.amt,rt:e.rt}})}
 /* état de l'argent pour le suivi du client (ajouté aux commandes renvoyées par « track ») */
 async function decorate(sid,out,country){const ex=out.filter(o=>o&&o.mode==='expe'&&o.id),T=require('./_trust.js'),must=T.cfg().must;
@@ -83,7 +83,7 @@ async function sweep(force){if(!force&&!(await L.kv1('SET','bf:escsw','1','NX','
     /* problème signalé : le registre des problèmes fait foi, la commande ne sert qu'à défaut */
     const dp=DP[K(e.sid,e.oid)],lit=dp?dp.st==='ouvert':!!(o.disp&&o.disp.st==='ouvert');if(!!e.lit!==lit){e.lit=lit?1:0;ch=true}
     if(o.st==='refusee'||(o.st==='nouvelle'&&now-(+o.t||0)>2*L.DAY)){e.st='back';e.rt=now;e.why=o.st==='refusee'?'Commande refusée par la boutique'+(o.why?' : '+s(o.why,100):''):'Commande jamais acceptée par la boutique';await put(e);await mirror(e);n++;continue}
-    if(!lit&&at&&SHIPPED.includes(o.st)&&now-at>D){e.st='rel';e.rt=now;e.how='auto';await put(e);await mirror(e,x=>step(x,'recu','Boutique Facile',hold()+' jours après l’envoi sans problème : argent libéré'));
+    if(!lit&&at&&SHIPPED.includes(o.st)&&now-at>D){e.st='rel';e.rt=now;e.how='auto';await put(e);await mirror(e,x=>step(x,'recu','Cauriva',hold()+' jours après l’envoi sans problème : argent libéré'));
       await toShop(e.sid,{title:'✅ Commande '+e.no+' : argent libéré',body:fmt(e.amt)+' vous seront envoyés par Mobile Money.',tag:'e-'+e.oid});n++;continue}
     if(ch)await put(e)}
   return n}
@@ -106,7 +106,7 @@ async function admin(a,b,res){
     const T={rel:['held','back'],back:['held','rel'],paid:['rel'],refd:['back']};if(!T[op]||!T[op].includes(e.st))return L.err(res,409,'state');
     if((op==='paid'||op==='refd')&&ref.length<3)return L.err(res,400,'ref');
     e.st=op;e.rt=now;if(op==='rel'||op==='back')e.how='admin';if(op==='paid'||op==='refd')e.vref=ref;if(b.why)e.why=s(b.why,160);await put(e);
-    await mirror(e,op==='paid'?o=>step(o,'verse','Boutique Facile','Argent versé à la boutique · réf. '+ref):op==='refd'?o=>step(o,'rembourse','Boutique Facile','Client remboursé · réf. '+ref):null);
+    await mirror(e,op==='paid'?o=>step(o,'verse','Cauriva','Argent versé à la boutique · réf. '+ref):op==='refd'?o=>step(o,'rembourse','Cauriva','Client remboursé · réf. '+ref):null);
     if(op==='rel')await toShop(e.sid,{title:'✅ Commande '+e.no+' : argent libéré',body:fmt(e.amt)+' vous seront envoyés par Mobile Money.',tag:'e-'+e.oid});
     if(op==='paid')await toShop(e.sid,{title:'💰 Argent envoyé · commande '+e.no,body:fmt(e.amt)+' envoyés par Mobile Money (réf. '+ref+').',tag:'e-'+e.oid});
     return L.ok(res,{e:{key,...e}})}

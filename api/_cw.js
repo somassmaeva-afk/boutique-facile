@@ -1,5 +1,5 @@
 /* Boutique Facile · portefeuille des livreurs · © 2026 MESMIN — Tous droits réservés
-   Quand le livreur encaisse le client lui-même (espèces ou Mobile Money), Boutique Facile retient ses frais de service de la commande
+   Quand le livreur encaisse le client lui-même (espèces ou Mobile Money), Cauriva retient ses frais de service de la commande
    (commission sur les articles, part sur les frais de livraison) dans le portefeuille du livreur, au moment de la remise.
    Le livreur recharge son portefeuille par Mobile Money (référence vérifiée par le super administrateur).
    Réglages (bf:money, cw) : on · ca (retenir la commission) · da (retenir la part livraison) · keep (le livreur garde la retenue sur l'argent
@@ -21,13 +21,13 @@ async function bal(w){const a=await L.kv1('HGETALL','bf:cw:'+w)||[],o={b:0,in:0,
 async function log(w,e){await L.pipe([['RPUSH','bf:cwh:'+w,JSON.stringify({t:Date.now(),...e})],['LTRIM','bf:cwh:'+w,'-300','-1']])}
 async function history(w,n=60){const raw=await L.kv1('LRANGE','bf:cwh:'+w,String(-n),'-1')||[],out=[];for(const x of raw){try{out.push(JSON.parse(x))}catch(e){}}return out.reverse()}
 async function seen(w,C,shop){try{await L.kv1('HSET','bf:cwi',w,JSON.stringify({name:s(C.name,60),tel:s(C.tel,30),shop:s(shop,80),t:Date.now()}))}catch(e){}}
-/* ce que Boutique Facile retient sur une commande remise par le livreur (rien si le client a déjà payé en ligne ou à la boutique) */
+/* ce que Cauriva retient sur une commande remise par le livreur (rien si le client a déjà payé en ligne ou à la boutique) */
 function cut(o){const C=cfg();if(!C.on||!isO(o)||!isO(o.bf)||isO(o.esc)||o.epay||(isO(o.for)&&o.for.pay==='moi'))return null;
   const ca=C.ca?r0(o.bf.ca):0,da=C.da?r0(o.bf.da):0,amt=ca+da;if(!(amt>0))return null;return{amt,ca,da,keep:C.keep?1:0}}
 /* retenue au moment de la remise : appelée une seule fois, après l'enregistrement de la remise (la commande ne peut passer qu'une fois en « remise ») */
 async function take(w,x,no,shop){if(!x||!(x.amt>0))return 0;await L.pipe([['HINCRBYFLOAT','bf:cw:'+w,'b',String(-x.amt)],['HINCRBYFLOAT','bf:cw:'+w,'ret',String(x.amt)]]);
   await log(w,{k:'ret',amt:-x.amt,no:s(no,20),shop:s(shop,60),note:[x.ca?'commission '+x.ca:'',x.da?'part livraison '+x.da:''].filter(Boolean).join(' + ')});return x.amt}
-/* le livreur peut-il accepter ou prendre une course ? Son solde doit couvrir ce que Boutique Facile retiendra sur cette course
+/* le livreur peut-il accepter ou prendre une course ? Son solde doit couvrir ce que Cauriva retiendra sur cette course
    et rester au-dessus du minimum ; avec un minimum de 0 ou plus, un portefeuille vide (0 ou moins) bloque toujours */
 const okBal=(b,need)=>{const m=r0(cfg().min);return b-need>=m&&!(m>=0&&b<=0)};
 async function canTake(w,o){if(!cfg().on)return true;const x=o?cut(o):null;return okBal((await bal(w)).b,x?x.amt:0)}

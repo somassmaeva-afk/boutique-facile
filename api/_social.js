@@ -70,7 +70,7 @@ async function sub(q,req,res){if(req.method!=='POST')return L.err(res,405,'metho
 /* nouvelle vidéo en ligne : les abonnés prévenus (une alerte par chaîne et par heure au plus) */
 async function notifyNew(v,name){try{if(!v||v.st!=='on'||v.mod)return;if(!(await L.kv1('SET','bf:vnn:'+v.sid,'1','NX','EX','3600')))return;
   const PU=require('./_push.js'),a=await L.kv1('HGETALL','bf:lfol:'+v.sid)||[],subs=[];for(let i=1;i<a.length&&subs.length<500;i+=2){try{subs.push([a[i-1],JSON.parse(a[i])])}catch(e){}}if(!subs.length)return;
-  const msg={kind:'cli',title:'🎬 '+(name||'Une chaîne que vous suivez')+' a publié une vidéo',body:v.ttl||v.cap||'Regardez-la sur le Marché Boutique Facile',url:'/marche?v=vid&id='+v.id,tag:'nv-'+v.sid,ttl:86400};
+  const msg={kind:'cli',title:'🎬 '+(name||'Une chaîne que vous suivez')+' a publié une vidéo',body:v.ttl||v.cap||'Regardez-la sur Cauriva',url:'/marche?v=vid&id='+v.id,tag:'nv-'+v.sid,ttl:86400};
   await Promise.all(subs.map(async([k,sb])=>{let st=0;try{st=await PU.send1(sb,msg)}catch(e){}if(st===404||st===410)await L.kv1('HDEL','bf:lfol:'+v.sid,k)}))}catch(e){}}
 
 /* ---------- goûts du téléphone (recommandation) ----------

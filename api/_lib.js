@@ -21,7 +21,7 @@ const WEAK=new Set('2580,0852,1379,1397,7913,1470,1590,3690,1221,1001,159753,147
 const weakSeg=p=>/^(.{1,3})\1+$/.test(p)||p.length>2&&['0123456789012','9876543210987','abcdefghijklmnopqrstuvwxyz','zyxwvutsrqponmlkjihgfedcba','azertyuiopqsdfghjklmwxcvbn','qwertyuiopasdfghjklzxcvbnm'].some(x=>x.includes(p));
 function weakPw(p,...ids){p=String(p==null?'':p).toLowerCase();if(WEAK.has(p)||weakSeg(p)||/^(\d)\1(\d)\2((\d)\4)?$/.test(p)||/^(19[3-9]\d|20[0-4]\d)$/.test(p))return true;
   const g=p.match(/[a-z]+|\d+|[^a-z\d]+/g)||[];if(g.length>1&&g.every(weakSeg))return true;
-  if(/^(azerty|qwerty|password|motdepasse|passe|admin|boutique|boutiquefacile|bonjour|secret|code|vendeur)[\W_]?\d{0,4}$/.test(p))return true;
+  if(/^(azerty|qwerty|password|motdepasse|passe|admin|boutique|boutiquefacile|cauriva|bonjour|secret|code|vendeur)[\W_]?\d{0,4}$/.test(p))return true;
   return/^\d{4,}$/.test(p)&&ids.some(x=>String(x||'').replace(/\D/g,'').includes(p))}
 /* codes à 6 chiffres (TOTP, RFC 6238) : Google Authenticator, Microsoft Authenticator… */
 const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -31,7 +31,7 @@ function hotp(key,ctr){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(ctr));c
 const newSecret=()=>b32enc(crypto.randomBytes(20));
 function totpStep(secret,code,last){code=String(code||'').replace(/\D/g,'');if(code.length!==6)return 0;const st=Math.floor(Date.now()/30000),key=b32dec(secret);
   for(const d of[0,-1,1]){const s=st+d;if(s<=(last||0))continue;if(same(hotp(key,s),code))return s}return 0}
-const otpUri=(label,secret)=>'otpauth://totp/'+encodeURIComponent('Boutique Facile:'+label)+'?secret='+secret+'&issuer=Boutique%20Facile&digits=6&period=30';
+const otpUri=(label,secret)=>'otpauth://totp/'+encodeURIComponent('Cauriva:'+label)+'?secret='+secret+'&issuer=Cauriva&digits=6&period=30';
 /* écriture conditionnelle : n'écrit que si la version n'a pas changé depuis la lecture (aucune modification écrasée) */
 /* KEYS : données, versions, reçu de l'appareil · ARGV : nom, version lue, nouvelle valeur, reçu (ou vide), durée du reçu */
 const CAS="local r=redis.call('HGET',KEYS[2],ARGV[1]) if not r then r='0' end if r~=ARGV[2] then return -1 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) local nr=redis.call('HINCRBY',KEYS[2],ARGV[1],1) if ARGV[4]~='' then redis.call('SET',KEYS[3],ARGV[4],'EX',ARGV[5]) end return nr";

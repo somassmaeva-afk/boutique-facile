@@ -360,7 +360,7 @@ const pubLive=l=>({id:l.id,ttl:l.ttl||'',cat:catOf(l.cat),t:l.t,own:{id:l.sid,na
 async function livesOn(){const a=await L.kv1('HGETALL','bf:liveon')||[],out=[];for(let i=0;i<a.length;i+=2){const l=await getLive(a[i]);if(!l){await L.kv1('HDEL','bf:liveon',a[i]);continue}if(!liveUp(l)){await liveEnd(l,'coupé');continue}out.push(l)}return out}
 /* abonnés prévenus au début d'un live (Web Push) : bf:lfol:<boutique ou créateur> garde un abonnement par téléphone */
 async function liveNotify(l){try{const PU=require('./_push.js'),a=await L.kv1('HGETALL','bf:lfol:'+l.sid)||[],subs=[];for(let i=1;i<a.length&&subs.length<300;i+=2){try{subs.push([a[i-1],JSON.parse(a[i])])}catch(e){}}
-  const msg={kind:'cli',title:'🔴 '+(l.name||'Une boutique')+' est en direct',body:l.ttl||'Rejoignez le live sur le Marché Boutique Facile',url:'/marche?v=live&id='+l.id,tag:'live-'+l.sid,ttl:3600};
+  const msg={kind:'cli',title:'🔴 '+(l.name||'Une boutique')+' est en direct',body:l.ttl||'Rejoignez le live sur Cauriva',url:'/marche?v=live&id='+l.id,tag:'live-'+l.sid,ttl:3600};
   await Promise.all(subs.map(async([k,sub])=>{let st=0;try{st=await PU.send1(sub,msg)}catch(e){}if(st===404||st===410)await L.kv1('HDEL','bf:lfol:'+l.sid,k)}))}catch(e){}}
 /* celui qui filme : commencer, donner des nouvelles, montrer un article, répondre, terminer */
 async function liveOwner(a,q,m,req,res){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),now=Date.now();
