@@ -1649,7 +1649,7 @@ async function syncRun(manual){if(!SYNC_OK()||!shop||!shop.sk||syncing)return;if
     try{for(const[n,{v,rev}]of Object.entries(j.docs||{})){const loc=localDoc(n);let val=v;if(still.includes(n))val=mrg(!j.ro&&n in push&&!fl.includes(n)?push[n].c:lsJ('bf:sb:'+n,undefined),v,loc);
       if(JSON.stringify(val)!==JSON.stringify(loc)){applyDoc(n,val,sid);changed=true}lsS('bf:sb:'+n,v);revs[n]=rev}}finally{syncApplying=false}
     lsS('bf:srev:'+sid,revs);sdSet(sid,still);if(!j.ro&&!still.some(n=>n.startsWith(sid+'_m')))pendClear();syncLast=Date.now();syncErr='';
-    if(changed){memo={};P=cache[K('products')]||P;if(demoPurge())render();if(!$('#modal').innerHTML&&$('#drawer').hidden){if(typing())pendR=true;else softRender()}else mkPopRefresh()}
+    if(changed){memo={};P=cache[K('products')]||P;if(demoPurge()||(stage==='app'&&shop&&document.body.classList.contains('no-sell')!==noSell()))render();if(!$('#modal').innerHTML&&$('#drawer').hidden){if(typing())pendR=true;else softRender()}else mkPopRefresh()}
     sync('ok');if(manual)toast(changed?'Synchronisé : les nouvelles données sont arrivées.':'Synchronisé : tout est à jour.');
     if(still.length&&!j.ro){clearTimeout(syncT);syncT=setTimeout(syncNow,3000)}
   }catch(e){syncErr=String(e.code||e.message);if(e.code==='revoked'){if(!lsJ('bf:revoked:'+sid,0)){lsS('bf:revoked:'+sid,Date.now());if(shop&&shop.id===sid&&stage==='app'&&!$('#modal').innerHTML)render()}return}/* boutique pas encore inscrite sur le serveur : on l'inscrit, l'envoi repart au prochain passage */if(e.code==='unregistered'&&Date.now()-regTry>6e4){regTry=Date.now();setTimeout(()=>licHello().then(()=>syncNow()),1500)}
@@ -2148,7 +2148,7 @@ function pfModal(){const L2=[...(PF.list||[])].reverse();
   modal('Factures pro forma',`<p class="mute">La facture pro forma (devis) a la même présentation que la facture, mais ne retire rien du stock. Elle est valable 30 jours. Quand le client confirme, transformez-la en vente.</p>
   <div class="actions" style="justify-content:flex-start;margin:0 0 8px"><button type="button" class="btn main" data-act="pfnew">${ic('plus')}Nouvelle pro forma</button></div>
   ${L2.length?L2.map(s=>`<button type="button" class="row pf-row" data-act="pfopen" data-id="${esc(s.id)}"><span class="ii">${ic('doc')}</span><div class="grow"><b>${esc(s.no)}</b><small>${esc(dstr(s.t))} · ${esc(normC(s.client)?.name||'Client de passage')} · ${s.annul?'supprimée le '+esc(dstr(s.annul.t))+(s.annul.by?' par '+esc(s.annul.by):''):s.sold?'transformée en vente n° '+esc(s.sold):Date.now()>s.until?'expirée':'valable jusqu’au '+esc(new Date(s.until).toLocaleDateString(LOC()))}</small></div><b class="num">${fmt(s.total)}</b></button>`).join(''):'<p class="mute">Aucune facture pro forma pour le moment. Dans la caisse, ajoutez les articles puis touchez « Pro forma ».</p>'}`,null,'',true)}
-function pf2sale(s){cart={};lineRem={};cartPrice={};let miss=0;
+function pf2sale(s){if(noSell()){sellNo();return}cart={};lineRem={};cartPrice={};let miss=0;
   s.items.forEach(i=>{const p=prod(i.pid);if(!p){miss++;return}const q=Math.min(i.qty,avail(p));if(q>0){cart[p.id]=q;if(i.price!==p.price)cartPrice[p.id]=i.price}if(q<i.qty)miss++});
   const c=normC(s.client)||{};client={name:c.name||'',tel:c.tel||'',adr:c.adr||'',mail:c.mail||'',ifu:c.ifu||''};desc=s.desc||'';{const it=s.items||[];if(it.some(i=>i.rd>0)&&(it.some(i=>i.rl>0)||it.some(i=>!(i.rd>0)))){remise='';it.forEach(i=>{if(i.rd>0&&cart[i.pid])lineRem[i.pid]=String(i.rd)})}else remise=s.disc?String(s.disc):''}pfFrom=s.id;
   closeM();tab='caisse';csub='vendre';render();scrollTo(0,0);toast(miss?'Pro forma chargée : certains articles manquent en stock, vérifiez les quantités.':'Pro forma chargée dans la caisse : choisissez le paiement puis enregistrez la vente.')}
@@ -2429,7 +2429,7 @@ function tmStats(u){const t0=day0(Date.now()),S=sales().filter(s=>s.by===u.name&
 function tmCard(u,adm){const v=u.role==='vendeur',tel=telOf(u),st=tmStats(u),on=st.last&&Date.now()-st.last<15*6e4,mail=/@/.test(u.shown||u.login||'')?(u.shown||u.login):'';
   return`<div class="tm-card${v?'':' adm'}"><div class="tm-top">${av(u.name)}<div class="grow"><b>${esc(u.name)}</b><small>${ic(tel?'phone':'mail')}<span>${esc(tel||mail||u.shown||u.login)}</span></small><span class="tag ${v?'low':'ok'}">${isGs(u)?'Gestionnaire de stock':v?'Vendeur':'Administrateur'}</span></div></div>
   ${adm?`<div class="tm-st"><span><i class="dot${on?' on':''}"></i>${on?'Actif maintenant':'Vu '+esc(agoTxt(st.last))}</span><span>Aujourd’hui : <b>${st.n} vente${st.n>1?'s':''}</b>${st.n?' · '+fmt(st.tot):''}</span></div>${st.lastD?`<small class="tm-last">Dernière action : ${esc(st.lastD)}</small>`:''}`:''}
-  <div class="tm-act">${tel&&!(adm&&user&&u.id===user.id)?`<a class="btn sm" href="tel:+${esc(waNum(tel))}">${ic('phone')}Appeler</a><a class="btn sm wa" href="${esc(waUrl(tel,'Bonjour '+String(u.name).split(/\s+/)[0]+', '))}" target="_blank" rel="noopener">${ic('phone')}WhatsApp</a>`:''}${mail?`<a class="btn sm" href="mailto:${esc(mail)}">${ic('mail')}E-mail</a>`:''}${adm&&v?`<button class="btn sm" data-act="xauth" data-id="${esc(u.id)}">${ic('edit')}Non enregistrés : ${esc(XM_L[xMode(u)])}</button>`:''}${adm&&isGs(u)?`<button class="btn sm" data-ctl="gcode" data-id="${esc(u.id)}">${ic('sync')}Code personnel</button>`:''}${adm&&v?`<button class="btn sm" data-act="vendpw" data-id="${esc(u.id)}">${ic('lock')}Nouveau code</button>`:''}${adm&&v?`<button class="btn sm red" data-act="delvend" data-id="${esc(u.id)}">${ic('trash')}Retirer</button>`:''}</div></div>`}
+  <div class="tm-act">${tel&&!(adm&&user&&u.id===user.id)?`<a class="btn sm" href="tel:+${esc(waNum(tel))}">${ic('phone')}Appeler</a><a class="btn sm wa" href="${esc(waUrl(tel,'Bonjour '+String(u.name).split(/\s+/)[0]+', '))}" target="_blank" rel="noopener">${ic('phone')}WhatsApp</a>`:''}${mail?`<a class="btn sm" href="mailto:${esc(mail)}">${ic('mail')}E-mail</a>`:''}${adm&&v?`<button class="btn sm" data-act="xauth" data-id="${esc(u.id)}">${ic('edit')}Non enregistrés : ${esc(XM_L[xMode(u)])}</button>`:''}${adm&&isGs(u)?`<button class="btn sm" data-ctl="gcode" data-id="${esc(u.id)}">${ic('sync')}Code personnel</button><button class="btn sm" data-ctl="gsell" data-id="${esc(u.id)}">${ic('cart')}${esc(L(u.gv?'Vente : permise':'Vente : interdite'))}</button>`:''}${adm&&v?`<button class="btn sm" data-act="vendpw" data-id="${esc(u.id)}">${ic('lock')}Nouveau code</button>`:''}${adm&&v?`<button class="btn sm red" data-act="delvend" data-id="${esc(u.id)}">${ic('trash')}Retirer</button>`:''}</div></div>`}
 function contactHtml(){const o=cfg.users.find(u=>u.id===shop.uid),tel=telOf(o)||fullTel(shop);const oo=o?{...o,tel}:{name:shop.name,shown:tel,role:'admin'};
   return`<h2>Personne à contacter</h2><div class="card"><p class="mute" style="margin:0 0 10px">En cas d’erreur sur une vente, de problème de prix ou de stock, contactez votre administrateur :</p>${tmCard({...oo,role:'admin',shown:tel||oo.shown},false)}</div>`}
 
@@ -3127,6 +3127,10 @@ const isAdm=()=>!user||user.role!=='vendeur';
    avec SON code personnel (bf:gk) ou avec le code administrateur, jamais avec le code vendeur partagé (les prix d'achat y sont cachés). */
 const isGs=u=>!!(u&&u.role==='vendeur'&&u.gs);
 const isGest=()=>isGs(user)&&!!shop&&(lsJ('bf:role:'+shop.id,'a')!=='v'||lsJ('bf:gk:'+shop.id,'')===user.id);
+/* vente du gestionnaire : interdite tant que l'administrateur ne l'a pas permise (gv:1) ; celui qui compte le stock n'encaisse pas. Le serveur applique la même règle. */
+const noSell=()=>{if(!isGs(user))return false;const u=cfg.users.find(x=>x.id===user.id)||user;return!u.gv};
+const SELL_ACTS=new Set(['quicksale','newsale','sellpop','pick','add','minus','spkadd','addline','askcheckout','checkout','preview','holdput','holdtake','holdlist','xline','pfnew','pf2sale','payin','clipay','regopen','regclose','regmv','weigh','fset','rempct','mkcash','mkscan','tppaid','tppaidorg','vacart','regpanel']);
+const sellNo=()=>{toast(L('Vente non permise : l’administrateur peut l’autoriser dans Entreprise › Équipe.'));return true};
 const GEST_ACTS=new Set(['newprod','editprod','restock','sortie','transfer','inventaire','dupadd','dupforce','imgdel','mvlog','artmgr']);
 const seeCost=()=>isAdm()||isGest(),roleL=x=>x==='v'?'Vendeur':x==='g'?'Gestionnaire de stock':'Administrateur';
 /* séance d'enregistrement du gestionnaire : ouverte à sa première action, fermée par « Terminer » (ou toute seule à la déconnexion et le lendemain) */
@@ -3233,7 +3237,7 @@ function vEntV(){return`<h1>Mon compte</h1><div class="card"><div class="row">${
   ${themeFold()}`}
 function vBordV(){const t0=day0(Date.now()),mine=sales().filter(s=>s.t>=t0&&s.by===user.name),low=P.list.filter(p=>st(p)!=='ok').sort((a,b)=>a.qty-b.qty).slice(0,8);
   return`<div class="hello"><div><small data-notr>${lang==='en'?'Hello':'Bonjour'} ${esc(String(user.name).split(/\s+/)[0])} 👋</small><h1>Tableau de bord</h1></div></div>${qaHtml()}
-  <div class="kpis"><div class="card kpi"><small>Mes ventes aujourd’hui</small><b>${mine.length}</b></div><div class="card kpi"><small>Montant encaissé aujourd’hui</small><b>${fmt(sum(mine,'total'))}</b></div><button class="card kpi" data-act="gocat"><small>Articles à surveiller</small><b class="${low.length?'neg':''}">${low.length}</b></button></div>
+  <div class="kpis"><div class="card kpi sell-k"><small>Mes ventes aujourd’hui</small><b>${mine.length}</b></div><div class="card kpi sell-k"><small>Montant encaissé aujourd’hui</small><b>${fmt(sum(mine,'total'))}</b></div><button class="card kpi" data-act="gocat"><small>Articles à surveiller</small><b class="${low.length?'neg':''}">${low.length}</b></button></div>
   ${low.length?`<h2>Stock faible ou épuisé</h2><div class="card">${low.map(p=>`<div class="row">${pav(p)}<div class="grow"><b>${esc(p.name)}</b><small>${fmt(p.price)}</small></div><span class="tag ${st(p)}">${esc(qtxt(p.qty,p.unit))} en stock</span></div>`).join('')}</div>`:''}`}
 function qaHtml(){const adm=isAdm(),T=(act,k,l,x='')=>`<button type="button" data-act="${act}" ${x}><span class="ii">${ic(k)}</span>${l}</button>`;
   return`<div class="card qa"><div class="igrid">${T('quicksale','cart','Vendre')}${T('scan','scan','Scanner')}${T('voice','mic','Parler')}${T('tickets','receipt','Reçus')}${T('pflist','doc','Pro forma')}${T('report','cal','Rapport PDF')}${T('gocat','box','Stock')}${T('credits','wallet','Crédits')}${adm?T('newprod','plus','Nouvel article'):T('newcli','user','Client')}${adm?T('newexp','coin','Dépense'):T('go','shop','Mon compte','data-t="entreprise"')}${adm?T('artmgr','edit','Modifier article','data-v="edit"')+T('artmgr','box','Réappro.','data-v="stock"'):isGest()?T('newprod','plus','Nouvel article')+T('restock0','box','Arrivage').replace('data-act="restock0"','data-ctl="arr"')+T('inventaire','doc','Compter'):''}</div></div>`}
@@ -3250,7 +3254,7 @@ function drawerHtml(){const adm=isAdm(),S=myShops();
   ${S.filter(x=>x.id!==shop.id).map(x=>`<button data-act="openshop" data-id="${esc(x.id)}">${ic('shop')}Ouvrir ${esc(x.name)}</button>`).join('')}
   <button class="red" data-act="logout">${ic('out')}Se déconnecter</button></div>
   <p class="dr-t">Langue</p>${langSeg()}<p class="mute" style="margin:18px 14px 0;font-size:12px;cursor:default;user-select:none" data-notr data-act="sa_tap">© 2026 MESMIN — Tous droits réservés</p></nav>`}
-{const st=document.createElement('style');const sel=A=>A.map(a=>`[data-act="${a}"]`).join(',');st.textContent='body.role-v :is('+sel([...ADM_ACTS].filter(a=>!GEST_ACTS.has(a)))+'),body.role-v:not(.role-g) :is('+sel([...GEST_ACTS])+'),body.role-v #saleGain{display:none!important}';document.head.appendChild(st)}
+{const st=document.createElement('style');const sel=A=>A.map(a=>`[data-act="${a}"]`).join(',');st.textContent='body.role-v :is('+sel([...ADM_ACTS].filter(a=>!GEST_ACTS.has(a)))+'),body.role-v:not(.role-g) :is('+sel([...GEST_ACTS])+'),body.role-v #saleGain,body.no-sell :is('+sel([...SELL_ACTS])+'),body.no-sell .pos-tiles .pt[data-v="vendre"],body.no-sell .sell-k{display:none!important}body.no-sell .pos-tiles{grid-template-columns:repeat(2,1fr)}';document.head.appendChild(st)}
 function openDrawer(){const d=$('#drawer');if(!d||stage!=='app'||!shop)return;d.innerHTML=drawerHtml();d.hidden=false;$('.menu-b')?.setAttribute('aria-expanded','true');d.querySelector('.dr-h .icon')?.focus()}
 function closeDrawer(){const d=$('#drawer');if(!d||d.hidden)return;d.hidden=true;d.innerHTML='';const b=$('.menu-b');if(b){b.setAttribute('aria-expanded','false')}}
 
@@ -3308,7 +3312,7 @@ async function openShop(id){
 async function enterApp(fromBoot){
   const S=myShops();if(!S.length){stage='biz';render();return}
   try{await openShop(S.some(s=>s.id===cfg.cur)?cfg.cur:S[0].id)}catch(e){toast('Connexion impossible, réessayez.');return}
-  stage='app';csub='vendre';fsub='resume';tab=P.list.length||!isAdm()?'caisse':'catalogue';lockAfterEnter(fromBoot);audit('connexion','Connexion'+(isAdm()?'':isGest()?' du gestionnaire de stock':' du vendeur')+' sur cet appareil');render();setTimeout(syncNow,1200);setTimeout(vmResume,2500);ntLast=0;setTimeout(ntCheck,3000);if(window.BFC)BFC.enter();if(user.pinReset)setTimeout(newPinModal,300);
+  stage='app';csub='vendre';fsub='resume';tab=noSell()?'catalogue':P.list.length||!isAdm()?'caisse':'catalogue';lockAfterEnter(fromBoot);audit('connexion','Connexion'+(isAdm()?'':isGest()?' du gestionnaire de stock':' du vendeur')+' sur cet appareil');render();setTimeout(syncNow,1200);setTimeout(vmResume,2500);ntLast=0;setTimeout(ntCheck,3000);if(window.BFC)BFC.enter();if(user.pinReset)setTimeout(newPinModal,300);
 }
 async function boot(){keepData();
   if(location.hash==='#afficheur'){dispMode();return}
@@ -3599,6 +3603,7 @@ async function doBiz(v){const b=readBiz(v);if(!bizCheck(b))return false;
 
 /* ---------- opérations ---------- */
 async function doSale(items,how,extra={}){
+  if(noSell()){sellNo();return null}
   if(ro()){toast(roMsg());return null}
   const m=await month(new Date());
   items=items.filter(i=>prod(i.pid)&&i.qty>0).map(i=>{const p=prod(i.pid);return{...(p.x?{x:1,ok:p.ok||''}:{}),pid:p.id,name:p.name,code:p.code||'',unit:p.unit,qty:qround(i.qty,p.unit),price:i.price>0?i.price:p.price,cost:fifoCost(p,qround(i.qty,p.unit)),...(i.rd>0?{rd:Math.round(i.rd),...(i.rl>0?{rl:Math.round(i.rl)}:{})}:{})}});
@@ -3776,7 +3781,7 @@ function invForm(){const L2=P.list.slice().sort((a,b)=>(a.cat||'').localeCompare
     modal('Résultat de l’inventaire',lines.length?`<div class="card verdict" style="margin-bottom:12px"><small>Écart total au prix d’achat</small><div class="big" style="color:#fff;margin-top:6px">${gap>0?'+':''}${fmt(gap)}</div></div>${lines.map(l=>`<div class="row"><div class="grow"><b>${esc(l.name)}</b><small>Théorique ${l.th} · compté ${l.real}</small></div><b class="num ${l.diff<0?'neg':'pos'}">${l.diff>0?'+':''}${l.diff}</b></div>`).join('')}`:'<p>Aucun écart : votre stock est juste. Bravo !</p>')
     return false},'Valider l’inventaire',true)}
 
-function quickSale(toggle){if(toggle&&tab==='caisse'&&csub==='vendre'&&!$('#modal').innerHTML){tab=prevTab&&prevTab!=='caisse'?prevTab:'bord';csub=prevSub&&prevSub!=='vendre'?prevSub:'vendre';render();scrollTo(0,0);return}if(!(tab==='caisse'&&csub==='vendre')){prevTab=tab;prevSub=csub}closeM();tab='caisse';csub='vendre';render();scrollTo(0,0);setTimeout(()=>{const q=$('#q');if(q&&!matchMedia('(pointer:coarse)').matches)q.focus()},50)}
+function quickSale(toggle){if(noSell()){sellNo();return}if(toggle&&tab==='caisse'&&csub==='vendre'&&!$('#modal').innerHTML){tab=prevTab&&prevTab!=='caisse'?prevTab:'bord';csub=prevSub&&prevSub!=='vendre'?prevSub:'vendre';render();scrollTo(0,0);return}if(!(tab==='caisse'&&csub==='vendre')){prevTab=tab;prevSub=csub}closeM();tab='caisse';csub='vendre';render();scrollTo(0,0);setTimeout(()=>{const q=$('#q');if(q&&!matchMedia('(pointer:coarse)').matches)q.focus()},50)}
 addEventListener('keydown',e=>{if(stage!=='app'||e.ctrlKey||e.metaKey||e.altKey)return;const t=e.target;if(t&&(t.matches('input,textarea,select')||t.isContentEditable))return;if($('#modal').innerHTML)return;if(e.key==='n'||e.key==='N'){e.preventDefault();quickSale()}});
 /* ---------- caisse : mes produits disponibles ---------- */
 function dispoRows(){const r=dispoList();const n=r.length,txt=`<p class="mute dsp-n" role="status">${n} produit${n>1?'s':''}${dfil!=='tous'?' · '+({stock:'en stock',low:'presque épuisé'+(n>1?'s':''),out:'épuisé'+(n>1?'s':'')})[dfil]:''}${dcat?' · '+esc(dcat):''}</p>`;
@@ -4301,7 +4306,7 @@ function cliView(key){const c=clientBook().find(x=>x.key===key);if(!c)return;con
 function cliForm(key){const c=key?clientBook().find(x=>x.key===key):null,o=c||{name:'',tel:'',adr:'',mail:'',ifu:''};
   modal(c?'Modifier le client':'Nouveau client',field('name','Nom ou raison sociale',o.name,'text','required maxlength="60"')+`<div class="two"><div>${field('tel','Téléphone',o.tel,'tel','maxlength="30"')}</div><div>${field('mail','E-mail',o.mail,'email','maxlength="80"')}</div></div>`+field('adr','Adresse',o.adr,'text','maxlength="120"')+field('ifu','N° IFU',o.ifu,'text','maxlength="40"')+(isAdm()?field('lim','Plafond de crédit de ce client ('+cur().s+') · vide = règle de la boutique',(c&&cliRec(c.name)&&cliRec(c.name).lim)||'','number','placeholder="'+esc(credCfg().max?fmt(credCfg().max):'Pas de plafond')+'"'):''),
   v=>{const n={name:v.name.trim(),tel:v.tel.trim(),adr:v.adr.trim(),mail:v.mail.trim(),ifu:v.ifu.trim()};if(!n.name)return false;{const old=c?cliRec(c.name):null;if(isAdm()){const l=Math.round(num(v.lim));if(l>0)n.lim=l}else if(old&&old.lim)n.lim=old.lim}const k=norm(n.name);CL.list=CL.list.filter(x=>norm(x.name)!==k&&(!c||norm(x.name)!==c.key));CL.list.push(n);save(K('clients'));render();toast('Fiche client enregistrée.');setTimeout(()=>cliView(k))})}
-function cliPay(key){const c=clientBook().find(x=>x.key===key);if(!c)return;
+function cliPay(key){if(noSell()){sellNo();return}const c=clientBook().find(x=>x.key===key);if(!c)return;
   modal('Versement de '+c.name,`<p class="mute">Solde dû : ${fmt(c.due)}. Le versement solde d’abord les factures les plus anciennes.</p>${field('amount','Montant versé ('+cur().s+')',String(c.due),'number','required')}<label for="f_how">Moyen de paiement</label>${paySelect('f_how','Espèces','how')}`,
   v=>{let a=Math.min(c.due,num(v.amount));if(!a)return false;const tot=a;c.S.filter(x=>saleDue(x)>0).sort((x,y)=>x.t-y.t).forEach(sv=>{if(a<=0)return;const p=Math.min(a,saleDue(sv));sv.pays=sv.pays||[];sv.pays.push({amount:p,how:v.how,t:Date.now(),by:user?.name||''});a-=p;saveSale(sv)});toast('Versement de '+fmt(tot)+' enregistré.');render();setTimeout(()=>cliView(key))},'Enregistrer le versement')}
 /* fournisseurs : commandes, livraisons, factures */
@@ -4610,7 +4615,7 @@ function calOpen(){calSel=dcus?{...dcus}:null;calM=new Date(dcus?dcus.b:Date.now
   modal('Période personnalisée',`<div id="calBox">${calHtml()}</div>`,()=>{if(!calSel||calSel.a==null){toast('Choisissez au moins une date.');return false}const a=Math.min(calSel.a,calSel.b??calSel.a),b=Math.max(calSel.a,calSel.b??calSel.a);dcus={a,b};dper='perso';ensureMonths(a,b+DAY).then(render)},'Afficher cette période')}
 const calRedraw=()=>{const b=$('#calBox');if(b){b.innerHTML=calHtml();if(lang==='en')trNode(b)}};
 /* creditsView : voir v33 (retards, échéances, relances) */
-function payInForm(id){const v=findSale(id);if(!v)return;const d=saleDue(v);
+function payInForm(id){if(noSell()){sellNo();return}const v=findSale(id);if(!v)return;const d=saleDue(v);
   modal('Versement du client',`<p class="mute">${esc(cName(v)||'Client')} · facture n° ${esc(v.no)} · reste dû ${fmt(d)}</p>${field('amount','Montant versé ('+cur().s+')',String(d),'number','required')}<label for="f_how2">Moyen de paiement</label>${paySelect('f_how2','Espèces','how')}`,
   v2=>{const a=Math.min(d,num(v2.amount));if(!a)return false;v.pays=v.pays||[];v.pays.push({amount:a,how:v2.how||'Espèces',t:Date.now(),by:user?.name||''});saveSale(v);toast('Versement de '+fmt(a)+' enregistré.');render();setTimeout(creditsView)})}
 function returnForm(id){const v=findSale(id);if(!v||v.avoir)return;if(v.annul){toast('Cette vente est annulée : sa facture d’avoir est déjà faite.');return}const back=(i)=>sum((v.refunds||[]).flatMap(r=>r.items).filter(x=>x.k===i),'qty');
@@ -4624,7 +4629,7 @@ let pinOk=null;
 function askPin(){return new Promise(res=>{pinOk=res;modal('Code PIN requis',`<p class="mute">Cette opération est protégée. Saisissez votre code PIN pour confirmer.</p>${field('pinchk','Code PIN','','password','inputmode="numeric" autocomplete="current-password" required')}`,async v=>{const ok=user&&user.hash===await hashPin(user.salt,v.pinchk);if(!ok){toast('Code PIN incorrect.');return false}const r=pinOk;pinOk=null;closeM();r&&r(true);return false})})}
 let scanStream=null,scanTimer=null;
 function scanFind(code){code=String(code||'').trim();if(!code)return null;{const wb=weighCode(code);if(wb)return wb.p}const n=norm(code);return P.list.find(p=>p.code&&norm(p.code)===n)||P.list.find(p=>norm(p.name)===n)||P.list.find(p=>p.code&&n.includes(norm(p.code)))||null}
-function scanAdd(code){if(/^BF1:/.test(String(code||'').trim()))return mkScan(code);const wb=weighCode(code);if(wb){const p=wb.p,left=avail(p)-(cart[p.id]||0);if(wb.qty>left+1e-9){toast(p.name+' : stock insuffisant.');return false}cart[p.id]=r4((cart[p.id]||0)+wb.qty);renderCart();toast('＋ '+qtxt(wb.qty,p.unit)+' '+(p.unit||'')+' '+p.name+' · '+fmt(Math.round(wb.qty*priceOf(p.id))));return true}const p=scanFind(code);if(!p){toast('Aucun produit avec le code « '+code+' ». Ajoutez ce code dans la fiche produit.');return false}if((cart[p.id]||0)>=avail(p)){toast(p.name+' : stock épuisé en boutique.');return false}cart[p.id]=(cart[p.id]||0)+1;renderCart();toast('＋ 1 '+p.name+' · '+fmt(priceOf(p.id)));return true}
+function scanAdd(code){if(/^BF1:/.test(String(code||'').trim()))return mkScan(code);if(noSell()){const x=scanFind(code);if(!x){toast('Aucun produit avec le code « '+code+' ». Ajoutez ce code dans la fiche produit.');return false}setTimeout(()=>{scanStop();productView(x)},0);return true}const wb=weighCode(code);if(wb){const p=wb.p,left=avail(p)-(cart[p.id]||0);if(wb.qty>left+1e-9){toast(p.name+' : stock insuffisant.');return false}cart[p.id]=r4((cart[p.id]||0)+wb.qty);renderCart();toast('＋ '+qtxt(wb.qty,p.unit)+' '+(p.unit||'')+' '+p.name+' · '+fmt(Math.round(wb.qty*priceOf(p.id))));return true}const p=scanFind(code);if(!p){toast('Aucun produit avec le code « '+code+' ». Ajoutez ce code dans la fiche produit.');return false}if((cart[p.id]||0)>=avail(p)){toast(p.name+' : stock épuisé en boutique.');return false}cart[p.id]=(cart[p.id]||0)+1;renderCart();toast('＋ 1 '+p.name+' · '+fmt(priceOf(p.id)));return true}
 function scanStop(){clearInterval(scanTimer);scanTimer=null;if(scanStream){scanStream.getTracks().forEach(t=>t.stop());scanStream=null}}
 async function scanOpen(){scanStop();
   modal('Scanner un produit',`<div class="scanbox"><video id="scanV" playsinline muted></video><span class="scanline"></span></div><p class="mute" id="scanMsg">Placez le code-barres ou le code QR du produit devant la caméra.</p>
@@ -4729,7 +4734,7 @@ function render(){
   if(stage==='auth'){$('#view').innerHTML=vAuth();renderCart();return}
   if(stage==='biz'){$('#view').innerHTML=vBiz();renderCart();geoRefresh();return}
   if(stage!=='app'||!shop)return;
-  document.body.classList.toggle('role-v',!isAdm());document.body.classList.toggle('role-g',isGest());if(!isAdm()&&tab==='finance')tab='bord';
+  document.body.classList.toggle('role-v',!isAdm());document.body.classList.toggle('role-g',isGest());{const ns=noSell();document.body.classList.toggle('no-sell',ns);if(ns){if(csub==='vendre')csub='dispo';if(Object.keys(cart).length)cart={}}}if(!isAdm()&&tab==='finance')tab='bord';
   $('#shopName').textContent=shop.name;sync('ok');if(geoOn()&&!isAdm())geoStart();else geoStop();
   {const sb=$('header.top .shop');if(sb){sb.classList.toggle('on',tab==='entreprise');sb.setAttribute('aria-expanded',tab==='entreprise')}const qb=$('header.top .qsale');if(qb){const on=tab==='caisse'&&csub==='vendre';qb.classList.toggle('on',on);qb.setAttribute('aria-pressed',on);qb.title=L(on?'Refermer la vente (touche N)':'Nouvelle vente (touche N)');const sp=qb.querySelector('span');if(sp)sp.textContent=L(on?'Refermer':'Nouvelle vente');qb.querySelector('svg').innerHTML=on?'<path d="M6 6l12 12M18 6L6 18"/>':'<path d="M12 5v14M5 12h14"/>'}
    const ub=$('header.top [aria-label="Entreprise et compte"]');if(ub)ub.classList.toggle('on',tab==='entreprise');bkQuickPaint()}
@@ -5228,6 +5233,7 @@ async function applyPlan(){
   const done=[],touched=[];let lastSale=null;
   for(const{a,bad,t}of plan){
     if(bad){done.push(t+' : '+L('refusé : vente plus basse que l’achat'));continue}
+    if(noSell()&&['vente','paiement'].includes(a.type)){done.push(L('vente non permise'));audit('refus','Assistant vocal : '+a.type+' refusé');continue}
     if(!isAdm()&&!['vente','paiement'].includes(a.type)){done.push('« '+a.type+' » réservé à l’administrateur');audit('refus','Assistant vocal : '+a.type+' refusé');continue}
     switch(a.type){
       case'vente':{const s=await doSale(a.items,a.pay,{client:a.client});if(s){lastSale=s;done.push('vente de '+fmt(s.total)+(isAdm()?' (bénéfice '+fmt(s.total-s.cost)+')':''));a.items.forEach(i=>touched.push(prod(i.pid)))}break}
@@ -5253,7 +5259,7 @@ function holdPut(silent){const ids=cartIds();if(!ids.length){toast('La facture e
   const n=r4(ids.reduce((s,id)=>s+cart[id],0)),h={id:newId(),t:Date.now(),by:user?.name||'',cart:{...cart},cartPrice:{...cartPrice},XP:JSON.parse(JSON.stringify(XP)),client:{...client},desc,recu,remise,remMot,lineRem:{...lineRem},pay,payRef,pfFrom:pfFrom||null,n,total:Math.round(cartTotal()),lines:ids.slice(0,4).map(id=>qtxt(cart[id],prod(id).unit)+' × '+prod(id).name).join(', ')+(ids.length>4?'…':'')};
   const a=holds();a.push(h);holdSet(a);audit('facture','Vente mise en attente'+(client.name?' · client '+client.name:'')+' · '+fmt(h.total));cartReset();
   if(!silent){closeM();render();toast('Vente mise en attente. Reprenez-la avec le bouton « Ventes en attente ».')}return true}
-function holdTake(hid){const h=holds().find(x=>x.id===hid);if(!h)return;
+function holdTake(hid){if(noSell()){sellNo();return}const h=holds().find(x=>x.id===hid);if(!h)return;
   if(cartIds().length&&!holdPut(true))return;
   holdSet(holds().filter(x=>x.id!==hid));
   cart={};lineRem={};cartPrice={};XP=h.XP||{};const chg=[];
@@ -6033,7 +6039,7 @@ function vWebPage(){const C=mkCfg(),O=mkOpen(),A=(MK&&MK.list)||[],td=new Date()
   ${vWeb()}`}
 function vWeb(){const O=mkOpen(),D=((MK&&MK.list)||[]).filter(o=>!mkHolds(o)).sort((a,b)=>(b.done||b.t)-(a.done||a.t)).slice(0,30),C=mkCfg();
   return`${!C.on?`<div class="card"><p>${esc(L('Votre boutique en ligne est fermée : les clients ne peuvent pas commander.'))}</p>${isAdm()?`<div class="actions"><button class="btn main" data-act="mkset">${esc(L('Ouvrir ma boutique en ligne'))}</button></div>`:''}</div>`:''}
-  ${almCard()}<div class="actions" style="justify-content:flex-start;margin:0 0 6px"><button type="button" class="btn main" data-act="mkscan">${ic('scan')}${esc(L('Scanner le QR code d’un client'))}</button></div>
+  ${noSell()?`<p class="lot-note">${esc(L('Vous préparez les commandes. La remise au client et l’encaissement se font avec un vendeur ou l’administrateur.'))}</p>`:''}${almCard()}<div class="actions" style="justify-content:flex-start;margin:0 0 6px"><button type="button" class="btn main" data-act="mkscan">${ic('scan')}${esc(L('Scanner le QR code d’un client'))}</button></div>
   ${C.livraison&&mkCours().length?`<div class="card" id="mkLive">${mkLiveH()}</div>${(setTimeout(mkLiveLoad,0),'')}`:''}
   <h2>${esc(L('À traiter'))} (${O.length})</h2>${O.length?O.map(mkCard).join(''):`<div class="card"><p class="mute">${esc(L('Aucune commande en cours. Les nouvelles commandes apparaissent ici automatiquement.'))}</p></div>`}
   ${D.length?`<details class="card"><summary><b>${esc(L('Commandes terminées'))} (${D.length})</b></summary>${D.map(mkCard).join('')}</details>`:''}`}
@@ -6047,7 +6053,7 @@ function mkLConfirm(o){const F=o.lsale,mob=o.rem&&o.rem.pay==='mobile',amt=mob?(
   <p class="lot-note">${esc(L(mob?'Vérifiez que le Mobile Money est bien arrivé :':'Récupérez l’argent auprès du livreur :'))} <b>${fmt(amt)}</b>${o.cw&&o.cw.amt&&o.cw.keep?(mob?' · '+esc(L('rendez-lui les frais avancés :'))+' <b>'+fmt(o.cw.amt)+'</b>':' ('+esc(L('frais Cauriva déjà retenus'))+')'):''}.</p>`,
   async()=>{mkSet(o,'livree',{sale:F.no});try{const m=await load(K('m'+F.m),{sales:[],exp:[],seq:0}),s=(m.sales||[]).find(x=>x.no===F.no);if(s&&s.liv){s.liv.st='ok';s.liv.ok=Date.now();s.liv.by=user?.name||'';save(K('m'+F.m))}}catch(e){}
     memo={};render();toast(L('Argent reçu enregistré pour la facture')+' '+F.no+'.')},L('Argent reçu'))}
-function mkCash(o){if(o&&o.lsale){mkLConfirm(o);return}cartReset();let miss=0;mkFrom=o.id;
+function mkCash(o){if(noSell()){sellNo();return}if(o&&o.lsale){mkLConfirm(o);return}cartReset();let miss=0;mkFrom=o.id;
   (o.items||[]).forEach(i=>{const p=P.list.find(x=>x.id===i.pid);if(!p){miss++;return}const q=Math.min(i.qty,avail(p));if(q>0){cart[p.id]=q;if(i.price!==p.price)cartPrice[p.id]=i.price}if(q<i.qty)miss++});
   if(o.fee>0){const id='x'+newId();XP[id]={id,name:L(o.mode==='expe'?'Frais d’expédition':'Frais de livraison'),cat:'Hors catalogue',unit:'pièce',price:o.fee,cost:0,qty:1e9,min:0,code:'',x:true,mk:1,ok:'commande en ligne '+o.no,okBy:'admin',okQ:1};cart[id]=1}
   const c=o.client||{};client={name:c.name||'',tel:c.tel||'',adr:c.adr||'',mail:'',ifu:''};desc=(L('Commande en ligne')+' '+o.no+(o.note?' · '+o.note:'')).slice(0,240);
@@ -6058,13 +6064,13 @@ function mkCash(o){if(o&&o.lsale){mkLConfirm(o);return}cartReset();let miss=0;mk
 function mkTry(o){const k='bf:mktry:'+o.id,t=lsJ(k,{n:0,t:0});if(t.n>=5&&Date.now()-t.t<10*6e4){toast(L('Trop de codes faux : patientez 10 minutes ou demandez à l’administrateur.'));return false}return true}
 function mkBad(o){const k='bf:mktry:'+o.id,t=lsJ(k,{n:0,t:0});lsS(k,{n:(t.n>=5?0:t.n)+1,t:Date.now()});audit('refus','Commande en ligne '+o.no+' : code de retrait incorrect')}
 function mkGo(o,how,why){o.ver={t:Date.now(),by:user?.name||'',how,...(why?{why}:{})};save(K('orders'));audit('action','Commande en ligne '+o.no+' vérifiée ('+how+(why?' · '+why:'')+')');try{localStorage.removeItem('bf:mktry:'+o.id)}catch(e){}scanStop();closeM();mkCash(o)}
-function mkScan(raw){const m=String(raw||'').trim().match(/^BF1:([\w-]+):([\w-]+):(\d{4,8})$/);if(!m){toast(L('Ce QR code n’est pas un code de commande Cauriva.'));return false}
+function mkScan(raw){if(noSell()){sellNo();return false}const m=String(raw||'').trim().match(/^BF1:([\w-]+):([\w-]+):(\d{4,8})$/);if(!m){toast(L('Ce QR code n’est pas un code de commande Cauriva.'));return false}
   if(m[1]!==shop.id){toast(L('Ce QR code est celui d’une commande d’une autre boutique.'));return false}
   const o=mkOrder(m[2]);if(!o){toast(L('Commande introuvable sur cet appareil : touchez « Synchroniser » puis réessayez.'));syncNow();return false}
   if(!MK_OPEN.includes(o.st)){toast(L('Commande')+' '+o.no+' : '+L(MK_ST[o.st]||o.st));return false}
   if(!mkTry(o))return false;if(String(o.code)!==m[3]){mkBad(o);toast(L('QR code non valable pour cette commande.'));return false}
   mkGo(o,'QR code');toast(L('QR code valable : commande')+' '+o.no+' '+L('chargée dans la caisse.'));return true}
-function mkVerify(o){if(!mkTry(o))return;
+function mkVerify(o){if(noSell()){sellNo();return}if(!mkTry(o))return;
   modal(L('Remettre la commande')+' '+o.no,`<p>${esc((o.client&&o.client.name)||'')} · <b>${fmt(o.total)}</b></p><p class="mute">${esc(L('Scannez le QR code affiché sur le téléphone du client, ou saisissez le code qu’il vous donne.'))}</p>
   <div class="actions" style="justify-content:flex-start"><button type="button" class="btn main" data-act="scan">${ic('scan')}${esc(L('Scanner le QR code du client'))}</button></div>
   ${field('mkc',esc(L('Code du client')),'','text','inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Ex. : 482913"')}
@@ -6534,6 +6540,7 @@ document.addEventListener('click',e=>{
   if(a==='licwa'){const l=lic();if(l&&l.contact)openUrl(waUrl(l.contact,'Bonjour, je souhaite renouveler l’abonnement Cauriva Pro de « '+shop.name+' ».'));return}
   if(a==='tfa'){tfaSetup();return}
   if(!isAdm()&&((ADM_ACTS.has(a)&&!(isGest()&&GEST_ACTS.has(a)))||(a==='go'&&el.dataset.t==='finance'))){toast('Réservé à l’administrateur de la boutique.');audit('refus','Action refusée : '+(ADM_L[a]||a));return}
+  if(SELL_ACTS.has(a)&&noSell()){sellNo();audit('refus','Vente refusée au gestionnaire de stock');return}
   if(!isAdm()&&AUD_V[a]){const pp=id&&prod(id);audit('facture',AUD_V[a]+(pp?' : '+pp.name:''))}
   switch(a){
     case'go':{const t=el.dataset.t;if(el.closest('header.top')&&tab===t&&!$('#modal').innerHTML){tab=prevTab&&prevTab!==t?prevTab:'bord';csub=prevSub||csub}else{if(tab!==t){prevTab=tab;prevSub=csub}tab=t}closeM();render();scrollTo(0,0);break}
@@ -7369,7 +7376,7 @@ async function shrink(file){const u=URL.createObjectURL(file);try{const im=await
 /* ---------- compte et code personnel du gestionnaire (administrateur) ---------- */
 function gadd(){if(!isAdm()||!bfLimitOk('vend'))return;
   if(!shop.sk){modal('Gestionnaire de stock',`<p>${T('Activez d’abord la synchronisation entre appareils : le gestionnaire travaille sur son propre téléphone, et le journal est gardé sur le serveur.')}</p><div class="actions"><button type="button" class="btn main" data-act="syncset">${ic('sync')}${T('Activer la synchronisation')}</button></div>`);return}
-  modal('Ajouter un gestionnaire de stock',`<p class="mute">${T('Il enregistre les articles, les prix et les arrivages avec son propre compte. Il ne voit ni vos bénéfices ni vos dépenses, et ne peut pas supprimer un article. Tout ce qu’il fait est noté dans un journal que personne ne peut effacer.')}</p>${field('vname','Nom complet','','text','required maxlength="60"')}${field('vlogin','Téléphone ou e-mail','','text','required')}<label for="f_vpin">${T('Mot de passe provisoire (au moins 4 caractères)')}</label><input id="f_vpin" name="vpin" type="text" minlength="4" maxlength="32" required autocomplete="off"><small class="mute">${T('Il choisira le sien à sa première connexion : vous ne le connaîtrez pas, et lui seul pourra agir sous son nom.')}</small>`,
+  modal('Ajouter un gestionnaire de stock',`<p class="mute">${T('Il enregistre les articles, les prix et les arrivages avec son propre compte. Il ne voit ni vos bénéfices ni vos dépenses, et ne peut ni vendre ni supprimer un article. Vous pourrez lui permettre la vente ensuite. Tout ce qu’il fait est noté dans un journal que personne ne peut effacer.')}</p>${field('vname','Nom complet','','text','required maxlength="60"')}${field('vlogin','Téléphone ou e-mail','','text','required')}<label for="f_vpin">${T('Mot de passe provisoire (au moins 4 caractères)')}</label><input id="f_vpin" name="vpin" type="text" minlength="4" maxlength="32" required autocomplete="off"><small class="mute">${T('Il choisira le sien à sa première connexion : vous ne le connaîtrez pas, et lui seul pourra agir sous son nom.')}</small>`,
   async v=>{const lk=loginKey(v.vlogin),name=v.vname.trim();if(!name||!lk){toast(L('Remplissez le nom et le téléphone.'));return false}if(!pwOk(v.vpin)){toast(L('Au moins 4 caractères, sans espace.'));return false}if(weakPw(v.vpin,v.vlogin)){toast(L(PW_EASY));return false}
     const ex=cfg.users.find(x=>x.login===lk);if(ex&&ex.role!=='vendeur'){toast(L('Ce téléphone est déjà celui d’un administrateur.'));return false}
     if(ex&&(ex.shops||[]).some(i=>i!==shop.id)){toast(L('Ce téléphone est déjà utilisé dans une autre de vos boutiques.'));return false}
@@ -7377,6 +7384,11 @@ function gadd(){if(!isAdm()||!bfLimitOk('vend'))return;
     let u=ex;if(!u){const salt=newId();u={id:'u'+newId(),name,login:lk,shown:v.vlogin.trim(),salt,hash:await hashPin(salt,v.vpin),t:Date.now(),role:'vendeur',shops:[shop.id],by:user.id,pinReset:true}}
     const nk=newSyncKey();try{await syncCall({k:shop.sk,op:'gk',uid:u.id,n:u.name,nk})}catch(e){toast(L('Création impossible pour l’instant, réessayez.'));return false}
     u.gs=1;if(!ex)cfg.users.push(u);else u.shops=[...new Set([...(u.shops||[]),shop.id])];shop.gk={...(shop.gk||{}),[u.id]:nk};save('cfg');audit('equipe','Gestionnaire de stock ajouté : '+u.name);render();setTimeout(()=>{syncNow();gcode(u.id)},60)},'Créer son accès')}
+/* droit de vendre, éteint au départ */
+function gsell(id){const u=cfg.users.find(x=>x.id===id);if(!isAdm()||!isGs(u))return;
+  modal('Vente par '+u.name,`<label class="check"><input type="checkbox" id="f_gv" name="gv" ${u.gv?'checked':''}><span><b>${T('Ce gestionnaire peut vendre')}</b><br><small class="mute">${T('Vente à la caisse, remises, versements des clients et encaissement des commandes en ligne.')}</small></span></label>
+  <p class="lot-note">${T('Conseil : laissez éteint. Celui qui compte le stock ne devrait pas aussi encaisser, sinon un manque est plus facile à cacher.')}</p>`,
+  v=>{const on=!!v.gv;if(on===!!u.gv)return;if(on){u.gv=1;delete u.gvt}else{u.gv=0;u.gvt=Date.now()}save('cfg');audit('equipe',(on?'Vente permise au gestionnaire : ':'Vente retirée au gestionnaire : ')+u.name);render();setTimeout(syncNow,60);toast(L(on?'Il peut vendre dès que son téléphone est synchronisé.':'Il ne peut plus vendre dès que son téléphone est synchronisé.'))})}
 function gcode(id){const u=cfg.users.find(x=>x.id===id),c=u&&(shop.gk||{})[id];if(!isAdm()||!u)return;
   modal('Code personnel de '+u.name,`${c?`<p class="sa-sec" data-notr style="font-size:20px;text-align:center;letter-spacing:.06em">${esc(fmtKey(c))}</p><div class="sa-qr">${QR.svg(c,150)}</div>`:`<p>${T('Pas de code pour l’instant.')}</p>`}
   <ol class="mute" style="padding-left:18px"><li>${T('Sur son téléphone, il ouvre l’application et touche « Rejoindre une boutique avec un code ».')}</li><li>${T('Il saisit ce code, puis se connecte avec son téléphone et son mot de passe.')}</li></ol>
@@ -7464,6 +7476,7 @@ function jTxt(e){const u=e.un||'',Q=n=>qtxt(n,u)+(u?' '+u:'');
   switch(e.k){
     case'creation':return[L('Article créé')+' : '+e.n,[L('stock de départ')+' '+Q(e.q||0),e.p!=null?L('vente')+' '+fmt(e.p):'',e.c!=null?L('achat')+' '+fmt(e.c):'',e.note==='Stock de départ'?'':e.note]];
     case'modif':return[L('Fiche modifiée')+' : '+e.n,[fsTxt(e.fs),e.note]];
+    case'vente':return[L('Sortie notée « vente » par un gestionnaire')+' : '+e.n,[Q(e.q||0),e.note]];
     case'suppr':return[L('Article supprimé')+' : '+e.n,[L('stock')+' '+Q(Math.abs(e.q||0)),e.p!=null?fmt(e.p):'']];
     case'srv':return[L(e.op==='new'?'Article apparu sans être déclaré':e.op==='del'?'Article disparu sans être déclaré':'Changement non déclaré')+' : '+e.n,[e.fs?fsTxt(e.fs):L('stock')+' '+Q(e.q||0)+(e.p?' · '+fmt(e.p):'')]];
     case'bulk':return[L(BK[e.what]||'Changement en une fois')+(e.nb?' ('+e.nb+')':''),[e.ex]];
@@ -7513,9 +7526,9 @@ const tools=()=>isAdm()?`<button type="button" class="btn" data-ctl="arr">${ic('
 
 /* ---------- touches ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-ctl]');if(!b||!shop||!user||stage!=='app')return;const a=b.dataset.ctl,id=b.dataset.id,v=b.dataset.v;e.preventDefault();
-  if(ro()&&['arr','cnt','end','ok','ko','fix','gadd','gnew'].includes(a)){toast(roMsg());return}
+  if(ro()&&['arr','cnt','end','ok','ko','fix','gadd','gnew','gsell'].includes(a)){toast(roMsg());return}
   if(b.closest('#drawer'))closeDrawer();
-  switch(a){case'gadd':gadd();break;case'gcode':gcode(id);break;case'gnew':confirmBtn(b,L('L’ancien code ne marchera plus : confirmer ?'),()=>gnew(id));break;
+  switch(a){case'gadd':gadd();break;case'gcode':gcode(id);break;case'gsell':gsell(id);break;case'gnew':confirmBtn(b,L('L’ancien code ne marchera plus : confirmer ?'),()=>gnew(id));break;
     case'open':open();break;case'tab':open(v);break;case'more':jload();break;case'csv':csv();break;case'see':see(id);break;
     case'ok':review(id,'ok');break;case'ko':review(id,'err');break;case'fix':review(id,'ok',true);break;
     case'end':seaAsk();break;case'mine':mineList();break;case'cnt':cntForm();break;case'arr':arrForm();break;
@@ -7536,7 +7549,7 @@ addEventListener('hashchange',()=>{if(location.hash==='#controle'&&stage==='app'
 return{gadd,gcode,gdel,arr:arrForm,cnt:cntForm,seaEnd,enter,sent,banner,mine,menu,tools,open}})();
 window.BFC=BFC;
 /* traductions */
-try{Object.assign(D,{'Gestionnaire de stock':'Stock manager','Gestionnaire':'Manager','Ajouter un gestionnaire de stock':'Add a stock manager','Contrôle du stock':'Stock control','Code personnel':'Personal code','Arrivage':'Delivery','Arrivage avec bon':'Delivery with note','Arrivage de marchandises':'Goods delivery','Compter':'Count','Compter le stock':'Count the stock','Mes envois':'My submissions',
+try{Object.assign(D,{'Vente non permise : l’administrateur peut l’autoriser dans Entreprise › Équipe.':'Selling not allowed: the administrator can enable it in Business › Team.','Vous préparez les commandes. La remise au client et l’encaissement se font avec un vendeur ou l’administrateur.':'You prepare the orders. A seller or the administrator hands them over and takes payment.','vente non permise':'selling not allowed','Vente : permise':'Selling: allowed','Vente : interdite':'Selling: not allowed','Ce gestionnaire peut vendre':'This manager can sell','Vente à la caisse, remises, versements des clients et encaissement des commandes en ligne.':'Checkout sales, discounts, customer payments and online order payments.','Conseil : laissez éteint. Celui qui compte le stock ne devrait pas aussi encaisser, sinon un manque est plus facile à cacher.':'Tip: leave it off. The person who counts the stock should not also take payments, or a shortage is easier to hide.','Il peut vendre dès que son téléphone est synchronisé.':'They can sell as soon as their phone syncs.','Il ne peut plus vendre dès que son téléphone est synchronisé.':'They can no longer sell as soon as their phone syncs.','Sortie notée « vente » par un gestionnaire':'Stock out marked “sale” by a manager','Gestionnaire de stock':'Stock manager','Gestionnaire':'Manager','Ajouter un gestionnaire de stock':'Add a stock manager','Contrôle du stock':'Stock control','Code personnel':'Personal code','Arrivage':'Delivery','Arrivage avec bon':'Delivery with note','Arrivage de marchandises':'Goods delivery','Compter':'Count','Compter le stock':'Count the stock','Mes envois':'My submissions',
 'À vérifier':'To check','Journal':'Log','Déjà vus':'Already seen','Validé':'Approved','Erreur signalée':'Error reported','Conforme':'Matches','Bilan de séance':'Session report','Comptage':'Count','Rien à vérifier':'Nothing to check','Les bilans, les comptages et les arrivages avec un écart ou sans photo du bon arrivent ici.':'Reports, counts and deliveries with a difference or without a photo of the note arrive here.',
 'Gardé sur le serveur : personne ne peut modifier ni effacer une ligne, même vous. Les ventes sont dans vos reçus.':'Kept on the server: nobody can change or delete a line, not even you. Sales are in your receipts.','Type':'Type','Tout':'All','Articles et prix':'Items and prices','Changements non déclarés':'Undeclared changes','Équipe et caisse':'Team and till','Bilans et validations':'Reports and approvals','Voir plus ancien':'Show older','Aucune ligne.':'No lines.',
 'Bon de livraison':'Delivery note','Numéro du bon ou de la facture':'Note or invoice number','Photographier le bon':'Take a photo of the note','Reprendre la photo':'Retake the photo','Je n’ai pas de bon':'I have no delivery note','Pourquoi ?':'Why?','L’administrateur sera prévenu.':'The administrator will be told.','Articles reçus':'Items received','Sur le bon':'On the note','Reçu, compté':'Received, counted','Reçu':'Received','Il manque':'Missing','En trop :':'Extra:','Enregistrer l’arrivage':'Save the delivery',

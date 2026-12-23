@@ -24,7 +24,8 @@ function products(cv,m,w,now){const out=[];if(!isO(m))return out;const A=new Map
     if(x.type==='creation')made.add(p);if(x.type==='suppr')gone.add(p);if(x.type==='modif')for(const f of arr(x.fs))if(Array.isArray(f))(mod[p]=mod[p]||{})[f[0]]=f[2]}
   /* ancienne sauvegarde remise : des centaines de vieux mouvements reviennent d'un coup, une seule ligne suffit */
   const stale=nw.filter(x=>x.type!=='vente'&&now-(+x.t||0)>40*DAY),skip=stale.length>300?new Set(stale):null;if(skip)out.push(line(w,now,{k:'bulk',what:'old',nb:stale.length}));
-  for(const x of nw){if(x.type==='vente'||(skip&&skip.has(x)))continue;const p=s(x.pid,40),q=B.get(p)||A.get(p)||{};
+  /* une « vente » notée par un gestionnaire qui n'a pas le droit de vendre reste écrite dans le journal */
+  for(const x of nw){if((x.type==='vente'&&!w.ns)||(skip&&skip.has(x)))continue;const p=s(x.pid,40),q=B.get(p)||A.get(p)||{};
     out.push(line(w,now,{k:s(x.type,14)||'?',at:atOf(x.t,now),pid:p,n:s(x.n||q.name,80),un:s(q.unit,20),q:typeof x.qty==='number'?r4(x.qty):undefined,note:s(x.note,160),
       ...(x.u?{u:s(x.u,60),uid:s(x.uid,40)}:{}),s:s(x.s,40),fs:x.fs?arr(x.fs).slice(0,12).map(f=>arr(f).slice(0,3).map(v=>typeof v==='number'?v:s(v,80))):undefined,
       p:typeof x.p==='number'?x.p:undefined,c:typeof x.c==='number'?x.c:undefined}))}
@@ -41,6 +42,16 @@ function products(cv,m,w,now){const out=[];if(!isO(m))return out;const A=new Map
   return out}
 /* un vendeur ou un gestionnaire ne supprime jamais un article : ceux qui manquent dans son envoi sont remis */
 function keepProducts(cv,m){if(!isO(cv)||!isO(m)||!Array.isArray(cv.list))return;m.list=arr(m.list);const has=new Set(m.list.filter(isO).map(p=>p.id));for(const p of cv.list)if(isO(p)&&!has.has(p.id))m.list.push(p)}
+/* gestionnaire sans droit de vente (gv) : ses ventes, versements et encaissements de commandes sont refusés, et le refus est noté.
+   Une vente faite avant le retrait du droit (gvt), restée hors ligne, est gardée. GV0 : mise en ligne de cette règle. */
+const GV0=Date.UTC(2026,11,23,18);
+const cutOf=u=>isO(u)&&+u.gvt||GV0;
+function noSales(cv,m,cut,w,now){if(!isO(m))return[];const old=arr(cv&&cv.sales),has=new Set(old.filter(isO).map(x=>x.id)),nw=arr(m.sales).filter(x=>isO(x)&&!has.has(x.id)),ok=nw.filter(x=>+x.t>0&&+x.t<cut),ko=nw.filter(x=>!ok.includes(x));
+  m.sales=old.concat(ok);if(!ok.length&&isO(cv)){if(cv.seq===undefined)delete m.seq;else m.seq=cv.seq}if(cv&&cv.reg!==undefined)m.reg=cv.reg;else delete m.reg;
+  return ko.slice(0,50).map(x=>line(w,now,{k:'act',ak:'refus',at:atOf(x.t,now),d:'Vente refusée au gestionnaire de stock : n° '+s(x.no,30)+' · '+(+x.total||0)+' · '+arr(x.items).filter(isO).map(i=>r4(i.qty)+' × '+s(i.name,40)).join(', ').slice(0,140)}))}
+const PAID=['sale','ver','cash','lsale','rem','vers'];
+function noCash(cv,m,cut){if(!isO(m)||!isO(cv))return;const I=new Map(arr(cv.list).filter(isO).map(o=>[o.id,o]));
+  m.list=arr(m.list).map(o=>{const b=isO(o)&&I.get(o.id);if(!b||(isO(o.ver)&&+o.ver.t>0&&+o.ver.t<cut))return o;return PAID.some(k=>!eq(o[k],b[k]))||(o.st==='livree'&&b.st!=='livree')?b:o})}
 /* ---------- historique des actions : on ajoute, on ne retire ni ne modifie rien (les plus anciennes lignes sortent après 4 000, le journal les garde) ---------- */
 const AUD=new Set(['suppression','annulation','equipe','retour','remise','refus','action','connexion','deconnexion']);
 function audit(cv,c,base,w,now){const cur=arr(cv&&cv.list),has=new Set(cur.filter(isO).map(x=>x.id)),bs=new Set(arr(base&&base.list).filter(isO).map(x=>x.id));
@@ -88,4 +99,4 @@ async function phPut(ns,sid,id,d){if(!/^[a-z0-9]{8,40}$/.test(id))return'id';con
 async function phGet(ns,id){const v=await L.kv1('HGET',PH(ns),String(id));if(!v)return'';if(v.startsWith('r2:'))return MD.presignGet(v.slice(3),'bon.jpg',900);const d=await L.kv1('GET',PD(ns,id));return d?'data:image/jpeg;base64,'+d:''}
 async function phErase(ns){const all=await L.kv1('HVALS',PH(ns))||[],keys=all.filter(x=>String(x).startsWith('r2:')).map(x=>x.slice(3));if(keys.length&&MD.on())await MD.del(keys)}
 const add=(ns,items)=>items.length?L.kv1('RPUSH',JK(ns),...items.map(x=>JSON.stringify(x))):0;
-module.exports={JK,whoOf,products,keepProducts,audit,ctl,view,alerts,read,phPut,phGet,phErase,add};
+module.exports={cutOf,noSales,noCash,JK,whoOf,products,keepProducts,audit,ctl,view,alerts,read,phPut,phGet,phErase,add};

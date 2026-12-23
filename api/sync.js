@@ -97,6 +97,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
        Le serveur garde, pour chaque appareil et document, le dernier envoi appliqué. Si l'appareil n'a pas reçu la réponse de cet envoi
        (coupure de connexion), on part de ce qu'il avait envoyé au lieu de son ancienne base : rien n'est compté deux fois. */
     const W=CT.whoOf(ko,body),als=[];
+    /* gestionnaire de stock : le droit de vendre est lu dans l'équipe du serveur, pas dans ce que son appareil envoie */
+    let gcut=0;if(ko.g&&names.some(n=>isMonth(n)||/_(orders|products)$/.test(n))){let u=null;try{u=(JSON.parse(await L.kv1('HGET',D,'team')||'{}').users||[]).find(x=>isO(x)&&x.id===ko.uid)}catch(e){}if(!u||!u.gv){gcut=CT.cutOf(u);W.ns=1}}
     const evs={};/* commandes en ligne qui ont changé d'étape : le client est prévenu */
     if(!ro)for(const n of names){const p=push[n];let c=p&&p.c;if(c===undefined)continue;const id=dev&&idOk(p.id)?p.id:'',ack=typeof p.ack==='string'?p.ack:'';
       let b0=p.b;
@@ -110,7 +112,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         const nt=Date.now();
         if(/_audit$/.test(n)){const x=CT.audit(cv,c,base,W,nt);jn=x.j;return JSON.stringify(x.doc)}
         if(/_ctl$/.test(n)){const x=CT.ctl(cv,c,base,ko,W,nt);jn=x.j;al=x.al;return JSON.stringify(x.doc)}
-        const m=mrg(base,cv,c);if(/_products$/.test(n)){if(role==='v')CT.keepProducts(cv,m);jn=CT.products(cv,m,W,nt)}if(PC)fillCost(m,cv,PC);if(/_orders$/.test(n)){keepSrv(m,cv);try{evs[n]=AL.diff(cv,m)}catch(e){}}return JSON.stringify(m)})(cur,rec);now=r===undefined?null:r;return r},o);if(!ok){fail.push(n);delete evs[n]}
+        const m=mrg(base,cv,c);if(/_products$/.test(n)){if(role==='v')CT.keepProducts(cv,m);jn=CT.products(cv,m,W,nt)}if(gcut&&isMonth(n))jn=CT.noSales(cv,m,gcut,W,nt);if(PC)fillCost(m,cv,PC);if(/_orders$/.test(n)){if(gcut)CT.noCash(cv,m,gcut);keepSrv(m,cv);try{evs[n]=AL.diff(cv,m)}catch(e){}}return JSON.stringify(m)})(cur,rec);now=r===undefined?null:r;return r},o);if(!ok){fail.push(n);delete evs[n]}
       /* historique et garde-fou (api/_backup.js) : l'ancienne version est gardée avant d'être remplacée */
       else{if(now!=null)await BK.keep(ns,n,was,now);als.push(...al)}}
     if(als.length)await CT.alerts(sid,als).catch(()=>{});
