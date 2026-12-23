@@ -52,12 +52,12 @@ button.kpi{cursor:pointer}
 .pos{color:var(--gain)}.neg{color:var(--bad)}
 .btn{min-height:46px;padding:9px 16px;border-radius:13px;border:1.5px solid var(--fieldLine);background:var(--panel);cursor:pointer;font-weight:650;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:var(--ink);transition:background .15s,transform .1s}
 .btn:hover{background:var(--tint)}.btn:active{transform:scale(.98)}
-.btn.main{background:var(--brand);color:#fff;border-color:var(--brand)}
+.btn.main{background:linear-gradient(135deg,color-mix(in srgb,var(--brand) 92%,#fff),color-mix(in srgb,var(--brand) 84%,#000));color:#fff;border-color:transparent;background-origin:border-box;box-shadow:0 10px 20px -13px var(--brand)}.btn.main:disabled{box-shadow:none}
 .btn.hot{background:linear-gradient(120deg,var(--b1),var(--b2));color:#fff;border-color:transparent;box-shadow:0 6px 18px color-mix(in srgb,var(--brand) 30%,transparent)}
 .btn.red{color:var(--bad);border-color:currentColor;background:var(--panel)}
 .btn.wide{width:100%;font-size:17px;min-height:54px}
 .btn:disabled{opacity:.5;cursor:not-allowed}
-.btn svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.btn svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .hero{background:var(--deep);color:var(--deepInk);border-radius:22px;padding:20px;position:relative;overflow:hidden}
 .hero small{color:#c9c6ea;font-size:13px}.hero .big{color:#86e8b6}.hero .big.neg{color:#ff9aa9}
@@ -1339,6 +1339,7 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
  input,select,textarea{transition:border-color .2s,box-shadow .25s,background .2s,transform .2s}
  input:focus,select:focus,textarea:focus{transform:translateY(-1px)}
  input:hover:not(:focus),select:hover:not(:focus),textarea:hover:not(:focus){border-color:color-mix(in srgb,var(--brand) 45%,var(--fieldLine))}
+ .btn svg{transition:transform .25s cubic-bezier(.3,1.7,.5,1)}.btn:active svg{transform:scale(1.18)}
  .check input{transition:transform .2s cubic-bezier(.2,1.4,.4,1)}.check input:checked{animation:ckPop .3s cubic-bezier(.2,1.4,.4,1)}@keyframes ckPop{50%{transform:scale(1.25)}}
  .tabs button{transition:background .25s,color .2s,transform .15s}.tabs button:active{transform:scale(.92)}
  .tabs button svg{transition:transform .3s cubic-bezier(.2,1.4,.4,1)}.tabs button[aria-current=page] svg{animation:tabOn .4s cubic-bezier(.2,1.5,.4,1)}@keyframes tabOn{from{transform:scale(.6) rotate(-12deg)}}
@@ -1357,7 +1358,7 @@ button.kpi{position:relative}button.kpi::after{content:"Ouvrir ›";position:abs
 <main id="view"><p class="mute" style="padding:30px 0">Chargement…</p></main>
 <footer class="foot"><i aria-hidden="true"></i><span>Boutique Facile · ventes, stock, factures et bénéfices</span><span id="footInfo"></span><span class="copy" data-notr>© 2026 MESMIN — Tous droits réservés</span></footer>
 </div></div>
-<div id="cart"></div><script src="/messages.js?v=9" defer></script>
+<div id="cart"></div><script src="/messages.js?v=9" defer></script><script src="/ui.js?v=1" defer></script>
 <button id="fab" data-act="voice" aria-label="Parler à l'assistant"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Parler</span></button>
 <nav class="tabs" aria-label="Menu">
 <div class="brand"><span class="logo">B</span>Boutique Facile</div>
