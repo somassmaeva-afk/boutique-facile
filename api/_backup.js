@@ -19,8 +19,10 @@ async function keep(ns,n,cur,nv){if(cur==null||cur===nv)return;try{await guard(n
   try{const[has]=await L.pipe([['HEXISTS',HK(ns,day),n]]);if(!has){await L.pipe([['HSETNX',HK(ns,day),n,gz(cur)],['EXPIRE',HK(ns,day),String(KEEP*86400)],['SADD',HD(ns),day],['EXPIRE',HD(ns),String((KEEP+10)*86400)]])}
     if(seen.size>5000)seen.clear();seen.set(mk,1)}catch(e){}}
 /* ---------- B. garde-fou : une liste de 20 éléments ou plus perd plus de la moitié de ses éléments d'un coup ---------- */
+/* nom de liste affiché au super administrateur : lettres, chiffres et . : _ - seulement */
+const kName=k=>String(k==null?'':k).replace(/[^\w:.-]/g,'').slice(0,40)||'?';
 function drops(a,b){const out=[];let A,B;try{A=JSON.parse(a);B=JSON.parse(b)}catch(e){return out}if(!isO(A))return out;
-  for(const k of Object.keys(A)){const x=A[k];if(!Array.isArray(x)||x.length<20)continue;const y=isO(B)&&Array.isArray(B[k])?B[k].length:0;if(y<x.length/2)out.push({k,from:x.length,to:y})}return out}
+  for(const k of Object.keys(A)){const x=A[k];if(!Array.isArray(x)||x.length<20)continue;const y=isO(B)&&Array.isArray(B[k])?B[k].length:0;if(y<x.length/2)out.push({k:kName(k),from:x.length,to:y})}return out.slice(0,20)}
 async function guard(ns,n,cur,nv){const d=drops(cur,nv);if(!d.length)return;const t=Date.now(),p='g'+t,sid=await L.kv1('HGET','bf:nsmap',ns);
   await L.pipe([['HSET',HK(ns,p),n,gz(cur)],['EXPIRE',HK(ns,p),String(KEEP*86400)],['SADD',HD(ns),p],['EXPIRE',HD(ns),String((KEEP+10)*86400)],
     ['LPUSH','bf:guard',JSON.stringify({t,sid:sid||'',ns,n,p,d})],['LTRIM','bf:guard','0','199']])}
@@ -45,6 +47,7 @@ async function restore(ns,pid){const S=await stateAt(ns,pid);if(!S)return{error:
   if(cmds.length)cmds.push(['EXPIRE',HK(ns,a),String(KEEP*86400)],['SADD',HD(ns),a],['EXPIRE',HD(ns),String((KEEP+10)*86400)]);
   for(const n of names)cmds.push(['HSET',D,n,S[n]],['HINCRBY',R,n,'1']);
   for(let i=0;i<cmds.length;i+=50)await L.pipe(cmds.slice(i,i+50));
+  await require('./_ctl.js').add(ns,[{t,at:t,k:'bulk',what:'sa',dk:'s',u:'Service Cauriva'}]).catch(()=>{});
   return{n:names.length,undo:a}}
 /* ---------- C. copie de nuit chiffrée dans Vercel Blob ---------- */
 const RW=()=>process.env.BLOB_READ_WRITE_TOKEN||'',BAPI=()=>(process.env.VERCEL_BLOB_API_URL||'https://vercel.com/api/blob').replace(/\/$/,''),BVER='13';
@@ -56,7 +59,7 @@ function seal(buf){const iv=L.crypto.randomBytes(12),c=L.crypto.createCipheriv('
 function open(buf,key){if(buf.slice(0,5).toString()!=='BFBK1')throw new Error('format');const iv=buf.slice(5,17),tag=buf.slice(17,33),d=L.crypto.createDecipheriv('aes-256-gcm',key||encKey(),iv);
   d.setAuthTag(tag);return Buffer.concat([d.update(buf.slice(33)),d.final()])}
 /* clés qu'on ne copie pas : limites d'essais, sessions, reçus d'envoi des appareils, historique (déjà une copie), état des copies */
-const SKIP=k=>/^bf:(rl|sess|bk|calls?|callin|msgo|msgq):|:hist:|:hd$|:l:[0-9a-f]{32}$|^bf:places:c$|^bf:mk:feed/.test(k);
+const SKIP=k=>/^bf:(rl|sess|bk|calls?|callin|msgo|msgq):|:hist:|:hd$|:l:[0-9a-f]{32}$|:phd:|^bf:places:c$|^bf:mk:feed/.test(k);
 async function dump(){let cur='0';const keys=[];do{const[n,ks]=await L.kv1('SCAN',cur,'COUNT','1000');cur=String(n);for(const k of ks||[])if(!SKIP(k))keys.push(k)}while(cur!=='0');
   const out={};for(let i=0;i<keys.length;i+=200){const part=keys.slice(i,i+200),ty=await L.pipe(part.map(k=>['TYPE',k]));
     const q=part.map((k,j)=>({string:['GET',k],hash:['HGETALL',k],list:['LRANGE',k,'0','-1'],set:['SMEMBERS',k],zset:['ZRANGE',k,'0','-1','WITHSCORES']})[ty[j]]||null);

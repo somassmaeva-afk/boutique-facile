@@ -360,7 +360,7 @@ const pubLive=l=>({id:l.id,ttl:l.ttl||'',cat:catOf(l.cat),t:l.t,own:{id:l.sid,na
 async function livesOn(){const a=await L.kv1('HGETALL','bf:liveon')||[],out=[];for(let i=0;i<a.length;i+=2){const l=await getLive(a[i]);if(!l){await L.kv1('HDEL','bf:liveon',a[i]);continue}if(!liveUp(l)){await liveEnd(l,'coupé');continue}out.push(l)}return out}
 /* abonnés prévenus au début d'un live (Web Push) : bf:lfol:<boutique ou créateur> garde un abonnement par téléphone */
 async function liveNotify(l){try{const PU=require('./_push.js'),a=await L.kv1('HGETALL','bf:lfol:'+l.sid)||[],subs=[];for(let i=1;i<a.length&&subs.length<300;i+=2){try{subs.push([a[i-1],JSON.parse(a[i])])}catch(e){}}
-  const msg={kind:'cli',title:'🔴 '+(l.name||'Une boutique')+' est en direct',body:l.ttl||'Rejoignez le live sur le Marché Boutique Facile',url:'/marche?v=live&id='+l.id,tag:'live-'+l.sid,ttl:3600};
+  const msg={kind:'cli',title:'🔴 '+(l.name||'Une boutique')+' est en direct',body:l.ttl||'Rejoignez le live sur Cauriva',url:'/marche?v=live&id='+l.id,tag:'live-'+l.sid,ttl:3600};
   await Promise.all(subs.map(async([k,sub])=>{let st=0;try{st=await PU.send1(sub,msg)}catch(e){}if(st===404||st===410)await L.kv1('HDEL','bf:lfol:'+l.sid,k)}))}catch(e){}}
 /* celui qui filme : commencer, donner des nouvelles, montrer un article, répondre, terminer */
 async function liveOwner(a,q,m,req,res){if(req.method!=='POST')return L.err(res,405,'method');const C=await cfg(),now=Date.now();
@@ -546,6 +546,13 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(LIV.includes(a)&&!(a==='lsay'&&q.k))return await livePub(a,q,req,res);
     if(MER.includes(a))return await merch(a,q,req,res);
     return L.err(res,400,'action')}catch(e){console.error('video',e&&e.message);return L.err(res,500,'server')}};
+/* compte ou boutique supprimé (api/_legal.js) : ses vidéos, puis sa chaîne */
+async function eraseVids(sid){const a=await L.kv1('HGETALL','bf:vid')||[];for(let i=0;i<a.length;i+=2){let v=null;try{v=JSON.parse(a[i+1])}catch(e){}if(isO(v)&&v.sid===sid)await delVid(v)}await L.pipe([['DEL','bf:vsh:'+sid,'bf:vsub:'+sid,'bf:vsubd:'+sid,'bf:lfol:'+sid,'bf:vpal:'+sid,'bf:vfreeb:'+sid,'bf:lvh:'+sid],['DEL',FEED_C]])}
+module.exports.eraseShopVideos=eraseVids;
+module.exports.eraseCreator=async id=>{const c=await getCr(id);if(!c)return;await eraseVids(id);const p=[['HDEL','bf:vmp',id],['HDEL','bf:vprog',id],['HDEL','bf:vf',id],['DEL','bf:crdev:'+id,'bf:earn:'+id,'bf:earnh:'+id,'bf:bal:'+id,'bf:affs:'+id]];
+  if(c.pv&&c.pv.num&&await L.kv1('HGET','bf:crnum',c.pv.num)===id)p.push(['HDEL','bf:crnum',c.pv.num]);
+  /* une chaîne suspendue pour triche garde son identifiant bloqué, sans nom ni photo */
+  p.push(c.ban?['HSET','bf:vcr',id,JSON.stringify({id,name:'Compte supprimé',ban:c.ban,t:c.t})]:['HDEL','bf:vcr',id]);await L.pipe(p)};
 module.exports.attrib=attrib;
 /* aperçu d'un lien de vidéo partagé (api/og.js) : seulement une vidéo en ligne */
 module.exports.meta=async id=>{const v=await getVid(id);if(!v||v.st!=='on'||v.mod)return null;const c=isCr(v.sid)?await getCr(v.sid):null;if(c&&c.ban)return null;return{sid:v.sid,...(c?{cr:c.name||'Créateur'}:{}),cap:s(v.cap,160),ttl:s(v.ttl,100),poster:posterUrl(v),pids:pidsOf(v)}};

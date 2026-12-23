@@ -73,13 +73,13 @@ const pubOrder=o=>({id:o.id,no:o.no,t:o.t,st:o.st,why:o.why||'',mode:o.mode,...(
   ...(o.ready?{ready:+o.ready}:{}),...(isO(o.rep)?{rep:{a:o.rep.a?1:0,p:o.rep.p?1:0}}:{}),
   ...(o.st==='nouvelle'&&isO(o.prop)&&Array.isArray(o.prop.items)?{prop:{t:+o.prop.t||0,n:s(o.prop.n,160),items:o.prop.items.filter(isO).map(i=>({name:s(i.name,80),qty:+i.qty||0,price:+i.price||0,unit:s(i.unit,20),was:s(i.was,80)})),sub:+o.prop.sub||0,total:(+o.prop.sub||0)+(+o.fee||0),ready:+o.prop.ready||0}}:{})});
 /* ---------- compte client (facultatif) : connexion par un code envoyé à l'adresse e-mail ---------- */
-const MAIL_KEY=process.env.BREVO_API_KEY||'',MAIL_FROM=process.env.MAIL_FROM||'',MAIL_NAME=process.env.MAIL_FROM_NAME||'Marché Boutique Facile';
+const MAIL_KEY=process.env.BREVO_API_KEY||'',MAIL_FROM=process.env.MAIL_FROM||'',MAIL_NAME=process.env.MAIL_FROM_NAME||'Cauriva';
 const mailOk=()=>!!(MAIL_KEY&&MAIL_FROM);
 const emailOf=x=>{const e=String(x||'').trim().toLowerCase().slice(0,120);return/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/.test(e)?e:''};
 async function sendCode(to,code){const r=await fetch('https://api.brevo.com/v3/smtp/email',{method:'POST',headers:{'api-key':MAIL_KEY,'Content-Type':'application/json',accept:'application/json'},
   body:JSON.stringify({sender:{email:MAIL_FROM,name:MAIL_NAME},to:[{email:to}],subject:'Votre code de connexion : '+code,
-    htmlContent:`<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:20px;color:#1b1d2b"><h2 style="color:#4f5bd5">Marché Boutique Facile</h2><p>Voici votre code pour vous connecter :</p><p style="font-size:34px;font-weight:bold;letter-spacing:6px;color:#4f5bd5">${code}</p><p>Ce code est valable 15 minutes. Si vous n’avez rien demandé, ignorez ce message.</p></div>`,
-    textContent:'Marché Boutique Facile. Votre code de connexion : '+code+' (valable 15 minutes). Si vous n’avez rien demandé, ignorez ce message.'})});
+    htmlContent:`<div style="font-family:Arial,sans-serif;max-width:480px;margin:auto;padding:20px;color:#1b1d2b"><h2 style="color:#4f5bd5">Cauriva</h2><p>Voici votre code pour vous connecter :</p><p style="font-size:34px;font-weight:bold;letter-spacing:6px;color:#4f5bd5">${code}</p><p>Ce code est valable 15 minutes. Si vous n’avez rien demandé, ignorez ce message.</p></div>`,
+    textContent:'Cauriva. Votre code de connexion : '+code+' (valable 15 minutes). Si vous n’avez rien demandé, ignorez ce message.'})});
   return r.ok}
 const uKey=e=>'bf:mku:'+L.sha('mail:'+e);
 async function sesUser(tk){if(!/^[0-9a-f]{48}$/.test(String(tk||'')))return null;const e=await L.kv1('GET','bf:mks:'+L.sha(tk));return e||null}
@@ -97,10 +97,10 @@ async function account(a,q,req,res){
   if(a==='tlogin'){if(req.method!=='POST')return L.err(res,405,'method');const raw=String(q.tel||'').trim(),dg=raw.replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
     const pin=String(q.pin||'');if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mktl:'+ip,30,3600))return L.err(res,429,'too_many');
     const e='tel:'+dg,K='bf:mkpin:'+L.sha(e),FK='bf:rl:mktf:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}
-    if(!r){if(!q.create)return L.err(res,404,'new');const salt=L.rnd(8);r={s:salt,h:L.pwHash(pin,salt),t:Date.now()};await L.kv1('SET',K,JSON.stringify(r))}
+    if(!r){if(!q.create)return L.err(res,404,'new');if(L.weakPw(pin,dg))return L.err(res,400,'weak');const salt=L.rnd(8);r={s:salt,h:L.pwHash(pin,salt),t:Date.now(),...(/^\d{4}-\d{2}-\d{2}$/.test(String(q.cg||''))?{cg:q.cg}:{})/* version des conditions acceptée */};await L.kv1('SET',K,JSON.stringify(r))}
     else{if((+await L.kv1('GET',FK)||0)>=8)return L.err(res,429,'locked');if(!L.same(r.h,L.pwHash(pin,r.s))){await L.limited('mktf:'+L.sha(e),8,3600);return L.err(res,401,'pin')}}
     const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);
-    const u=addOrd(await getUser(e),q.orders);if(!u.tel)u.tel=s(raw,30);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
+    const u=addOrd(await getUser(e),q.orders);if(!u.tel)u.tel=s(raw,30);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u),...(L.weakPw(pin,dg)?{weak:1}:{})})}
   /* code secret oublié : un code à 6 chiffres envoyé par WhatsApp (API WhatsApp si elle est configurée, sinon par l'assistance depuis l'espace super admin) */
   if(a==='treset1'){if(req.method!=='POST')return L.err(res,405,'method');const raw=String(q.tel||'').trim(),dg=raw.replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
     const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';if(await L.limited('mkr1:'+ip,10,3600)||await L.limited('mkr1t:'+dg,3,3600))return L.err(res,429,'too_many');
@@ -109,7 +109,7 @@ async function account(a,q,req,res){
     if(via==='auto'){try{await WA.code(dg,code)}catch(x){await L.kv1('HSET','bf:rstq',dg,JSON.stringify({tel:raw,dg,code,t:Date.now(),err:1}));return L.ok(res,{ok:1,via:'admin'})}}
     else await L.kv1('HSET','bf:rstq',dg,JSON.stringify({tel:raw,dg,code,t:Date.now()}));return L.ok(res,{ok:1,via})}
   if(a==='treset2'){if(req.method!=='POST')return L.err(res,405,'method');const dg=String(q.tel||'').replace(/\D/g,'').replace(/^00/,''),e='tel:'+dg,pin=String(q.pin||''),c=String(q.code||'').trim();
-    if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const K='bf:mkrst:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}if(!r)return L.err(res,410,'expired');
+    if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');if(L.weakPw(pin,dg))return L.err(res,400,'weak');const K='bf:mkrst:'+L.sha(e);let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}if(!r)return L.err(res,410,'expired');
     if(r.n>=5){await L.kv1('DEL',K);return L.err(res,410,'expired')}if(!L.same(r.h,L.sha('rst:'+c))){r.n++;await L.kv1('SET',K,JSON.stringify(r),'EX','900');return L.err(res,401,'code')}
     const salt=L.rnd(8);await L.pipe([['SET','bf:mkpin:'+L.sha(e),JSON.stringify({s:salt,h:L.pwHash(pin,salt),t:Date.now()})],['SET','bf:mkrsto:'+L.sha(e),String(Date.now()),'EX',String(30*86400)],['DEL',K],['DEL','bf:rl:mktf:'+L.sha(e)],['HDEL','bf:rstq',dg]]);try{await require('./_pers.js').reset(e)}catch(x){console.error('pers',x&&x.message)}
     const tk=L.rnd(24);await L.pipe([['SET','bf:mks:'+L.sha(tk),e],['EXPIRE','bf:mks:'+L.sha(tk),180*L.DAY/1000]]);const u=addOrd(await getUser(e),q.orders);await putUser(e,u);return L.ok(res,{tk,user:pubUser(u)})}
@@ -126,9 +126,14 @@ async function account(a,q,req,res){
   const e=await sesUser(q.ses);if(!e)return L.err(res,401,'session');
   if(a==='me'){const u=await getUser(e);return L.ok(res,{user:pubUser(u)})}
   if(a==='mesave'){if(req.method!=='POST')return L.err(res,405,'method');const u=addOrd(await getUser(e),q.orders);if(isO(q.prof)){u.name=s(q.prof.name,60);u.tel=s(q.prof.tel,30).replace(/[^\d+ ]/g,'');u.adr=s(q.prof.adr,160)}if(Array.isArray(q.fav))u.fav=cleanFav(q.fav);if(Array.isArray(q.fol))u.fol=cleanFol(q.fol);await putUser(e,u);return L.ok(res,{user:pubUser(u)})}
+  /* changer son code secret : l'ancien code est demandé */
+  if(a==='tpin'){if(req.method!=='POST')return L.err(res,405,'method');if(!e.startsWith('tel:'))return L.err(res,400,'tel');const np=String(q.np||''),K='bf:mkpin:'+L.sha(e),F='mktf:'+L.sha(e);if(!/^\d{4,6}$/.test(np))return L.err(res,400,'np');
+    if(L.weakPw(np,e))return L.err(res,400,'weak');if((+await L.kv1('GET','bf:rl:'+F)||0)>=8)return L.err(res,429,'locked');let r=null;try{r=JSON.parse(await L.kv1('GET',K)||'null')}catch(x){}
+    if(!r||!L.same(r.h,L.pwHash(q.pin||'',r.s))){await L.limited(F,8,3600);return L.err(res,401,'pin')}
+    const salt=L.rnd(8);await L.kv1('SET',K,JSON.stringify({s:salt,h:L.pwHash(np,salt),t:Date.now()}));return L.ok(res,{ok:true})}
   if(a==='logout'){try{await require('./_pers.js').out(q.ses,q.ep)}catch(x){}await L.kv1('DEL','bf:mks:'+L.sha(q.ses));return L.ok(res,{ok:true})}
   return L.err(res,400,'action')}
-const ACC=['cfg','login','verify','me','mesave','logout','tlogin','treset1','treset2'];
+const ACC=['cfg','login','verify','me','mesave','logout','tlogin','treset1','treset2','tpin'];
 /* ---------- parrainage client (api/_ref.js) : code d'invitation et amis invités ---------- */
 async function refAct(a,q,req,res){const ip=String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||'ip';
   if(a==='refnew'){if(req.method!=='POST')return L.err(res,405,'method');const d=String(q.d||'');if(!RF.DID.test(d))return L.err(res,400,'d');
@@ -261,7 +266,7 @@ async function oprop(q,req,res){if(req.method!=='POST')return L.err(res,405,'met
 async function orep(q,req,res){const k=String(q.k||'');if(!/^[A-Z2-9]{20}$/.test(k))return L.err(res,403,'key');const ko=await L.keyOf(k);if(!ko)return L.err(res,403,'key');
   const sid=await L.kv1('HGET','bf:nsmap',ko.ns);if(!sid||sid!==String(q.id||''))return L.err(res,403,'shop');const oid=String(q.o||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');
   const r=await PX.repGet(sid,oid);if(!r)return L.err(res,404,'rep');return L.ok(res,{rep:r})}
-/* frais de service Boutique Facile, figés sur la commande au moment où elle est passée (seulement si la commission ou la part livraison est allumée) :
+/* frais de service Cauriva, figés sur la commande au moment où elle est passée (seulement si la commission ou la part livraison est allumée) :
    c : % de commission sur les articles, ca : montant · d : % sur les frais de livraison, da : montant. Jamais sur les ventes en caisse. */
 function bfOf(sub,fee){const M=L.moneyNow(),b={};if(M.com.on&&M.com.pct>0){b.c=M.com.pct;b.ca=Math.round(sub*M.com.pct/100)}if(M.dlv.on&&M.dlv.pct>0&&fee>0){b.d=M.dlv.pct;b.da=Math.round(fee*M.dlv.pct/100)}return b.c||b.d?{bf:b}:{}}
 module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>{});

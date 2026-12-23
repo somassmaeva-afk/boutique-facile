@@ -16,6 +16,13 @@ function body(req){let b=req.body;if(typeof b==='string'){try{b=JSON.parse(b)}ca
 function same(a,b){a=Buffer.from(String(a));b=Buffer.from(String(b));return a.length===b.length&&crypto.timingSafeEqual(a,b)}
 /* mots de passe */
 const pwHash=(pw,salt)=>crypto.scryptSync(String(pw),salt,32,{N:16384,r:8,p:1}).toString('hex');
+/* code trop facile à deviner : suites (1234, abcd), répétitions (0000, 1212), années de naissance, mots courants, ou contenu dans son propre numéro */
+const WEAK=new Set('2580,0852,1379,1397,7913,1470,1590,3690,1221,1001,159753,147258,258369,147852,258456,741852,963852,852456,789456,456123,123321,1q2w3e,1q2w3e4r'.split(','));
+const weakSeg=p=>/^(.{1,3})\1+$/.test(p)||p.length>2&&['0123456789012','9876543210987','abcdefghijklmnopqrstuvwxyz','zyxwvutsrqponmlkjihgfedcba','azertyuiopqsdfghjklmwxcvbn','qwertyuiopasdfghjklzxcvbnm'].some(x=>x.includes(p));
+function weakPw(p,...ids){p=String(p==null?'':p).toLowerCase();if(WEAK.has(p)||weakSeg(p)||/^(\d)\1(\d)\2((\d)\4)?$/.test(p)||/^(19[3-9]\d|20[0-4]\d)$/.test(p))return true;
+  const g=p.match(/[a-z]+|\d+|[^a-z\d]+/g)||[];if(g.length>1&&g.every(weakSeg))return true;
+  if(/^(azerty|qwerty|password|motdepasse|passe|admin|boutique|boutiquefacile|cauriva|bonjour|secret|code|vendeur)[\W_]?\d{0,4}$/.test(p))return true;
+  return/^\d{4,}$/.test(p)&&ids.some(x=>String(x||'').replace(/\D/g,'').includes(p))}
 /* codes à 6 chiffres (TOTP, RFC 6238) : Google Authenticator, Microsoft Authenticator… */
 const B32='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function b32enc(buf){let bits='';for(const b of buf)bits+=b.toString(2).padStart(8,'0');let s='';for(let i=0;i<bits.length;i+=5)s+=B32[parseInt(bits.slice(i,i+5).padEnd(5,'0'),2)];return s}
@@ -24,15 +31,16 @@ function hotp(key,ctr){const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(ctr));c
 const newSecret=()=>b32enc(crypto.randomBytes(20));
 function totpStep(secret,code,last){code=String(code||'').replace(/\D/g,'');if(code.length!==6)return 0;const st=Math.floor(Date.now()/30000),key=b32dec(secret);
   for(const d of[0,-1,1]){const s=st+d;if(s<=(last||0))continue;if(same(hotp(key,s),code))return s}return 0}
-const otpUri=(label,secret)=>'otpauth://totp/'+encodeURIComponent('Boutique Facile:'+label)+'?secret='+secret+'&issuer=Boutique%20Facile&digits=6&period=30';
+const otpUri=(label,secret)=>'otpauth://totp/'+encodeURIComponent('Cauriva:'+label)+'?secret='+secret+'&issuer=Cauriva&digits=6&period=30';
 /* écriture conditionnelle : n'écrit que si la version n'a pas changé depuis la lecture (aucune modification écrasée) */
 /* KEYS : données, versions, reçu de l'appareil · ARGV : nom, version lue, nouvelle valeur, reçu (ou vide), durée du reçu */
-const CAS="local r=redis.call('HGET',KEYS[2],ARGV[1]) if not r then r='0' end if r~=ARGV[2] then return -1 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) local nr=redis.call('HINCRBY',KEYS[2],ARGV[1],1) if ARGV[4]~='' then redis.call('SET',KEYS[3],ARGV[4],'EX',ARGV[5]) end return nr";
+const CAS="local r=redis.call('HGET',KEYS[2],ARGV[1]) if not r then r='0' end if r~=ARGV[2] then return -1 end redis.call('HSET',KEYS[1],ARGV[1],ARGV[3]) local nr=redis.call('HINCRBY',KEYS[2],ARGV[1],1) if ARGV[4]~='' then redis.call('SET',KEYS[3],ARGV[4],'EX',ARGV[5]) end for i=6,#ARGV do redis.call('RPUSH',KEYS[4],ARGV[i]) end return nr";
 async function readRev(D,R,n,LK){const c=[['HGET',R,n],['HGET',D,n]];if(LK)c.push(['GET',LK]);const[rv,v,rec]=await pipe(c);return{rev:String(rv==null?0:rv),v,rec:rec==null?null:rec}}
-const casSet=async(D,R,n,rev,json,LK,rec,ttl)=>+(await kv1('EVAL',CAS,'3',D,R,LK||D+':none',n,String(rev),json,rec||'',String(ttl||0)))>=0;
+/* jk, js : journal de la boutique (api/_ctl.js) et lignes à y ajouter, écrites en même temps que la donnée ou pas du tout */
+const casSet=async(D,R,n,rev,json,LK,rec,ttl,jk,js)=>+(await kv1('EVAL',CAS,'4',D,R,LK||D+':none',jk||D+':none',n,String(rev),json,rec||'',String(ttl||0),...(jk&&js||[])))>=0;
 /* lire, modifier, écrire sans perte : on recommence si un autre appareil a écrit entre-temps */
 /* o.LK : clé du reçu de l'appareil · o.rec : texte du reçu enregistré en même temps que la donnée · o.ttl : durée en secondes */
-async function update(D,R,n,fn,o={},tries=12){for(let i=0;i<tries;i++){const{rev,v,rec}=await readRev(D,R,n,o.LK);const nv=fn(v,rec);if(nv===undefined)return true;if(await casSet(D,R,n,rev,nv,o.LK,o.rec,o.ttl))return true;await new Promise(r=>setTimeout(r,20+Math.random()*80*(i+1)))}return false}
+async function update(D,R,n,fn,o={},tries=12){for(let i=0;i<tries;i++){const{rev,v,rec}=await readRev(D,R,n,o.LK);const nv=fn(v,rec);if(nv===undefined)return true;if(await casSet(D,R,n,rev,nv,o.LK,o.rec,o.ttl,o.jk,o.jk&&o.js?o.js():null))return true;await new Promise(r=>setTimeout(r,20+Math.random()*80*(i+1)))}return false}
 /* limite d'essais */
 /* une seule opération dans le cas courant : la durée n'est posée qu'au premier essai (et à chaque essai refusé, comme avant) */
 async function limited(key,max,sec){const K='bf:rl:'+key,[n]=await pipe([['INCR',K]]);if(n===1||n>max)await pipe([['EXPIRE',K,sec]]).catch(()=>{});return n>max}
@@ -97,6 +105,6 @@ const pub=(r,S)=>({status:r.status,plan:r.plan,exp:r.exp,ro:isRO(r),g:grace()?1:
 const ok=(res,o)=>{res.setHeader('Cache-Control','no-store');res.status(200).json(o)};
 const err=(res,c,e)=>{res.setHeader('Cache-Control','no-store');res.status(c).json({error:e})};
 /* codes de synchronisation : code administrateur (accès complet) ou code vendeur (sans finances ni prix d'achat).
-   bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
-async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a'}}
-module.exports={keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,lvFor,lvKey,LV_CURS,ok,err,hotp,b32dec};
+   bf:keys garde, pour chaque code créé ou changé, {ns, r:'a'|'v'} (code personnel d'un gestionnaire de stock : r:'v' avec g:1, uid et n, son identifiant et son nom) ; {x:1} = code retiré. Un code absent de bf:keys est un ancien code administrateur. */
+async function keyOf(k){const v=await kv1('HGET','bf:keys',sha('key:'+k));if(!v)return{ns:nsOf(k),r:'a'};let o=null;try{o=JSON.parse(v)}catch(e){}if(!o||o.x||!o.ns)return null;return{ns:o.ns,r:o.r==='v'?'v':'a',...(o.r==='v'&&o.g&&o.uid?{g:1,uid:String(o.uid),n:String(o.n||'')}:{})}}
+module.exports={weakPw,keyOf,update,casSet,readRev,crypto,KV_URL,KV_TOK,DAY,pipe,kv1,sha,rnd,nsOf,body,same,pwHash,newSecret,totpStep,otpUri,limited,getShop,putShop,settings,isRO,pub,money,moneyFix,moneyNow,effPlan,founder,grace,PLAN_IDS,AI_MODELS,aiFor,fpOn,fpTry,lvFor,lvKey,LV_CURS,ok,err,hotp,b32dec};

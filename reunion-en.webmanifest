@@ -1,0 +1,35 @@
+{
+ "name": "Cauriva Meetings",
+ "short_name": "Meetings",
+ "description": "Video meetings: create a room, send the link, talk and share your screen.",
+ "id": "/reunion",
+ "start_url": "/reunion?app=1",
+ "scope": "/reunion",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#361050",
+ "theme_color": "#14152f",
+ "lang": "en",
+ "categories": [
+  "business",
+  "productivity"
+ ],
+ "icons": [
+  {
+   "src": "/reunion-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "/reunion-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "/reunion-maskable.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

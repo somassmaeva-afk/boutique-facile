@@ -84,4 +84,4 @@ async function reports(now=Date.now()){const all=await L.kv1('HGETALL','bf:rep')
       const R=dayReport(T,J(mv),J(pv),J(ov),day,tz),m=repText(s(T.shop.name,60),R);
       sent+=await toOwner(sid,{kind:'shop',url:'/pro#rapport',ttl:12*3600,tag:'rep-'+day,...m})}catch(e){}}
   return sent}
-module.exports={STAPLES,sizeOf,prices,repClean,repPut,repGet,repOf,repIdx,dayReport,repText,reports,dayOf};
+module.exports={toOwner,STAPLES,sizeOf,prices,repClean,repPut,repGet,repOf,repIdx,dayReport,repText,reports,dayOf};

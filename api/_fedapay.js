@@ -21,7 +21,7 @@ const unwrap=j=>(j&&(j['v1/transaction']||j.transaction))||j||{};
 function price(M,r,plan,months){const P=M.subs.plans[plan];if(!P)return 0;const p=+P.p||0;return Math.round(L.founder(r)?Math.round(p*(100-M.found.pct)/100):p)*months}
 /* crée la transaction et renvoie l'adresse de la page de paiement FedaPay */
 async function start(r,plan,months,origin){const M=await L.money(true),amt=price(M,r,plan,months);if(amt<100)throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Boutique Facile · offre ${PN[plan]||plan} · ${months} mois · ${String(r.name||r.id).slice(0,60)}`,amount:amt,currency:{iso:'XOF'},
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · offre ${PN[plan]||plan} · ${months} mois · ${String(r.name||r.id).slice(0,60)}`,amount:amt,currency:{iso:'XOF'},
     callback_url:origin+'/api/pay',custom_metadata:{sid:r.id,plan,months}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),sid:r.id,plan,months,amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
@@ -30,7 +30,7 @@ async function start(r,plan,months,origin){const M=await L.money(true),amt=price
   return{url:tk.url,amt}}
 /* mise en avant payante d'une vidéo du Marché : même chemin que l'abonnement, le montant (jours × prix du jour) est calculé par api/video.js */
 async function startBoost(r,vid,days,amt,origin){if(!(amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Boutique Facile · mise en avant d'une vidéo · ${days} jour${days>1?'s':''} · ${String(r.name||r.id).slice(0,60)}`,amount:amt,currency:{iso:'XOF'},
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · mise en avant d'une vidéo · ${days} jour${days>1?'s':''} · ${String(r.name||r.id).slice(0,60)}`,amount:amt,currency:{iso:'XOF'},
     callback_url:origin+'/api/pay',custom_metadata:{sid:r.id,kind:'vb',vid,days}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'vb',sid:r.id,vid,days,amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
@@ -38,35 +38,35 @@ async function startBoost(r,vid,days,amt,origin){if(!(amt>=100))throw Object.ass
   return{url:tk.url,amt}}
 /* cadeau envoyé pendant un live : le spectateur paie, le créateur reçoit sa part (api/_earn.js) une fois le paiement confirmé */
 async function startGift(g,origin){if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Marché Boutique Facile · cadeau ${String(g.name||'').slice(0,30)} pour ${String(g.to||'').slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · cadeau ${String(g.name||'').slice(0,30)} pour ${String(g.to||'').slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
     callback_url:origin+'/api/pay',custom_metadata:{sid:g.sid,kind:'gift',lid:g.lid,gift:g.k}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'gift',sid:g.sid,lid:g.lid,gift:g.k,gn:String(g.e||'')+' '+String(g.name||''),from:String(g.from||'').slice(0,40),to:String(g.to||'').slice(0,80),pct:g.pct,amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
 /* abonnement payant à une chaîne de créateur (membres) : le fan paie, le créateur reçoit sa part une fois le paiement confirmé */
 async function startMemb(g,origin){if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Marché Boutique Facile · membre de la chaîne ${String(g.to||'').slice(0,60)} · ${g.months} mois`,amount:g.amt,currency:{iso:'XOF'},
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · membre de la chaîne ${String(g.to||'').slice(0,60)} · ${g.months} mois`,amount:g.amt,currency:{iso:'XOF'},
     callback_url:origin+'/api/pay',custom_metadata:{sid:g.cr,kind:'memb',months:g.months}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'memb',sid:g.cr,cr:g.cr,u:g.u,from:String(g.from||'').slice(0,40),to:String(g.to||'').slice(0,80),months:g.months,pct:g.pct,amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
 /* commande du Marché avec expédition payée en ligne : l'argent est gardé jusqu'à la réception du colis (api/_esc.js) */
 async function startOrder(e,origin){if(!(e.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Marché Boutique Facile · commande ${String(e.no||'').slice(0,20)} · ${String(e.shop||'').slice(0,60)} · paiement protégé`,amount:e.amt,currency:{iso:'XOF'},
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · commande ${String(e.no||'').slice(0,20)} · ${String(e.shop||'').slice(0,60)} · paiement protégé`,amount:e.amt,currency:{iso:'XOF'},
     callback_url:origin+'/api/pay',custom_metadata:{sid:e.sid,kind:'ord',oid:e.oid}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'ord',sid:e.sid,oid:e.oid,no:e.no,amt:e.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,tx:rec.tx}}
 /* recharge du portefeuille d'un livreur (api/_cw.js) : le solde est crédité tout seul quand FedaPay confirme le paiement */
 async function startCw(g,origin){if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Boutique Facile · recharge du portefeuille livreur · ${String(g.name||'').slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · recharge du portefeuille livreur · ${String(g.name||'').slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
     callback_url:origin+'/api/pay',custom_metadata:{sid:g.sid,kind:'cw',wid:g.wid}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'cw',sid:g.sid,wid:g.wid,cid:g.cid,name:String(g.name||'').slice(0,60),shop:String(g.shop||'').slice(0,60),tel:String(g.tel||'').slice(0,30),amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
   await L.kv1('HSET','bf:fpay',rec.tx,JSON.stringify(rec));return{url:tk.url,amt:g.amt,tx:rec.tx}}
 /* forfait de minutes des réunions vidéo (api/_mtw.js) : les minutes sont ajoutées toutes seules quand FedaPay confirme le paiement */
 async function startMin(g,origin){if(!(g.amt>=100))throw Object.assign(new Error('amount'),{code:'amount'});
-  const tx=unwrap(await api('POST','/transactions',{description:`Boutique Facile · ${g.min} minutes de réunion vidéo · ${String(g.name||g.sid).slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
+  const tx=unwrap(await api('POST','/transactions',{description:`Cauriva · ${g.min} minutes de réunion vidéo · ${String(g.name||g.sid).slice(0,60)}`,amount:g.amt,currency:{iso:'XOF'},
     callback_url:origin+'/api/pay',custom_metadata:{sid:g.sid,kind:'mt',min:g.min}}));
   if(!tx.id)throw new Error('no_id');const tk=await api('POST','/transactions/'+tx.id+'/token');if(!tk.url)throw new Error('no_url');
   const rec={tx:String(tx.id),kind:'mt',sid:g.sid,min:g.min,amt:g.amt,env:ENV(),t:Date.now(),st:'att',ref:String(tx.reference||'')};
@@ -86,7 +86,7 @@ async function settle(txid){txid=String(txid||'').replace(/\D/g,'').slice(0,20);
     rec.st='ok';rec.rt=now;await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
     const q={id:'f'+txid,kind:'cw',wid:rec.wid,sid:rec.sid,cid:rec.cid,shop:rec.name+' (livreur'+(rec.shop?' · '+rec.shop:'')+')',tel:rec.tel,plan:'',months:0,mons:[],amt:rec.amt,ref:rec.ref,how:'FedaPay'+(rec.env==='live'?'':' (test)')+' · recharge automatique',t:rec.t,st:'ok',rt:now};
     await L.kv1('HSET','bf:payreq',q.id,JSON.stringify(q));
-    try{await require('./_push.js').pushTo(rec.cid,{title:'💳 Portefeuille rechargé',body:'+'+rec.amt+' sur votre portefeuille Boutique Facile.',url:'/livreur',tag:'cw'})}catch(e){}
+    try{await require('./_push.js').pushTo(rec.cid,{title:'💳 Portefeuille rechargé',body:'+'+rec.amt+' sur votre portefeuille Cauriva.',url:'/livreur',tag:'cw'})}catch(e){}
     return'ok'}
   if(rec.kind==='mt'){const test=rec.env!=='live';rec.ref=String(tx.reference||rec.ref||'');await require('./_mtw.js').credit('s:'+rec.sid,rec.min,{p:rec.amt,ref:rec.ref,test});
     rec.st='ok';rec.rt=now;await L.kv1('HSET','bf:fpay',txid,JSON.stringify(rec));
