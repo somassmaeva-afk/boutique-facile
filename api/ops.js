@@ -64,10 +64,12 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(a==='sptest'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(await L.limited('spt:'+S.ns,30,3600))return L.err(res,429,'too_many');
       let n=0;try{n=await AL.toShop(S.sid,{title:'🔔 Essai des alertes',body:'Si vous lisez ceci, ce téléphone est prêt à recevoir les commandes.',tag:'test',url:'/pro'})}catch(e){}return L.ok(res,{sent:n})}
     /* ---------- livreurs indépendants : annuaire où les boutiques les trouvent ---------- */
+    /* mentions légales, droits sur les données, suppression du compte (api/_legal.js) */
+    if(typeof a==='string'&&a.startsWith('lg_'))return await require('./_legal.js').api(a,b,req,res);
     if(a==='ireg'||a==='iget'||a==='idel'){if(await L.limited('ir:'+ip,30,3600))return L.err(res,429,'too_many');const dg=String(b.tel||'').replace(/\D/g,'').replace(/^00/,'');if(dg.length<8||dg.length>15)return L.err(res,400,'tel');
       const pin=String(b.pin||'');if(!/^\d{4,6}$/.test(pin))return L.err(res,400,'pin');const h=L.sha('indep:'+dg);let r=null;try{r=JSON.parse(await L.kv1('HGET','bf:indep',h)||'null')}catch(e){}
       if(r){if(await L.limited('irf:'+h,8,3600))return L.err(res,429,'locked');if(!L.same(r.pin.h,L.pwHash(pin,r.pin.s)))return L.err(res,401,'pin');await L.kv1('DEL','bf:rl:irf:'+h)}else if(a!=='ireg')return L.err(res,404,'none');else if(L.weakPw(pin,dg))return L.err(res,400,'weak');
-      if(a==='idel'){await L.kv1('HDEL','bf:indep',h);await require('./_ride.js').forget(h);return L.ok(res,{ok:true})}
+      if(a==='idel'){if(await require('./_legal.js').rideBusy(h))return L.err(res,409,'cmd');await L.kv1('HDEL','bf:indep',h);await require('./_ride.js').forget(h);return L.ok(res,{ok:true})}
       if(a==='ireg'){const was=r?{name:r.name,veh:r.veh,pl:r.pl}:null,name=s(b.name,60);if(name.length<2)return L.err(res,400,'name');const salt=r?r.pin.s:L.rnd(8);
         r={...(r||{}),h,name,tel:s(b.tel,30).replace(/[^\d+ ]/g,''),city:s(b.city,60),country:s(b.country,40),zone:s(b.zone,160),pl:s(b.pl,20).toUpperCase(),veh:['moto','velo','voiture','tricycle','pied'].includes(b.veh)?b.veh:'moto',on:b.on!==false,pin:r?r.pin:{s:salt,h:L.pwHash(pin,salt)},t:(r&&r.t)||Date.now(),u:Date.now(),cids:(r&&r.cids)||[]};
         if(r.city.length<2)return L.err(res,400,'city');await L.kv1('HSET','bf:indep',h,JSON.stringify(r));await require('./_ride.js').changed(h,was,r)}
@@ -204,7 +206,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
         o.disp={t:Date.now(),msg,st:'ouvert'};step(o,'litige','client',msg);out=o;return JSON.stringify(O)});
       if(why)return L.err(res,why==='order'?404:409,why);if(!done||!out)return L.err(res,503,'busy');
       const sh=await shopName(r.ns,sid);
-      await L.kv1('HSET','bf:disp',sid+'|'+oid,JSON.stringify({sid,oid,no:out.no,shop:sh.name||r.name||'',stel:sh.tel||r.tel||'',client:out.client||{},total:out.total,cur:sh.cur,t:out.disp.t,msg,st:'ouvert'}));
+      await L.kv1('HSET','bf:disp',sid+'|'+oid,JSON.stringify({sid,oid,no:out.no,shop:sh.name||r.name||'',stel:sh.tel||r.tel||'',client:out.client||{},total:out.total,cur:sh.cur,t:out.disp.t,msg,st:'ouvert'}));try{await require('./_msg.js').keepOrder(sid+'|'+oid)}catch(e){}
       try{await AL.toShop(sid,{title:'⚠️ Problème signalé · '+out.no,body:s(out.client&&out.client.name,60)+' : '+msg.slice(0,140),tag:'d-'+oid})}catch(e){}
       return L.ok(res,{disp:out.disp})}
     return L.err(res,400,'action')

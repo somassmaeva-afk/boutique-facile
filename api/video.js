@@ -546,6 +546,13 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     if(LIV.includes(a)&&!(a==='lsay'&&q.k))return await livePub(a,q,req,res);
     if(MER.includes(a))return await merch(a,q,req,res);
     return L.err(res,400,'action')}catch(e){console.error('video',e&&e.message);return L.err(res,500,'server')}};
+/* compte ou boutique supprimé (api/_legal.js) : ses vidéos, puis sa chaîne */
+async function eraseVids(sid){const a=await L.kv1('HGETALL','bf:vid')||[];for(let i=0;i<a.length;i+=2){let v=null;try{v=JSON.parse(a[i+1])}catch(e){}if(isO(v)&&v.sid===sid)await delVid(v)}await L.pipe([['DEL','bf:vsh:'+sid,'bf:vsub:'+sid,'bf:vsubd:'+sid,'bf:lfol:'+sid,'bf:vpal:'+sid,'bf:vfreeb:'+sid,'bf:lvh:'+sid],['DEL',FEED_C]])}
+module.exports.eraseShopVideos=eraseVids;
+module.exports.eraseCreator=async id=>{const c=await getCr(id);if(!c)return;await eraseVids(id);const p=[['HDEL','bf:vmp',id],['HDEL','bf:vprog',id],['HDEL','bf:vf',id],['DEL','bf:crdev:'+id,'bf:earn:'+id,'bf:earnh:'+id,'bf:bal:'+id,'bf:affs:'+id]];
+  if(c.pv&&c.pv.num&&await L.kv1('HGET','bf:crnum',c.pv.num)===id)p.push(['HDEL','bf:crnum',c.pv.num]);
+  /* une chaîne suspendue pour triche garde son identifiant bloqué, sans nom ni photo */
+  p.push(c.ban?['HSET','bf:vcr',id,JSON.stringify({id,name:'Compte supprimé',ban:c.ban,t:c.t})]:['HDEL','bf:vcr',id]);await L.pipe(p)};
 module.exports.attrib=attrib;
 /* aperçu d'un lien de vidéo partagé (api/og.js) : seulement une vidéo en ligne */
 module.exports.meta=async id=>{const v=await getVid(id);if(!v||v.st!=='on'||v.mod)return null;const c=isCr(v.sid)?await getCr(v.sid):null;if(c&&c.ban)return null;return{sid:v.sid,...(c?{cr:c.name||'Créateur'}:{}),cap:s(v.cap,160),ttl:s(v.ttl,100),poster:posterUrl(v),pids:pidsOf(v)}};
