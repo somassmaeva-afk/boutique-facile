@@ -12,8 +12,8 @@ const L=require('./_lib.js'),PU=require('./_push.js'),CW=require('./_cw.js');
 const isO=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const s=(x,n)=>String(x==null?'':x).replace(/[\u0000-\u001f<>]/g,' ').trim().slice(0,n);
 const J=(v,d=null)=>{try{const o=JSON.parse(v||'null');return o==null?d:o}catch(e){return d}};
-/* FRESH : position récente · STAY : téléphone verrouillé, le conducteur reste joignable par notification · CONF : délai laissé au passager pour confirmer l'arrivée */
-const FRESH=4*6e4,STAY=30*6e4,REMIND=20*6e4,CONF=3*6e4,OFFER=45e3,SEARCH=4*6e4,MAXTRY=8,BUSY_EX='43200';
+/* FRESH : position récente · STAY : téléphone verrouillé, le conducteur reste joignable par notification · CONF : délai laissé au passager pour confirmer l'arrivée · ADM : temps laissé au Super admin quand personne n'a répondu */
+const FRESH=4*6e4,STAY=30*6e4,REMIND=20*6e4,CONF=3*6e4,ADM=10*6e4,OFFER=45e3,SEARCH=4*6e4,MAXTRY=8,BUSY_EX='43200';
 const VEH=['moto','tricycle','voiture','velo'],VPERS=['moto','tricycle','voiture'],SVC=['colis','pers'];
 /* pièces : la première liste pour porter des colis, les deux pour transporter des personnes ; EXP : pièces avec une date de fin */
 const NC=['photo','id1','id2','selfie'],NP=['permis','assur','grise','visite','taxi'],EXP=['permis','assur','visite','taxi'],DOCS=[...NC,...NP];
@@ -84,19 +84,24 @@ const unoffer=(h,id)=>L.kv1('EVAL',"if redis.call('GET',KEYS[1])==ARGV[1] then r
 const money=n=>String(Math.round(+n||0)).replace(/\B(?=(\d{3})+$)/g,' ')+' FCFA';
 const toDrv=(pid,m)=>PU.pushTo(pid,{kind:'cour',url:'/livreur?conduire=1',ttl:60,...m}).catch(()=>0);
 const toCli=(r,title,body)=>PU.pushTo('ride|'+r.id,{kind:'cli',title,body,url:'/marche?course='+r.id,tag:'t-'+r.id},'bf:opush').catch(()=>0);
+const toSuper=(r,title,body)=>PU.pushTo('super',{kind:'shop',title,body,url:'/pro#super',tag:'a-'+r.id,ttl:600},'bf:spush').catch(()=>0);
+/* résultat d'une affectation du Super admin, gardé avec la course */
+const asgRes=(x,h,v)=>{const q=(x.asg||[]).filter(z=>z.h===h).pop();if(q&&!q.res)q.res=v};
 /* la course est proposée à un conducteur à la fois : celui choisi par le client, puis les plus proches */
 async function dispatch(r){if(r.st!=='att'){await L.kv1('SREM','bf:ratt',r.id);return r}const now=Date.now();if(r.offer&&now-r.offer.t<OFFER)return r;
   const lost=r.offer?r.offer.h:'',tried=lost?[...new Set([...(r.tried||[]),lost])]:(r.tried||[]),base=(r.again||r.t);
-  let c=null;if(tried.length<MAXTRY&&now-base<SEARCH){const N=(await near(r.from,{ids:r.want?[r.want]:[]})).filter(z=>z.pub.st==='on'&&z.svc.includes(r.svc)&&!tried.includes(z.h)&&(z.pub.pid===r.want||z.pub.veh===r.veh));
+  let c=null;if(r.adm||tried.length<MAXTRY&&now-base<SEARCH){const N=(await near(r.from,{ids:r.want?[r.want]:[]})).filter(z=>z.pub.st==='on'&&z.svc.includes(r.svc)&&!tried.includes(z.h)&&(z.pub.pid===r.want||z.pub.veh===r.veh));
     N.sort((a,b)=>(b.pub.pid===r.want)-(a.pub.pid===r.want)||(a.idle?1:0)-(b.idle?1:0)||dist(r.from,a.x)-dist(r.from,b.x));
     for(const z of N.slice(0,6)){if(!(await canPay(z.h,r)))continue;if(await L.kv1('SET','bf:roff:'+z.h,r.id,'NX','EX',String(OFFER/1000+5))){c=z;break}}}
-  const ok1=L.rnd(8),end=!c&&(tried.length>=MAXTRY||now-base>=SEARCH);if(!c&&!lost&&!end)return r;
-  const e=await edit(r.id,x=>{if(x.st!=='att'||((x.offer||{}).h||'')!==lost||((x.offer||{}).t||0)!==((r.offer||{}).t||0))return'state';x.tried=tried;if(c)x.offer={h:c.h,pid:c.pub.pid,name:c.pub.name,t:now,k:ok1};else delete x.offer;if(end){x.st='nul';step(x,'nul','')}});
+  const ok1=L.rnd(8),ask=!c&&!r.adm&&(tried.length>=MAXTRY||now-base>=SEARCH),end=!c&&!!r.adm&&now-r.adm>=ADM,said=lost&&r.offer.adm?r.offer.name:'';if(!c&&!lost&&!end&&!ask)return r;
+  const e=await edit(r.id,x=>{if(x.st!=='att'||((x.offer||{}).h||'')!==lost||((x.offer||{}).t||0)!==((r.offer||{}).t||0))return'state';x.tried=tried;if(lost&&r.offer.adm)asgRes(x,lost,'exp');if(ask){x.adm=now;step(x,'adm','')}if(c)x.offer={h:c.h,pid:c.pub.pid,name:c.pub.name,t:now,k:ok1};else delete x.offer;if(end){x.st='nul';step(x,'nul','')}});
   if(!e.r){if(c)await unoffer(c.h,r.id);return await rGet(r.id)||r}
   if(c){const n=await toDrv(c.pub.pid,{ttl:OFFER/1000,of:r.id,rk:ok1,title:(r.svc==='pers'?'🧍 Passager':'📦 Colis')+' · '+money(r.price),body:(r.from.txt||'Départ sur la carte')+' → '+(r.to.txt||'Arrivée sur la carte')+' · '+String(r.km).replace('.',',')+' km. Répondez en 45 secondes.',tag:'o-'+r.id});
     /* téléphone verrouillé et notification impossible à remettre : on passe tout de suite au suivant */
     if(!n&&c.idle){const p=J(await L.kv1('HGET','bf:rpres',c.h));if(p&&p.t===c.x.t)await L.kv1('HSET','bf:rpres',c.h,JSON.stringify({...p,pu:0}));
       const f=await edit(r.id,x=>{if(x.st!=='att'||!x.offer||x.offer.k!==ok1)return'state';x.tried=[...new Set([...(x.tried||[]),c.h])];delete x.offer});await unoffer(c.h,r.id);return f.r?dispatch(f.r):await rGet(r.id)||e.r}}
+  if(said)await toSuper(e.r,'⏱️ '+said+' n’a pas répondu','La course attend toujours un conducteur.');
+  if(ask){await toSuper(e.r,'🚨 Personne ne répond',(r.svc==='pers'?'Passager':'Colis')+' · '+(r.from.txt||'?')+' → '+(r.to.txt||'?')+' · '+money(r.price)+'. Choisissez un conducteur.');await toCli(r,'Nous cherchons encore','Boutique Facile cherche un conducteur pour vous.')}
   if(end)await toCli(r,'Aucun conducteur disponible','Personne n’a pu prendre votre course. Réessayez dans quelques minutes.');
   return e.r}
 /* frais de service : retenus dans le portefeuille du conducteur, seulement si le portefeuille est allumé */
@@ -116,7 +121,7 @@ async function sweep(){const P=await pairs('bf:rpres'),now=Date.now();let n=0;
     await toDrv(d.pid,off?{ttl:3600,tag:'stay',title:'Vous êtes hors ligne',body:'Ouvrez l’application pour recevoir de nouveau des courses.'}:{ttl:600,tag:'stay',title:'Toujours disponible ?',body:'Touchez ici pour rester en ligne. Sinon, vous passerez hors ligne dans quelques minutes.'})}
   for(const id of(await L.kv1('SMEMBERS','bf:ratt')||[]).slice(0,20)){const w=await rGet(id);if(w)await dispatch(w);else await L.kv1('SREM','bf:ratt',id)}return n}
 /* ce que voit le client */
-async function cliRide(r){const live=LIVE.includes(r.st);return{id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,pay:r.pay,note:r.note,fq:r.fq||0,fno:r.fno||0,rcv:r.rcv||null,code:OPEN.includes(r.st)?r.code:'',h:(r.h||[]).map(x=>({st:x.st,t:x.t,n:x.n})),rate:r.rate||0,can:r.can||null,sos:(r.sos||[]).length,
+async function cliRide(r){const live=LIVE.includes(r.st);return{id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,pay:r.pay,note:r.note,fq:r.fq||0,fno:r.fno||0,adm:r.st==='att'&&r.adm?1:0,rcv:r.rcv||null,code:OPEN.includes(r.st)?r.code:'',h:(r.h||[]).map(x=>({st:x.st,t:x.t,n:x.n})),rate:r.rate||0,can:r.can||null,sos:(r.sos||[]).length,
   ask:r.st==='att'&&r.offer?r.offer.name:'',want:r.want||'',drv:r.drv&&(live||r.st==='fin')?{pid:r.drv.pid,name:r.drv.name,ph:r.drv.ph,pl:r.drv.pl,veh:r.drv.veh,rt:r.drv.rt||null,...(live||Date.now()-(r.end||0)<L.DAY?{tel:r.drv.tel}:{})}:null,pos:live&&r.drv?await posOf(r.drv.h):null}}
 /* ce que voit le conducteur : le téléphone du client seulement une fois la course acceptée, et un jour après la fin */
 const drvRide=(r,mine)=>({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,fee:r.fee!=null?r.fee:feeOf(r),pay:r.pay,note:r.note,fq:r.fq||0,fno:r.fno||0,end:r.end||0,can:r.can||null,rate:r.rate||0,cli:{name:mine?r.cli.name:s(r.cli.name,60).split(/\s+/)[0],...(mine&&(LIVE.includes(r.st)||Date.now()-(r.end||0)<L.DAY)?{tel:r.cli.tel}:{})},rcv:mine&&LIVE.includes(r.st)?r.rcv||null:null});
@@ -173,7 +178,7 @@ async function api(a,b,req,res){const ip=String(req.headers['x-forwarded-for']||
     try{for(const id of(await L.kv1('SMEMBERS','bf:ratt')||[]).slice(0,4)){const w=await rGet(id);if(w)await dispatch(w);else await L.kv1('SREM','bf:ratt',id)}}catch(e){}
     const[bz,of,inv,ids]=await L.pipe([['GET','bf:rbusy:'+h],['GET','bf:roff:'+h],['LRANGE','bf:rinv:'+h,'0','-1'],['LRANGE','bf:rdh:'+h,'0',b.hist?'99':'0']]);
     let ride=bz?await settle(await rGet(bz)):null,offer=!ride&&of?await rGet(of):null;if(ride&&!(LIVE.includes(ride.st)&&ride.drv.h===h)){await free(h,bz);ride=null}if(offer&&!(offer.st==='att'&&offer.offer&&offer.offer.h===h&&Date.now()-offer.offer.t<OFFER))offer=null;
-    const w=IDRE.test(String(b.was||''))?await rGet(b.was):null;const out={...(w&&w.drv&&w.drv.h===h?{was:w.st}:{}),me:await pubMe(X),ride:ride?drvRide(ride,true):null,offer:offer?{...drvRide(offer,false),left:Math.max(0,Math.round((OFFER-(Date.now()-offer.offer.t))/1000))}:null,inv:(inv||[]).map(x=>J(x)).filter(Boolean)};
+    const w=IDRE.test(String(b.was||''))?await rGet(b.was):null;const out={...(w&&w.drv&&w.drv.h===h?{was:w.st}:{}),me:await pubMe(X),ride:ride?drvRide(ride,true):null,offer:offer?{...drvRide(offer,false),adm:offer.offer.adm?1:0,left:Math.max(0,Math.round((OFFER-(Date.now()-offer.offer.t))/1000))}:null,inv:(inv||[]).map(x=>J(x)).filter(Boolean)};
     if(offer){const p=await posOf(h);if(p)out.offer.away=Math.round(dist(p,offer.from)*cfg().r*10)/10}
     if(b.hist&&ids.length){const v=await L.kv1('HMGET','bf:ride',...ids);out.hist=v.map(x=>J(x)).filter(x=>x&&x.drv&&x.drv.h===h).map(x=>drvRide(x,true))}else if(b.hist)out.hist=[];
     if(b.hist&&CW.cfg().on&&cfg().com>0){const M=L.moneyNow();out.cw={...(await CW.pub(wid(h))),com:cfg().com,pend:await CW.pending(wid(h)),momo:M.momo&&M.momo.on&&M.momo.num?{name:M.momo.name,num:M.momo.num,holder:M.momo.holder}:null}}return ok(out)}
@@ -194,10 +199,10 @@ async function api(a,b,req,res){const ip=String(req.headers['x-forwarded-for']||
   /* actions sur une course */
   const r=await rGet(b.id);if(!r)return bad(404,'ride');
   if(a==='r_acc'){if(!allow(d,X.r.veh).includes(r.svc))return bad(403,'svc');if(!(await canPay(h,r)))return bad(409,'cw_low');if(!(await L.kv1('SET','bf:rbusy:'+h,r.id,'NX','EX',BUSY_EX)))return bad(409,'busy2');const R=await rating([X]);
-    const e=await edit(r.id,x=>{if(x.st!=='att'||!x.offer||x.offer.h!==h)return'state';x.st='acc';x.acc=Date.now();delete x.offer;x.drv={h,pid:d.pid,name:s(X.r.name,60),tel:X.r.tel,ph:phUrl(d),pl:X.r.pl||'',veh:X.r.veh,rt:R[0]};step(x,'acc',X.r.name)});
+    const e=await edit(r.id,x=>{if(x.st!=='att'||!x.offer||x.offer.h!==h)return'state';x.st='acc';x.acc=Date.now();x.how=x.offer.adm?'adm':x.want===d.pid?'cli':'auto';asgRes(x,h,'acc');delete x.offer;delete x.adm;x.drv={h,pid:d.pid,name:s(X.r.name,60),tel:X.r.tel,ph:phUrl(d),pl:X.r.pl||'',veh:X.r.veh,rt:R[0]};step(x,'acc',X.r.name)});
     if(e.why){await free(h,r.id);return bad(409,e.why)}await unoffer(h,r.id);await L.pipe([['LREM','bf:rdh:'+h,'0',r.id],['LPUSH','bf:rdh:'+h,r.id],['LTRIM','bf:rdh:'+h,'0','299']]);
     await toCli(e.r,'🛵 '+X.r.name+' arrive','Plaque '+(X.r.pl||'non indiquée')+'. Suivez son arrivée sur la carte.');return ok({ride:drvRide(e.r,true)})}
-  if(a==='r_ref'){const e=await edit(r.id,x=>{if(x.st!=='att'||!x.offer||x.offer.h!==h)return'state';x.tried=[...new Set([...(x.tried||[]),h])];delete x.offer});await unoffer(h,r.id);if(e.r)await dispatch(e.r);return ok({})}
+  if(a==='r_ref'){let was=0;const e=await edit(r.id,x=>{if(x.st!=='att'||!x.offer||x.offer.h!==h)return'state';was=x.offer.adm?1:0;asgRes(x,h,'ref');x.tried=[...new Set([...(x.tried||[]),h])];delete x.offer});await unoffer(h,r.id);if(e.r){if(was)await toSuper(e.r,'❌ '+X.r.name+' a refusé','La course attend toujours un conducteur.');await dispatch(e.r)}return ok({})}
   if(!r.drv||r.drv.h!==h)return bad(403,'not_mine');
   if(a==='r_arr'){const e=await edit(r.id,x=>{if(x.st!=='acc')return'state';x.st='arr';step(x,'arr',X.r.name)});if(e.why)return bad(409,e.why);await toCli(e.r,'📍 Votre conducteur est arrivé','Vérifiez la plaque '+(r.drv.pl||'')+(r.svc==='pers'?' puis donnez-lui votre code de départ.':' puis remettez-lui le colis.'));return ok({ride:drvRide(e.r,true)})}
   if(a==='r_go'){if(r.svc==='pers'){if(await lim('rcd:'+r.id,8,600))return bad(429,'too_many');if(!L.same(String(b.code||'').replace(/\D/g,''),r.code))return bad(403,'code')}
@@ -207,7 +212,7 @@ async function api(a,b,req,res){const ip=String(req.headers['x-forwarded-for']||
     if(r.svc==='pers'){const e=await edit(r.id,x=>{if(x.st!=='go')return'state';if(!x.fq){x.fq=Date.now();step(x,'fq',X.r.name)}});if(e.why)return bad(409,e.why);if(!r.fq)await toCli(e.r,'Êtes-vous bien arrivé ?','Touchez ici pour confirmer la fin du trajet.');return ok({ride:drvRide(await settle(e.r),true)})}
     const e=await finish(r,'');if(e.why)return bad(409,e.why);return ok({ride:drvRide(e.r,true)})}
   if(a==='r_dcan'){const w=s(b.why,160);if(w.length<3)return bad(400,'why');let back=false;const e=await edit(r.id,x=>{if(!['acc','arr'].includes(x.st))return'state';back=x.st==='acc';
-      if(back){x.st='att';x.again=Date.now();x.tried=[...new Set([...(x.tried||[]),h])];x.code=String(L.crypto.randomInt(1000,10000));delete x.drv;delete x.want;step(x,'dcan',X.r.name,w)}else{x.st='ann';x.end=Date.now();x.can={by:'drv',why:w};step(x,'ann',X.r.name,w)}});
+      if(back){x.st='att';x.again=Date.now();delete x.adm;x.tried=[...new Set([...(x.tried||[]),h])];x.code=String(L.crypto.randomInt(1000,10000));delete x.drv;delete x.want;step(x,'dcan',X.r.name,w)}else{x.st='ann';x.end=Date.now();x.can={by:'drv',why:w};step(x,'ann',X.r.name,w)}});
     if(e.why)return bad(409,e.why);await free(h,r.id);if(back){await L.kv1('SADD','bf:ratt',r.id);await toCli(e.r,'Votre conducteur a annulé','Nous cherchons quelqu’un d’autre.');await dispatch(e.r)}else await toCli(e.r,'Course annulée',X.r.name+' : '+w);return ok({})}
   if(a==='r_sos'||a==='r_rep')return await help(a,b,r,'conducteur',{name:X.r.name,tel:X.r.tel},lim,bad,ok,async x=>({ride:drvRide(x,true)}));
   return bad(400,'action')}
@@ -222,7 +227,7 @@ async function purge(){for(let i=0;i<10;i++){const id=await L.kv1('LINDEX','bf:r
 async function admin(a,b,res){
   if(a==='sr_get'){const[P,D,al,ids]=await Promise.all([pairs('bf:rpres'),pairs('bf:rdrv'),L.kv1('LRANGE','bf:rsos','0','99'),L.kv1('LRANGE','bf:rides','0','149')]),hs=Object.keys(D),iv=hs.length?await L.kv1('HMGET','bf:indep',...hs):[],now=Date.now();
     const drv=hs.map((h,i)=>{const r=J(iv[i]),d=D[h],p=P[h];return r?{h,name:r.name,tel:r.tel,city:r.city,zone:r.zone,veh:r.veh,pl:r.pl,st:d.st,pers:d.pers?1:0,docs:d.docs||[],ex:d.ex||{},idno:d.idno||'',why:d.why||'',t:d.t,n:d.n||0,ph:phUrl(d),on:lv(p,now)?1:0,idle:lv(p,now)===2?1:0,late:d.st==='ok'&&d.pers?EXP.filter(k=>!((d.ex||{})[k]>=today())):[]}:null}).filter(Boolean).sort((x,y)=>(y.st==='att')-(x.st==='att')||y.t-x.t);
-    const R=(ids||[]).length?(await L.kv1('HMGET','bf:ride',...ids)).map(x=>J(x)).filter(Boolean).map(r=>({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from.txt,to:r.to.txt,km:r.km,price:r.price,fee:r.fee||0,cli:r.cli,drv:r.drv?{name:r.drv.name,tel:r.drv.tel,pl:r.drv.pl}:null,can:r.can||null,conf:r.conf||'',fno:r.fno?1:0,rate:r.rate||0,sos:(r.sos||[]).length})):[];
+    const R=(ids||[]).length?(await L.kv1('HMGET','bf:ride',...ids)).map(x=>J(x)).filter(Boolean).map(r=>({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from.txt,to:r.to.txt,km:r.km,price:r.price,fee:r.fee||0,cli:r.cli,drv:r.drv?{name:r.drv.name,tel:r.drv.tel,pl:r.drv.pl}:null,can:r.can||null,conf:r.conf||'',how:r.how||'',fno:r.fno?1:0,rate:r.rate||0,sos:(r.sos||[]).length})):[];
     return L.ok(res,{cfg:cfg(),cw:CW.cfg().on?1:0,drv,rides:R,al:(al||[]).map(x=>J(x)).filter(Boolean),need:{NC,NP}})}
   if(a==='sr_cfg'){const M=L.moneyFix(await L.money(true)),c=isO(b.cfg)?b.cfg:{},o=cfg(),n=(v,lo,hi,d)=>{v=+v;return isFinite(v)?Math.max(lo,Math.min(hi,v)):d};
     for(const k of SVC)if(c[k]!=null)o[k]=!!c[k];if(c.com!=null)o.com=n(c.com,0,50,o.com);if(c.rad!=null)o.rad=n(c.rad,1,50,o.rad);if(c.max!=null)o.max=n(c.max,1,300,o.max);
@@ -239,4 +244,28 @@ async function admin(a,b,res){
     else return L.err(res,400,'op');d.rt=Date.now();await drvPut(h,d);
     await toDrv(d.pid,{ttl:86400,tag:'dos',title:op==='ok'?'✅ Dossier accepté':op==='no'?'Dossier refusé':'Compte suspendu',body:op==='ok'?'Passez en ligne pour recevoir des courses.':'Motif : '+why});return L.ok(res,{st:d.st,pers:d.pers?1:0})}
   return L.err(res,400,'action')}
-module.exports={api,admin,sweep,cfg,presOf,pick,indOf,forget,changed,invite,near,allow,priceOf,dist,inZone};
+/* ---------- console du Super admin (api/_disp.js) ---------- */
+const many=async ids=>{const o={};if(ids.length)(await L.kv1('HMGET','bf:ride',...ids)||[]).forEach(x=>{const r=J(x);if(r)o[r.id]=r});return o};
+/* tous les conducteurs acceptés avec leur état, leur position exacte et la course en cours */
+async function fleet(){const[P,D]=await Promise.all([pairs('bf:rpres'),pairs('bf:rdrv')]),hs=Object.keys(D).filter(h=>D[h].st==='ok'),now=Date.now();if(!hs.length)return[];const[iv,bv]=await L.pipe([['HMGET','bf:indep',...hs],['MGET',...hs.map(h=>'bf:rbusy:'+h)]]);
+  return hs.map((h,i)=>{const r=J(iv[i]),p=P[h],l=lv(p,now);return r?{h,d:D[h],r,p:p&&(l||bv[i]&&now-p.t<STAY)?p:null,l,ride:bv[i]||''}:null}).filter(Boolean)}
+async function liveAll(){const[F,ids]=await Promise.all([fleet(),L.kv1('LRANGE','bf:rides','0','299')]),R=Object.values(await many(ids||[])).filter(r=>OPEN.includes(r.st)).sort((a,b)=>(b.adm?1:0)-(a.adm?1:0)||b.t-a.t),out=[];
+  for(const r0 of R.slice(0,100)){const r=r0.st==='att'?await dispatch(r0):await settle(r0);if(!OPEN.includes(r.st))continue;const o=r.offer;out.push({id:r.id,t:r.t,st:r.st,svc:r.svc,veh:r.veh,from:r.from,to:r.to,km:r.km,price:r.price,cli:r.cli,adm:r.st==='att'&&r.adm?Math.max(0,Math.round((ADM-(Date.now()-r.adm))/6e4)):null,wait:r.st==='att'&&r.adm?1:0,ask:o?{name:o.name,left:Math.max(0,Math.round((OFFER-(Date.now()-o.t))/1000)),adm:o.adm?1:0}:null,no:(r.tried||[]).length,how:r.how||'',drv:r.drv?{h:r.drv.h,name:r.drv.name,tel:r.drv.tel}:null})}
+  return{drv:F.filter(z=>z.p).map(z=>({h:z.h,name:z.r.name,tel:z.r.tel,veh:z.r.veh,lat:z.p.lat,lng:z.p.lng,t:z.p.t,st:z.ride?'busy':z.l===2?'idle':'on'})),rides:out,offl:F.filter(z=>!z.p).length}}
+/* no : pourquoi ce conducteur ne peut pas être choisi */
+async function cands(from,ride){const F=await fleet(),out=[];const R=await rating(F);
+  for(let i=0;i<F.length;i++){const z=F[i];if(ride&&z.r.veh!==ride.veh)continue;const no=ride&&ride.drv&&ride.drv.h===z.h&&LIVE.includes(ride.st)?'same':z.ride?'busy':!z.l?'off':ride&&!allow(z.d,z.r.veh).includes(ride.svc)?'svc':ride&&!(await canPay(z.h,ride))?'cw_low':'';
+    out.push({h:z.h,pid:z.d.pid,name:z.r.name,tel:z.r.tel,veh:z.r.veh,city:s(z.r.city,40),n:z.d.n||0,rt:R[i],idle:z.l===2?1:0,no,said:ride&&(ride.tried||[]).includes(z.h)?1:0,km:from&&z.p?Math.round(dist(from,z.p)*cfg().r*10)/10:null})}
+  return out.sort((a,b)=>(a.no?1:0)-(b.no?1:0)||(a.km==null?1:0)-(b.km==null?1:0)||a.km-b.km).slice(0,40)}
+/* le Super admin propose la course à un conducteur ; déjà acceptée par un autre, elle lui est retirée tant que le trajet n'a pas commencé */
+async function assign(id,h){const r=await rGet(id);if(!r)return{why:'ride'};if(!['att','acc','arr'].includes(r.st))return{why:'state'};const c=(await cands(r.from,r)).find(z=>z.h===h);if(!c)return{why:'off'};if(c.no)return{why:c.no};
+  if(r.offer&&r.offer.h===h&&Date.now()-r.offer.t<OFFER)return{why:'asked'};
+  if(!(await L.kv1('SET','bf:roff:'+h,id,'NX','EX',String(OFFER/1000+5)))&&await L.kv1('GET','bf:roff:'+h)!==id)return{why:'asked2'};
+  const d=await drvGet(h),k=L.rnd(8),at=Date.now();let po='',pd=null;const e=await edit(id,x=>{po='';pd=null;if(!['att','acc','arr'].includes(x.st))return'state';if(x.offer&&x.offer.h!==h){po=x.offer.h;if(x.offer.adm)asgRes(x,po,'chg')}
+    if(x.drv){if(x.drv.h===h)return'same';pd=x.drv;x.tried=[...new Set([...(x.tried||[]),pd.h])];x.code=String(L.crypto.randomInt(1000,10000));delete x.drv;delete x.want;delete x.how;x.again=Date.now()}
+    x.st='att';x.adm=Date.now();x.offer={h,pid:d.pid,name:shortName(c.name),t:Date.now(),k,adm:1};x.asg=[...(x.asg||[]),{t:at,h,name:c.name,...(pd?{from:pd.name}:{})}].slice(-20);step(x,'asg','Boutique Facile',c.name)});
+  if(!e.r){await unoffer(h,id);return e}await L.kv1('SADD','bf:ratt',id);if(po)await unoffer(po,id);
+  if(pd){await free(pd.h,id);await toDrv(pd.pid,{ttl:600,title:'Course confiée à un autre conducteur',body:'Boutique Facile a repris cette course.',tag:'o-'+id});await toCli(e.r,'Nous changeons votre conducteur','Boutique Facile en a choisi un autre pour vous.')}
+  await toDrv(d.pid,{ttl:OFFER/1000,of:id,rk:k,title:(r.svc==='pers'?'🧍 Passager':'📦 Colis')+' · '+money(r.price),body:'Boutique Facile vous a choisi. '+(r.from.txt||'Départ sur la carte')+' → '+(r.to.txt||'Arrivée sur la carte')+'. Répondez en 45 secondes.',tag:'o-'+id});
+  return{r:e.r,t:at,name:c.name,old:pd?pd.name:''}}
+module.exports={api,admin,liveAll,cands,assign,many,get:rGet,sweep,cfg,presOf,pick,indOf,forget,changed,invite,near,allow,priceOf,dist,inZone};
