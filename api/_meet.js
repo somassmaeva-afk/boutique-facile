@@ -28,7 +28,7 @@ const full=c=>{const A=isO(c.apps)?c.apps:{m:c.who==='all',p:true,l:c.who==='all
 const cfg=()=>full({...DEF,...(isO(L.moneyNow().meet)?L.moneyNow().meet:{})});
 const ABC='abcdefghjkmnpqrstuvwxyz23456789',CODE=/^[a-hjkmnp-z2-9]{10}$/,G=/^[0-9a-f]{32}$/;
 /* version de la page /reunion : une page plus ancienne propose de s'actualiser */
-const VR=13,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
+const VR=14,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
 const newCode=()=>{let c='';for(let i=0;i<10;i++)c+=ABC[L.crypto.randomInt(0,ABC.length)];return c};
 const codeOf=x=>{const c=String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');return CODE.test(c)?c:''};
 const pidOf=g=>G.test(String(g||''))?L.sha('mtg:'+g).slice(0,16):'';
@@ -126,7 +126,8 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
   if(a==='mt_join'){const n=s(b.n,40)||(me&&me.n)||'';if(n.length<2)return L.err(res,400,'name');if(!host&&require('./_pers.js').nameKo(n))return L.err(res,400,'nameko');
     if(me&&me.st==='x'&&!host)return L.err(res,403,'kick');if(me&&me.st==='no'&&!host&&now-me.t<6e4)return L.err(res,403,'no');
     if(!me){if(Object.keys(P).length>=max*8+50)return L.err(res,403,'full');if(!host&&await L.limited('mtj:'+ip,300,3600))return L.err(res,429,'too_many')}
-    const x={...(me||{}),n,r:host?'h':me&&me.r&&me.r!=='h'?me.r:M.k==='c'?'v':'p',t:me&&me.t||now,st:'ok'};
+    /* rx : empreinte de la connexion Internet, propre à cette réunion, pour prévenir de l'écho entre deux appareils proches */
+    const x={...(me||{}),n,rx:L.sha('mtrx:'+c+':'+ip).slice(0,10),r:host?'h':me&&me.r&&me.r!=='h'?me.r:M.k==='c'?'v':'p',t:me&&me.t||now,st:'ok'};
     /* un même nom ne peut pas être deux fois dans la réunion ; l'organisateur qui change de téléphone prend la place de l'ancien */
     const here=me&&(me.st==='ok'||me.st==='w')&&alive(S,pid),twin=here?[]:Object.keys(P).filter(p=>p!==pid&&(P[p].st==='ok'||P[p].st==='w')&&alive(S,p)&&nmKey(P[p].n)===nmKey(n));
     if(twin.length&&!host)return L.err(res,409,'same');
@@ -150,7 +151,7 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
   if(me&&(me.st==='d'||(me.st==='ok'&&j0&&me.j&&me.j!==j0)))return L.err(res,403,'dup');if(!me||me.st!=='ok')return L.err(res,403,me&&me.st==='x'?'kick':'out');
   if(!M.on&&M.za==='1')return L.err(res,410,M.pz==='1'?'pack':'end');
   /* ---------- je suis là : temps restant, enregistrement, groupe ; l'organisateur voit qui attend ---------- */
-  if(a==='mt_beat'){/* état du son et de l'image, sans nom ni adresse : sert à trouver une panne */if(b.d)console.log('reunion',c.slice(0,3),pid.slice(0,4),me.r,String(b.d).replace(/[^\w:=,. -]/g,'').slice(0,400));const F=await seen(c,M,pid,last);S[pid]=String(now);if(F&&F.all<=0){await sleep(c,M,'1');return L.err(res,410,'pack')}return L.ok(res,state(M,P,S,me,C,F))}
+  if(a==='mt_beat'){/* état du son et de l'image, sans nom ni adresse : sert à trouver une panne */if(b.d){const l=[c.slice(0,3),pid.slice(0,4),me.r,String(b.d).replace(/[^\w:=,. -]/g,'').slice(0,480)].join(' ');console.log('reunion',l);/* gardé 7 jours : une panne se raconte souvent le lendemain */L.pipe([['LPUSH','bf:mtd',now+' '+l],['LTRIM','bf:mtd','0','399'],['EXPIRE','bf:mtd','604800']]).catch(()=>{})}const F=await seen(c,M,pid,last);S[pid]=String(now);if(F&&F.all<=0){await sleep(c,M,'1');return L.err(res,410,'pack')}return L.ok(res,state(M,P,S,me,C,F))}
   if(a!=='mt_op')return L.err(res,400,'action');
   const boss=host||me.r==='h';if(!boss&&me.r!=='co')return L.err(res,403,'host');const op=String(b.op||''),to=String(b.p||''),X=P[to],save=(p,o)=>{P[p]=o;return['HSET',k.p,p,JSON.stringify(o)]};
   if(['ok','no','kick','role'].includes(op)&&!X)return L.err(res,404,'p');
@@ -173,7 +174,7 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
 const hostV=(M,P,S)=>({pp:crew(P,S),lock:M.lock==='1'?1:0});
 /* temps restant : la durée permise, ou moins si les minutes du créateur finissent avant ; pk : ses minutes restantes, pour l'organisateur seul */
 const lefts=(M,P,S,me,C,F)=>{const t=Math.max(0,Math.round((+M.on+C.dur*6e4-Date.now())/1000));if(!F)return{left:t};const q=Math.max(1,Object.keys(P).filter(p=>P[p].st==='ok'&&alive(S,p)).length);return{left:Math.min(t,Math.floor(F.all/q)),...(me.r==='h'?{pk:Math.floor(F.all/60)}:{})}};
-const state=(M,P,S,me,C,F)=>{const ng=J(M.g,[]).length,h=me.r==='h'||me.r==='co',z=lefts(M,P,S,me,C,F);return{vr:VR,...z,rec:M.rec?1:0,r:me.r,gr:ng?me.gr||0:0,ng,nx:h?5:F?Math.max(5,Math.min(ng?8:30,z.left)):ng?8:30,...(h?hostV(M,P,S):{})}};
+const state=(M,P,S,me,C,F)=>{const ng=J(M.g,[]).length,h=me.r==='h'||me.r==='co',z=lefts(M,P,S,me,C,F);return{vr:VR,near:me.rx&&Object.keys(P).some(p=>P[p]!==me&&P[p].rx===me.rx&&P[p].st==='ok'&&alive(S,p)&&P[p].j!==me.j)?1:0,...z,rec:M.rec?1:0,r:me.r,gr:ng?me.gr||0:0,ng,nx:h?5:F?Math.max(5,Math.min(ng?8:30,z.left)):ng?8:30,...(h?hostV(M,P,S):{})}};
 /* ---------- après la réunion : enregistrements, texte et résumé (gardés 7 jours par Cloudflare ; le texte reste 30 jours ici) ---------- */
 async function txtOf(u){const x=new URL(String(u));if(x.protocol!=='https:'&&!API().startsWith('http://'))return'';const r=await fetch(x,{signal:AbortSignal.timeout(15000)});if(!r.ok)return'';return(await r.text()).slice(0,1500000)}
 /* le texte arrive en JSON ou en tableau CSV selon la version du service */
@@ -206,6 +207,7 @@ async function admin(a,b,res){
     const U=hOf(await L.kv1('HGETALL','bf:mtu:'+mon())),ids=await L.kv1('ZREVRANGE','bf:mtlive','0','49')||[],live=[];for(const c of ids){const D=await load(c);if(D&&D.M.on&&!D.M.end)live.push({c,t:D.M.t,n:D.M.n,on:+D.M.on,k:D.M.k,rec:D.M.rec?1:0,p:crew(D.P,D.S).filter(x=>x.st==='ok').length})}
     const top=Object.keys(U).filter(x=>x.startsWith('o:')).map(x=>({by:x.slice(2),m:Math.round(+U[x]/60)})).sort((x,y)=>y.m-x.m).slice(0,10);for(const x of top)x.n=x.by[0]==='s'?s(((await L.getShop(x.by.slice(2)))||{}).name,60):s(((await require('./_pers.js').cardOf(x.by.slice(2)))||{}).nm,60);
     return L.ok(res,{cfg:cfg(),acc:ACC()?1:0,key:TOK()?1:0,use:{m:Math.round((+U.s||0)/60),rec:Math.round((+U.rec||0)/60),n:+U.n||0},live,top,pay:await MW.stats(U),now:Date.now()})}
+  if(a==='mt_diag')return L.ok(res,{l:await L.kv1('LRANGE','bf:mtd','0','399')||[]});
   if(a==='mt_test'){if(!ready())return L.ok(res,{ok:0,why:TOK()?'acc':'key'});KIT=null;let id='';try{const C=cfg();for(const r of['h','p','v'])await role(r,C);const k=await kit();id=await room({t:'Essai',tr:'0'});const j=await cf('POST','/'+k.app+'/meetings/'+id+'/participants',{name:'Essai',preset_name:await role('p',C),custom_participant_id:'essai'});return L.ok(res,{ok:j.data&&j.data.token?1:0})}
     catch(e){if(e.cf===404)await L.kv1('DEL','bf:mtk');return L.ok(res,{ok:0,why:e.cf===401||e.cf===403?'right':'cf',st:e.cf||0,msg:e.msg||''})}finally{if(id)await shut(id).catch(()=>{})}}
   if(a==='mt_stop'){const c=codeOf(b.r),D=c&&await load(c);if(!D)return L.err(res,404,'room');await close(c,D.M,'off');return L.ok(res,{ok:1})}
