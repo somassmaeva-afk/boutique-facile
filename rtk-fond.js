@@ -3,6 +3,7 @@
    l'image est réduite avec lissage (mipmaps) avant la segmentation, au lieu de prendre un point sur trois : le grain de la caméra ne passe plus dans le contour ;
    la lecture du contour ne fait plus attendre l'image (bfPose, bfRend) ;
    dans une pièce sombre, l'image est débarrassée de son grain et éclaircie (bfPropre, bfTon) ;
+   un côté du visage aussi clair que le mur ne disparaît plus : la tête reste entière (bfTete) ;
    en format paysage, le modèle est celui de MediaPipe fait pour ce format (selfie_segmenter_landscape, © Google, licence Apache 2.0) : deux fois plus léger, bord plus stable */
 /* moyenne sur un carré de (2r+1) points, en deux passages ; Z : tampon */
 function bfMoy(A,B,Z,w,h,r){const k=1/(2*r+1);let x,y,s,i;
@@ -23,6 +24,30 @@ function bfSuivre(p,c,m,U,V,w,h,r,tours,E){const n=w*h,{gx,gy,xx,xy,yy,xt,yt,z}=
     const L=XX/n*.25+YY/n*.25+1e-7;/* là où l'image est lisse, le mouvement d'ensemble décide */
     for(i=0;i<n;i++){const a=xx[i]+L,b=xy[i],d=yy[i]+L,s=xt[i]+L*GU,q=yt[i]+L*GV,D=a*d-b*b;let du=(d*s-b*q)/D,dv=(a*q-b*s)/D;du=du>1.5?1.5:du<-1.5?-1.5:du;dv=dv>1.5?1.5:dv<-1.5?-1.5:dv;U[i]+=du;V[i]+=dv}
     bfMoy(U,U,z,w,h,2);bfMoy(V,V,z,w,h,2)}}
+/* la tête reste entière. Quand une lampe ou une fenêtre rend un côté du front aussi clair que le mur, le modèle prend ce côté pour le mur et le décor passe à travers.
+   On retient la forme de la tête (un ovale : centre, largeur, hauteur, inclinaison), elle suit le mouvement mesuré, et on ne remplit que ce qui manque à l'intérieur.
+   Rien n'est ajouté si l'ovale ne correspond pas au contour (chapeau large, bras devant, personne absente), ni en bas de la tête, à côté du cou.
+   M : contour, o : son début, P : mémoire, D : mouvement (U1, V1). t.e = l'ovale, t.c = confiance, t.k = force du remplissage */
+function bfTete(M,o,w,h,P,D){const K=typeof bfCam!=='undefined'&&bfCam&&bfCam.videoHeight?bfCam.videoWidth/bfCam.videoHeight:4/3,s=w/h/K,NA=40,t=P.t=P.t||{e:null,c:0,n:0,g:1,C:Array.from({length:NA},(_,i)=>{const a=(i+.5)/NA*4.9-2.45;return[Math.sin(a),-Math.cos(a)]})},C=t.C,al=()=>(t.g=t.g*16807%2147483647)/2147483647;
+  const m=(x,y)=>{y/=s;x=x+.5|0;y=y+.5|0;return x<0||y<0||x>=w||y>=h?-1:M[o+y*w+x]},
+  note=e=>{const[X,Y,A,B,T]=e,c=Math.cos(T),z=Math.sin(T);let v=0;for(let i=0;i<NA;i++){const p=C[i][0]*A,q=C[i][1]*B,x=p*c-q*z,y=p*z+q*c,a=m(X+x*.93,Y+y*.93),b=m(X+x*1.07,Y+y*1.07);if(a<0||b<0)v+=a<0?0:a*.35;else v+=a>b?a-b:0,v-=a>.5&&b>.5?.6:0}return v/NA};
+  let best=null,nb=-1;const voir=e=>{if(e[2]<w*.045||e[2]>w*.3||e[3]<e[2]*1.05||e[3]>e[2]*1.75||Math.abs(e[4])>.7)return;const v=note(e);if(v>nb){nb=v;best=e}};
+  let pr=null,np=0;
+  if(t.e){/* la tête suit le mouvement mesuré */const e=t.e,w1=w>>1,h1=h>>1;let a=0,b=0,r=0,rr=0,n=0;for(let i=-3;i<4;i++)for(let j=-3;j<4;j++){const x=i/4*e[2],y=j/4*e[3],X=e[0]+x>>1,Y=(e[1]+y)/s>>1;if(X<0||Y<0||X>=w1||Y>=h1)continue;const u=-2*D.U1[Y*w1+X],v=-2*D.V1[Y*w1+X]*s;a+=u;b+=v;r+=x*v-y*u;rr+=x*x+y*y;n++}
+    pr=n?[e[0]+a/n,e[1]+b/n,e[2],e[3],e[4]+r/rr]:e;np=note(pr);voir(pr)}
+  /* contour de la silhouette : départs possibles */
+  if(!t.B)t.B=[];const Q=t.B;Q.length=0;for(let y=1;y<h*.85;y+=2){let a=-1,b=-1;for(let x=1;x<w-1;x++)if(M[o+y*w+x]>.5){if(a<0)a=x;b=x}if(a>0)Q.push([a,y*s]);if(b>0&&b<w-2)Q.push([b,y*s])}
+  if(Q.length>12)for(let k=t.c>.5?40:260;k--;){const T=(al()-.5)*1.1,R=1.15+al()*.4,c=Math.cos(T),z=Math.sin(T),p=[0,0,0].map(()=>{const q=Q[al()*al()*Q.length|0];return[q[0]*c+q[1]*z,(q[1]*c-q[0]*z)/R]});
+    const[a,b,d]=p,G=2*(a[0]*(b[1]-d[1])+b[0]*(d[1]-a[1])+d[0]*(a[1]-b[1]));if(Math.abs(G)<9)continue;const f=q=>q[0]*q[0]+q[1]*q[1],X=(f(a)*(b[1]-d[1])+f(b)*(d[1]-a[1])+f(d)*(a[1]-b[1]))/G,Y=(f(a)*(d[0]-b[0])+f(b)*(a[0]-d[0])+f(d)*(b[0]-a[0]))/G,r=Math.hypot(X-a[0],Y-a[1]);voir([X*c-Y*R*z,X*z+Y*R*c,r,r*R,T])}
+  t.f=0;if(!best)return;
+  for(let k=0,q=w/64;k<60;k++){const e=best;voir([e[0]+(al()-.5)*q*2,e[1]+(al()-.5)*q*2,e[2]+(al()-.5)*q,e[3]+(al()-.5)*q*1.4,e[4]+(al()-.5)*.12]);if(k%15===14)q*=.6}
+  /* la forme apprise ne bouge que si l'image le prouve */
+  if(!pr||t.c<.3&&nb>np+.1){t.e=best;t.c=0}else{const k=nb<.45?0:Math.min(.5,.12+(nb-np)*1.5);t.e=pr.map((v,i)=>v+(best[i]-v)*(i===2||i===3?k*.5:k))}
+  const v=note(t.e);t.v=v;t.c+=((v<.45?0:v>.6?1:(v-.45)/.15)-t.c)*(v>.45?.3:.06);
+  if(t.c<.02){t.k=0;return}const[X,Y,A,B,T]=t.e,c=Math.cos(T),z=Math.sin(T),y0=Math.max(0,(Y-B*1.05)/s|0),y1=Math.min(h-1,(Y+B*.8)/s|0),x0=Math.max(0,X-B*1.1|0),x1=Math.min(w-1,X+B*1.1|0),f=(x,y)=>{const a=x-X,b=y*s-Y,q=(b*c-a*z)/B,r=Math.hypot((a*c+b*z)/A,q),k=(1-r)*A/2+.5,j=(.65-q)/.25;return k<=0||j<=0?0:(k>1?1:k)*(j>1?1:j)};let tr=0;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){if(f(x+(x<X?-1.6:1.6),y+(y*s<Y?-1.6:1.6))>.9){const d=1-M[o+y*w+x];if(d>.15)tr+=d}}
+  let g=tr*s/(3.14*A*B);t.h=g;g=(g-.004)/.014;g=(g<0?0:g>1?1:g)*Math.min(1,t.c*1.3);t.k=(t.k||0)+(g-(t.k||0))*(g>(t.k||0)?.8:.35);if(t.k<.02)return;const F=t.F=t.F||new Float32Array(w*h);F.fill(0);t.f=1;
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){const k=f(x,y)*t.k,i=o+y*w+x;F[i-o]=k;if(k>M[i])M[i]=k}}
 /* contour qui suit le corps. M : mémoire du moteur, o : début du contour (w × h, 1 = personne), P : mémoire d'une image à l'autre, T : la petite image donnée au modèle
    Avant, le contour restait posé tant que l'image changeait peu : pendant un geste doux, le corps avançait et le contour restait en arrière, puis le rattrapait. C'est cela qui faisait flotter la tête.
    1. les taches détachées de la personne disparaissent, les petits trous dans le corps se bouchent ;
@@ -43,9 +68,11 @@ function bfContour(M,o,w,h,P,T){const n=w*h,F=k=>new Float32Array(k);let i,x,y;
     bfSuivre(D.p2,D.c2,D.m2,D.U2,D.V2,w2,h2,5,2,D.E);
     for(y=0;y<h1;y++)for(x=0;x<w1;x++){i=y*w1+x;D.U1[i]=2*bfLire(D.U2,w2,h2,(x-.5)/2,(y-.5)/2);D.V1[i]=2*bfLire(D.V2,w2,h2,(x-.5)/2,(y-.5)/2)}
     bfSuivre(D.p1,D.c1,D.m1,D.U1,D.V1,w1,h1,9,1,D.E);
+    bfTete(M,o,w,h,P,D);
     /* écart qui reste une fois le mouvement retiré : là, la mémoire ne vaut rien (main levée, objet) */
     let bruit=0,nb=0;for(y=0;y<h1;y++)for(x=0;x<w1;x++){i=y*w1+x;D.r1[i]=Math.abs(D.c1[i]-bfLire(D.p1,w1,h1,x+D.U1[i],y+D.V1[i]));if(D.m1[i]>.8){bruit+=Math.min(.05,D.r1[i]);nb++}}bfMoy(D.r1,D.r1,z,w1,h1,2);bruit=nb?bruit/nb:.01;D.k=D.k?D.k*.9+bruit*.1:bruit;const s0=D.k*3+.008,s1=s0+.04;
     const k0=.12;for(y=0;y<h;y++)for(x=0;x<w;x++){i=y*w+x;const N0=M[o+i],A0=D.A[i];if(N0<.02&&A0<.02||N0>.98&&A0>.98){D.B[i]=N0;continue}const X=(x-.5)/2,Y=(y-.5)/2,u=2*bfLire(D.U1,w1,h1,X,Y),v=2*bfLire(D.V1,w1,h1,X,Y),av=bfLire(D.A,w,h,x+u,y+v),q=D.r1[(y>>1)*w1+(x>>1)],r=q<=s0?0:q>=s1?1:(q-s0)/(s1-s0),d=M[o+i]-av,f=d<0?-d:d,m=av>.02&&av<.98||f>.02?k0+Math.min(.5,Math.hypot(u,v)*(.08))+.5*r*f+(f>.5?(f-.5)*.6:0):.5;D.B[i]=av+d*(m>1?1:m)}
+    if(P.t.f)for(i=0;i<n;i++)if(P.t.F[i]>D.B[i])D.B[i]=P.t.F[i];
     const t=D.A;D.A=D.B;D.B=t}
   D.p1.set(D.c1);D.p2.set(D.c2);const A=D.A;
   const R=1,EPS=.0005;bfMoy(g,a,z,w,h,R);bfMoy(A,b,z,w,h,R);for(i=0;i<n;i++){c[i]=g[i]*A[i];e[i]=g[i]*g[i]}bfMoy(c,c,z,w,h,R);bfMoy(e,e,z,w,h,R);

@@ -42,7 +42,7 @@ const errT=c=>T(ERR[c]||'Impossible pour l’instant : réessayez.');
 async function api(a,d={}){let r;const ac=new AbortController(),t=setTimeout(()=>ac.abort(),25000);try{r=await fetch('/api/ops',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({a,...d}),signal:ac.signal})}catch(e){throw{code:'net'}}finally{clearTimeout(t)}const j=await r.json().catch(()=>({}));if(!r.ok)throw{code:j.error||r.status};return j}
 const mine=(a,d={})=>{const ps=CR&&(CR.app==='p'?CR.ps:SP());return api(a,{...(CR&&CR.c||{}),...(CR?{app:CR.app}:{}),...(ps?{ps}:{}),...d})};
 /* VR : version de cette page (le serveur dit s'il y en a une plus récente) · SJ : cette page ouverte, pour qu'une personne ne soit pas deux fois dans la réunion */
-const VR=17,SJ=hex(4);
+const VR=18,SJ=hex(4);
 let AC=null;function tone(L){try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();const t=AC.currentTime+.02;for(const[d,f,l]of L){const o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(R?.05:.12,t+d+.02);g.gain.exponentialRampToValueAtTime(.0001,t+d+l);o.connect(g).connect(AC.destination);o.start(t+d);o.stop(t+d+l+.05)}}catch(e){}}
 function modal(h){closeM();const d=document.createElement('div');d.className='ov';d.innerHTML=`<div role="dialog" aria-modal="true">${h}</div>`;d.addEventListener('click',e=>{if(e.target===d)closeM()});document.body.appendChild(d);const f=d.querySelector('button,input');if(f)f.focus({preventScroll:true});return d}
 const closeM=()=>document.querySelectorAll('.ov').forEach(x=>x.remove());
@@ -384,7 +384,7 @@ async function essai(){const m=R,s=m.m.self,A=s.rawVideoTrack,B=s.videoTrack;if(
 /* d'abord les vraies photos (domaine public, CC0 : Unsplash par Wikimedia Commons), puis les décors dessinés pour l'application */
 const DECO=[['nuit','Villa la nuit'],['horizon','Piscine et mer'],['cheminee','Salon à la cheminée'],['lumiere','Salon lumineux'],['hotel','Bar de grand hôtel'],['design','Appartement design'],['loft','Loft en briques'],['jardin','Jardin fleuri'],['podcast','Studio de podcast'],['biblio','Bibliothèque'],['salon','Salon de luxe'],['villa','Villa sur la mer'],['bureau','Bureau moderne'],['boutique','Boutique chic']];
 const DN=()=>{const v=ls('bf:mt:decor')||'';return v==='moi'?ls('bf:mt:dimg')?v:'':v==='flou'||DECO.some(x=>x[0]===v)?v:''},decU=k=>k==='moi'?ls('bf:mt:dimg'):'/decors/'+k+'.webp',decOn=()=>!!DN();
-let BG=null;const fond=()=>BG=BG||new Promise((ok,ko)=>{const x=document.createElement('script');x.src='/rtk-fond.js?v=8';x.onload=ok;x.onerror=()=>{BG=null;ko()};document.head.appendChild(x)});
+let BG=null;const fond=()=>BG=BG||new Promise((ok,ko)=>{const x=document.createElement('script');x.src='/rtk-fond.js?v=9';x.onload=ok;x.onerror=()=>{BG=null;ko()};document.head.appendChild(x)});
 const img=u=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=u});
 /* un seul moteur de détourage pour toute la page : l'aperçu et la salle s'en servent l'un après l'autre, la mémoire du téléphone ne gonfle pas.
    deferInputResizing:false : le contour est calculé sur l'image même qu'on montre, pas sur la précédente (sinon le décor flotte autour de la personne qui bouge) */
