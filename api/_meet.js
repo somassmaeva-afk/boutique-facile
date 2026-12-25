@@ -28,7 +28,7 @@ const full=c=>{const A=isO(c.apps)?c.apps:{m:c.who==='all',p:true,l:c.who==='all
 const cfg=()=>full({...DEF,...(isO(L.moneyNow().meet)?L.moneyNow().meet:{})});
 const ABC='abcdefghjkmnpqrstuvwxyz23456789',CODE=/^[a-hjkmnp-z2-9]{10}$/,G=/^[0-9a-f]{32}$/;
 /* version de la page /reunion : une page plus ancienne propose de s'actualiser */
-const VR=14,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
+const VR=15,TOKJ=/^[0-9a-f]{8}$/,nmKey=n=>String(n||'').normalize('NFD').replace(/[^\p{L}\p{N}]/gu,'').toLowerCase();
 const newCode=()=>{let c='';for(let i=0;i<10;i++)c+=ABC[L.crypto.randomInt(0,ABC.length)];return c};
 const codeOf=x=>{const c=String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');return CODE.test(c)?c:''};
 const pidOf=g=>G.test(String(g||''))?L.sha('mtg:'+g).slice(0,16):'';
@@ -151,7 +151,7 @@ async function act(a,b,req,res){const C=cfg(),ip=String(req.headers['x-forwarded
   if(me&&(me.st==='d'||(me.st==='ok'&&j0&&me.j&&me.j!==j0)))return L.err(res,403,'dup');if(!me||me.st!=='ok')return L.err(res,403,me&&me.st==='x'?'kick':'out');
   if(!M.on&&M.za==='1')return L.err(res,410,M.pz==='1'?'pack':'end');
   /* ---------- je suis là : temps restant, enregistrement, groupe ; l'organisateur voit qui attend ---------- */
-  if(a==='mt_beat'){/* état du son et de l'image, sans nom ni adresse : sert à trouver une panne */if(b.d){const l=[c.slice(0,3),pid.slice(0,4),me.r,String(b.d).replace(/[^\w:=,. -]/g,'').slice(0,480)].join(' ');console.log('reunion',l);/* gardé 7 jours : une panne se raconte souvent le lendemain */L.pipe([['LPUSH','bf:mtd',now+' '+l],['LTRIM','bf:mtd','0','399'],['EXPIRE','bf:mtd','604800']]).catch(()=>{})}const F=await seen(c,M,pid,last);S[pid]=String(now);if(F&&F.all<=0){await sleep(c,M,'1');return L.err(res,410,'pack')}return L.ok(res,state(M,P,S,me,C,F))}
+  if(a==='mt_beat'){/* état du son et de l'image, sans nom ni adresse : sert à trouver une panne */if(b.d){const l=[c.slice(0,3),pid.slice(0,4),me.r,String(b.d).replace(/[^\w:=,. -]/g,'').slice(0,620)].join(' ');console.log('reunion',l);/* gardé 7 jours : une panne se raconte souvent le lendemain */L.pipe([['LPUSH','bf:mtd',now+' '+l],['LTRIM','bf:mtd','0','399'],['EXPIRE','bf:mtd','604800']]).catch(()=>{})}const F=await seen(c,M,pid,last);S[pid]=String(now);if(F&&F.all<=0){await sleep(c,M,'1');return L.err(res,410,'pack')}return L.ok(res,state(M,P,S,me,C,F))}
   if(a!=='mt_op')return L.err(res,400,'action');
   const boss=host||me.r==='h';if(!boss&&me.r!=='co')return L.err(res,403,'host');const op=String(b.op||''),to=String(b.p||''),X=P[to],save=(p,o)=>{P[p]=o;return['HSET',k.p,p,JSON.stringify(o)]};
   if(['ok','no','kick','role'].includes(op)&&!X)return L.err(res,404,'p');
