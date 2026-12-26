@@ -34,7 +34,9 @@ async function canTake(w,o){if(!cfg().on)return true;const x=o?cut(o):null;retur
 /* plusieurs portefeuilles d'un coup (boutique : état de ses livreurs ; rappels des courses) */
 async function bals(ws){ws=[...new Set(ws.filter(w=>WID_RE.test(w)))];const out={};if(!ws.length)return out;const v=await L.pipe(ws.map(w=>['HGET','bf:cw:'+w,'b']));ws.forEach((w,i)=>out[w]=r0(v[i]));return out}
 async function credit(w,amt,k,note,ref){amt=r0(amt);if(!amt)return 0;const p=[['HINCRBYFLOAT','bf:cw:'+w,'b',String(amt)]];if(k==='top'&&amt>0)p.push(['HINCRBYFLOAT','bf:cw:'+w,'in',String(amt)]);
-  await L.pipe(p);await log(w,{k,amt,note:s(note,120),...(ref?{ref:s(ref,60)}:{})});return amt}
+  await L.pipe(p);await log(w,{k,amt,note:s(note,120),...(ref?{ref:s(ref,60)}:{})});
+  /* chauffeur d'une flotte : son versement est prélevé dès que l'argent arrive (api/_flotte_wal.js) */
+  if(amt>0)try{await require('./_flotte.js').topped(w)}catch(e){console.error('flotte',e&&e.message)}return amt}
 /* ce que l'application livreur reçoit */
 /* recharge en ligne par FedaPay (crédit automatique) : clé FedaPay dans Vercel et paiement en ligne allumé (rubrique 6), ou version d'essai avec une clé de test */
 const fpOK=()=>{const M=L.moneyNow();return!!String(process.env.FEDAPAY_SECRET_KEY||'').trim()&&(!!(M.fpay&&M.fpay.on)||L.fpTry())};

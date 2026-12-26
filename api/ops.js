@@ -47,6 +47,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     /* conducteurs en ligne, courses de A à B (colis et personnes) */
     if(a.startsWith('r_'))return await require('./_ride.js').api(a,b,req,res);
     /* gestion de flotte : parc, contrats, versements (api/_flotte.js) */
+    if(String((req.query&&req.query.a)||'')==='f_trk')return await require('./_flotte.js').track(req,res);
     if(a.startsWith('f_'))return await require('./_flotte.js').api(a,b,req,res);
     /* ---------- boutique : gestion des livreurs (administrateur seulement) ---------- */
     /* ---------- boutique : état des livreurs en direct, alerte d'une nouvelle course (administrateur ou vendeur) ---------- */
@@ -164,6 +165,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const oid=String(b.oid||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');
       if(a==='deliver'&&await L.limited('cdv:'+C.sid+':'+oid,6,600))return L.err(res,429,'too_many');
       /* portefeuille trop bas : ni accepter, ni partir, ni remettre la commande au client (même une course déjà en route : le livreur recharge d'abord) */
+      if((a==='take'||a==='ok')&&await require('./_flotte.js').stop(W))return L.err(res,409,'cw_low');
       if((a==='take'||a==='ok'||a==='deliver')&&CW.cfg().on){const O0=await orders(C.ns,C.sid),o0=(O0.list||[]).find(x=>isO(x)&&x.id===oid);if(o0&&(['acceptee','prete'].includes(o0.st)||(a==='deliver'&&o0.st==='livraison'))&&!(await CW.canTake(W,o0)))return L.err(res,409,'cw_low')}
       let why='',out=null,cwx=null;
       const done=await L.update(C.ns+':d',C.ns+':r',C.sid+'_orders',raw=>{cwx=null;why='';let O;try{O=JSON.parse(raw||'null')}catch(e){O=null}if(!O||!Array.isArray(O.list)){why='order';return}
