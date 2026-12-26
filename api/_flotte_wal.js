@@ -9,7 +9,7 @@
    Version d'essai : portefeuille fictif à part, jamais l'argent réel. */
 const L=require('./_lib.js'),C=require('./_flotte_calc.js'),CW=require('./_cw.js');
 /* flotte-wal : une seule opération pour vérifier, retirer, marquer et écrire l'historique */
-const PULL="--flotte-wal-pull\nlocal d=redis.call('HGET',KEYS[3],ARGV[1]) if d then return {2,d} end local b=tonumber(redis.call('HGET',KEYS[1],'b') or '0') local m=tonumber(ARGV[2]) if b<m then return {-1,tostring(b)} end redis.call('HINCRBYFLOAT',KEYS[1],'b',tostring(-m)) redis.call('HSET',KEYS[3],ARGV[1],ARGV[2]) redis.call('HINCRBYFLOAT',KEYS[4],ARGV[3],ARGV[2]) redis.call('RPUSH',KEYS[2],ARGV[4]) return {1,ARGV[2]}";
+const PULL="--flotte-wal-pull\nlocal d=redis.call('HGET',KEYS[3],ARGV[1]) if d then return {2,d} end local b=tonumber(redis.call('HGET',KEYS[1],'b') or '0') local m=tonumber(ARGV[2]) if b-tonumber(ARGV[5])<m then return {-1,tostring(b)} end redis.call('HINCRBYFLOAT',KEYS[1],'b',tostring(-m)) redis.call('HSET',KEYS[3],ARGV[1],ARGV[2]) redis.call('HINCRBYFLOAT',KEYS[4],ARGV[3],ARGV[2]) redis.call('RPUSH',KEYS[2],ARGV[4]) return {1,ARGV[2]}";
 const PUSH="--flotte-wal-push\nlocal d=redis.call('HGET',KEYS[3],ARGV[1]) if not d then return {0,'0'} end if redis.call('HSETNX',KEYS[3],'r:'..ARGV[1],d)==0 then return {2,d} end redis.call('HINCRBYFLOAT',KEYS[1],'b',d) redis.call('HINCRBYFLOAT',KEYS[4],ARGV[3],'-'..d) redis.call('RPUSH',KEYS[2],ARGV[4]) return {1,d}";
 module.exports=X=>{const{K,J,no,edO,edL,getO,mine,led,cur,receipt,money,toDrv,TRY,hTel}=X;
 const wk=w=>TRY()?K('cw:'+w):'bf:cw:'+w,hk=w=>TRY()?K('cwh:'+w):'bf:cwh:'+w;
@@ -19,7 +19,8 @@ const ok=O=>TRY()||on()&&(!!O.moi||!!((L.moneyNow()||{}).flotte||{}).rev);
 const bal=async w=>Math.round(+(await L.kv1('HGET',wk(w),'b'))||0),pend=async w=>TRY()?[]:CW.pending(w);
 /* un numéro par échéance et par rang : le même tant que son reçu n'est pas écrit, donc jamais deux retraits pour un reçu */
 const pidOf=(aid,d,n)=>L.sha('flotte:'+aid+':'+d+(n?':'+n:'')).slice(0,16);
-const pull=(w,o,pid,amt,note)=>L.kv1('EVAL',PULL,'4',wk(w),hk(w),K('wd'),K('rv'),pid,String(amt),o,JSON.stringify({t:Date.now(),k:'flt',amt:-amt,note}));
+/* keep : commission de la course en cours, laissée de côté : la commission passe toujours avant le versement */
+const pull=(w,o,pid,amt,note,keep)=>L.kv1('EVAL',PULL,'4',wk(w),hk(w),K('wd'),K('rv'),pid,String(amt),o,JSON.stringify({t:Date.now(),k:'flt',amt:-amt,note}),String(keep||0));
 const refund=(w,o,p)=>L.kv1('EVAL',PUSH,'4',wk(w),hk(w),K('wd'),K('rv'),p.id,'',o,JSON.stringify({t:Date.now(),k:'flt',amt:p.amt,note:'Versement annulé par le propriétaire'}));
 const isW=a=>{const k=cur(a,C.day(Date.now()));return!a.end&&!!a.w&&!!k&&!!k.ok&&!!k.wal};
 /* prélève tout ce qui est dû et prévu au contrat, du plus ancien au plus récent. Réponse : {got, short:{d,amt,b}|null, st} */
@@ -27,9 +28,9 @@ async function charge(O,a,now=Date.now()){if(!ok(O)||!isW(a))return null;const t
   for(const p of l.pay)if(p.how==='wal'&&p.cor)await refund(p.w||a.w,O.id,p);
   if(B.pend)return{got:0,short:null,st:'pend'};
   /* un prélèvement annulé aujourd'hui n'est pas repris avant demain : le propriétaire a le temps d'annuler aussi l'échéance */
-  if(l.pay.some(p=>p.how==='wal'&&p.of&&C.day(p.t)===today))return{got:0,short:null,st:'man'};let got=0,short=null,st='';
+  if(l.pay.some(p=>p.how==='wal'&&p.of&&C.day(p.t)===today))return{got:0,short:null,st:'man'};let got=0,short=null,st='';const keep=TRY()?0:await require('./_ride.js').hold((O.drv[a.did]||{}).tel);
   for(const x of B.D){const k=V[x.v]||{},left=x.amt-x.paid;if(x.d>today||!(left>0)||!k.wal||x.d<C.day(k.ok.t)||(x.d===today&&C.hm(now)<'05:00'))continue;const pid=pidOf(a.id,x.d,l.pay.filter(p=>p.how==='wal'&&p.d===x.d).length);
-    const[r,v]=await pull(a.w,O.id,pid,left,'Versement du '+x.d.split('-').reverse().join('/')+' · '+O.name);if(+r===-1){short={d:x.d,amt:left,b:Math.round(+v||0)};break}
+    const[r,v]=await pull(a.w,O.id,pid,left,'Versement du '+x.d.split('-').reverse().join('/')+' · '+O.name,keep);if(+r===-1){short={d:x.d,amt:left,b:Math.round(+v||0)};break}
     const amt=Math.round(+v),no0=await receipt(O.id,now);let rec=null;await edL(a.id,O.id,(l,log)=>{rec=null;if(l.pay.some(p=>p.id===pid))return false;const t=Date.now();rec={id:pid,amt,how:'wal',ref:'',w:a.w,d:x.d,st:'ok',t,by:{r:'auto',n:'Portefeuille'},ok:{t,by:'Portefeuille'},no:no0};l.pay.push(rec);log('wal',{by:{r:'auto',n:'Cauriva'},g:a.id,x:(O.drv[a.did]||{}).name,amt,no:no0})});got+=amt;if(rec)await toDrv(O,a,{title:'✅ Versement prélevé : '+money(amt),body:'Reçu '+no0+'. Bonne route !',tag:'fp'})}
   return{got,short,st}}
 const nogo=(a,x)=>a.w?x?L.kv1('HSET',K('nogo'),a.w,JSON.stringify({a:a.id,t:Date.now(),need:x.amt})):L.kv1('HDEL',K('nogo'),a.w):0;

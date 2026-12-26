@@ -26,7 +26,7 @@ function cut(o){const C=cfg();if(!C.on||!isO(o)||!isO(o.bf)||isO(o.esc)||o.epay|
   const ca=C.ca?r0(o.bf.ca):0,da=C.da?r0(o.bf.da):0,amt=ca+da;if(!(amt>0))return null;return{amt,ca,da,keep:C.keep?1:0}}
 /* retenue au moment de la remise : appelée une seule fois, après l'enregistrement de la remise (la commande ne peut passer qu'une fois en « remise ») */
 async function take(w,x,no,shop){if(!x||!(x.amt>0))return 0;await L.pipe([['HINCRBYFLOAT','bf:cw:'+w,'b',String(-x.amt)],['HINCRBYFLOAT','bf:cw:'+w,'ret',String(x.amt)]]);
-  await log(w,{k:'ret',amt:-x.amt,no:s(no,20),shop:s(shop,60),note:[x.ca?'commission '+x.ca:'',x.da?'part livraison '+x.da:''].filter(Boolean).join(' + ')});return x.amt}
+  await log(w,{k:'ret',amt:-x.amt,no:s(no,20),shop:s(shop,60),note:x.note?s(x.note,120):[x.ca?'commission '+x.ca:'',x.da?'part livraison '+x.da:''].filter(Boolean).join(' + ')});return x.amt}
 /* le livreur peut-il accepter ou prendre une course ? Son solde doit couvrir ce que Cauriva retiendra sur cette course
    et rester au-dessus du minimum ; avec un minimum de 0 ou plus, un portefeuille vide (0 ou moins) bloque toujours */
 const okBal=(b,need)=>{const m=r0(cfg().min);return b-need>=m&&!(m>=0&&b<=0)};

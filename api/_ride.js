@@ -108,12 +108,14 @@ async function dispatch(r){if(r.st!=='att'){await L.kv1('SREM','bf:ratt',r.id);r
 async function check(tel,pin){const h=hOf(tel),r=await indGet(h);if(!r)return null;if(pin!==undefined){if(await L.limited('irf:'+h,8,3600)||!r.pin||!L.same(r.pin.h,L.pwHash(String(pin),r.pin.s)))return{bad:1};await L.kv1('DEL','bf:rl:irf:'+h)}return{wid:wid(h),pid:((await drvOf(h))||{}).pid||''}}
 /* frais de service : retenus dans le portefeuille du conducteur, seulement si le portefeuille est allumé */
 const feeOf=r=>CW.cfg().on&&cfg().com>0?Math.round(r.price*cfg().com/100):0;
+/* commission de la course en cours : elle passe avant le versement du véhicule (api/_flotte_wal.js) */
+async function hold(tel){const id=await L.kv1('GET','bf:rbusy:'+hOf(tel)),r=id?await rGet(id):null;return r&&!['fin','ann','nul'].includes(r.st)?feeOf(r):0}
 /* chauffeur d'une flotte dont le versement manque : pas de nouvelle course (api/_flotte_wal.js) */
 async function canPay(h,r){if(await require('./_flotte.js').stop(wid(h)))return false;const f=feeOf(r);return!f||CW.okBal((await CW.bal(wid(h))).b,f)}
 const posOf=async h=>{const p=J(await L.kv1('HGET','bf:rpres',h));return p&&Date.now()-p.t<15*6e4?{lat:p.lat,lng:p.lng,t:p.t}:null};
 /* fin d'une course : le conducteur redevient libre, les frais sont retenus ; conf : confirmée par le passager (cli) ou sans réponse de sa part (auto) */
 async function finish(r,conf){const h=r.drv.h,fee=feeOf(r),e=await edit(r.id,x=>{if(x.st!=='go'||conf==='auto'&&!(x.fq&&Date.now()-x.fq>=CONF))return'state';x.st='fin';x.end=Date.now();x.fee=fee;if(conf)x.conf=conf;delete x.fq;step(x,'fin',conf==='cli'?'client':x.drv.name)});if(e.why)return e;await closeRide(e.r);
-  if(fee)try{await CW.take(wid(h),{amt:fee,ca:0,da:fee},'course',r.svc==='pers'?'Transport':'Colis')}catch(x){}
+  if(fee)try{await CW.take(wid(h),{amt:fee,ca:0,da:fee,note:'commission de Cauriva '+cfg().com+' % · course de '+r.price},'course',r.svc==='pers'?'Transport':'Colis')}catch(x){}
   const x=await drvGet(h);if(x){x.n=(x.n||0)+1;await drvPut(h,x)}await toCli(e.r,r.svc==='pers'?'✅ Vous êtes arrivé':'✅ Colis remis','Total : '+money(r.price)+'. Donnez une note à '+r.drv.name+'.');return e}
 /* le passager n'a pas répondu à « Êtes-vous bien arrivé ? » : la course se termine toute seule */
 async function settle(r){if(!r||r.st!=='go'||!r.fq||Date.now()-r.fq<CONF)return r;const e=await finish(r,'auto');return e.r||await rGet(r.id)||r}
@@ -271,4 +273,4 @@ async function assign(id,h){const r=await rGet(id);if(!r)return{why:'ride'};if(!
   if(pd){await free(pd.h,id);await toDrv(pd.pid,{ttl:600,title:'Course confiée à un autre conducteur',body:'Cauriva a repris cette course.',tag:'o-'+id});await toCli(e.r,'Nous changeons votre conducteur','Cauriva en a choisi un autre pour vous.')}
   await toDrv(d.pid,{ttl:OFFER/1000,of:id,rk:k,title:(r.svc==='pers'?'🧍 Passager':'📦 Colis')+' · '+money(r.price),body:'Cauriva vous a choisi. '+(r.from.txt||'Départ sur la carte')+' → '+(r.to.txt||'Arrivée sur la carte')+'. Répondez en 45 secondes.',tag:'o-'+id});
   return{r:e.r,t:at,name:c.name,old:pd?pd.name:''}}
-module.exports={check,api,admin,liveAll,cands,assign,many,get:rGet,sweep,cfg,presOf,pick,indOf,forget,changed,invite,near,allow,priceOf,dist,inZone};
+module.exports={hold,walOf:tel=>wid(hOf(tel)),check,api,admin,liveAll,cands,assign,many,get:rGet,sweep,cfg,presOf,pick,indOf,forget,changed,invite,near,allow,priceOf,dist,inZone};
