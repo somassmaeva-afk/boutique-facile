@@ -136,4 +136,6 @@ const A={
 /* suppression de l'espace : tout ce que ce fichier a écrit */
 async function wipe(O){const V=Object.values(O.veh||{}),im=V.flatMap(v=>SL.map(k=>((v.trk||{})[k]||{}).i)).filter(Boolean),h=await L.kv1('HGET',K('tko'),O.id),td=C.day(Date.now()),D=V.flatMap(v=>Array.from({length:KEEP+2},(_,i)=>K('tr:'+v.id+':'+C.add(td,1-i))));await L.pipe([['DEL',K('al:'+O.id)],['HDEL',K('tko'),O.id],...(h?[['DEL',K('tk:'+h)]]:[]),...(im.length?[['HDEL',K('im'),...im]]:[]),...(V.length?[['HDEL',K('ps'),...V.flatMap(v=>['a','b','p'].map(k=>psK(v.id,k)))]]:[])]);for(let i=0;i<D.length;i+=200)await L.kv1('DEL',...D.slice(i,i+200))}
 X.WA.hook(paid,empty);
-return{A,paid,ingest,guard,watch,extra,incNew,incEnd,incTrail,trkV,wipe}};
+/* alertes pas encore vues */
+const nal=async oid=>(await alerts(oid)).filter(e=>e.st==='new').length;
+return{A,nal,paid,ingest,guard,watch,extra,incNew,incEnd,incTrail,trkV,wipe}};
