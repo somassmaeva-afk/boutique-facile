@@ -38,7 +38,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
   res.setHeader('Cache-Control','no-store');
   if(!L.KV_URL||!L.KV_TOK)return L.err(res,503,'not_configured');
   /* rappels des alertes : appelé toutes les 5 minutes par la tâche planifiée (sans effet s'il a tourné il y a moins de 2 minutes) */
-  if(String((req.query&&req.query.a)||'')==='tick'||(req.method==='POST'&&L.body(req).a==='tick')){try{await require('./_meet.js').sweep()}catch(e){console.error('reunion',e&&e.message)}try{await require('./_ride.js').sweep()}catch(e){console.error('courses',e&&e.message)}try{return L.ok(res,await AL.tick())}catch(e){return L.err(res,500,'server')}}
+  if(String((req.query&&req.query.a)||'')==='tick'||(req.method==='POST'&&L.body(req).a==='tick')){try{await require('./_meet.js').sweep()}catch(e){console.error('reunion',e&&e.message)}try{await require('./_ride.js').sweep()}catch(e){console.error('courses',e&&e.message)}try{await require('./_flotte.js').sweep()}catch(e){console.error('flotte',e&&e.message)}try{return L.ok(res,await AL.tick())}catch(e){return L.err(res,500,'server')}}
   /* photo d'un livreur (affichée au client pendant le suivi et à la boutique) */
   if(req.method==='GET'&&String((req.query&&req.query.a)||'')==='cph'){try{const id=String(req.query.id||'');if(!/^c[0-9a-f]{12}$/.test(id))return L.err(res,400,'id');const d=await L.kv1('GET','bf:cph:'+id);const m=String(d||'').match(IMG_RE);if(!m)return L.err(res,404,'img');
     const buf=Buffer.from(m[2],'base64');res.statusCode=200;res.setHeader('Content-Type','image/'+m[1]);res.setHeader('Cache-Control','public, max-age=31536000, immutable');res.end(buf);return}catch(e){return L.err(res,500,'server')}}
@@ -46,6 +46,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
   try{const b=L.body(req),a=String(b.a||''),ip=ipOf(req);
     /* conducteurs en ligne, courses de A à B (colis et personnes) */
     if(a.startsWith('r_'))return await require('./_ride.js').api(a,b,req,res);
+    /* gestion de flotte : parc, contrats, versements (api/_flotte.js) */
+    if(a.startsWith('f_'))return await require('./_flotte.js').api(a,b,req,res);
     /* ---------- boutique : gestion des livreurs (administrateur seulement) ---------- */
     /* ---------- boutique : état des livreurs en direct, alerte d'une nouvelle course (administrateur ou vendeur) ---------- */
     if(a==='cstat'||a==='cping'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');const CL=await cList(S.ns);

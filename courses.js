@@ -375,5 +375,5 @@ function start(){hooks();if(MK)loadCfg();let t=0;new MutationObserver(()=>{if(t)
   if(at(location.search))try{history.replaceState({bfc:1},'',location.pathname)}catch(e){}else if(!MK&&TK)dload();
   if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.t==='open'){const u=String(d.url||'');if(u.includes('?'))at(u.slice(u.indexOf('?')))}else if(d.t==='push'){if(!MK&&TK)dload();else if(MK&&root&&V==='ride')rideGo()}})}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start);else setTimeout(start,0);
-window.BFCourses={client,driver,close};
+window.BFCourses={client,driver,close,art:{par,V:PVH}};
 })();

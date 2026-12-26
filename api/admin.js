@@ -43,6 +43,8 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     /* conducteurs et courses de A à B : dossiers, tarifs, urgences (api/_ride.js) */
     if(typeof a==='string'&&a.startsWith('sd_'))return await require('./_disp.js').admin(a,b,res);
     if(typeof a==='string'&&a.startsWith('sr_'))return await require('./_ride.js').admin(a,b,res);
+    /* gestion de flotte : interrupteur et compteurs (api/_flotte.js) */
+    if(typeof a==='string'&&a.startsWith('fl_'))return await require('./_flotte.js').admin(a,b,res);
     if(a==='logout'){await L.kv1('DEL','bf:sess:'+L.sha(b.token));return L.ok(res,{})}
     /* vidéos du Marché : mises en avant, modération, tarifs */
     if(typeof a==='string'&&a.startsWith('v_'))return await require('./video.js').admin(a,b,res);
