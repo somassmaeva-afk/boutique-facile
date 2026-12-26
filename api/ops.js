@@ -47,6 +47,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
     /* conducteurs en ligne, courses de A à B (colis et personnes) */
     if(a.startsWith('r_'))return await require('./_ride.js').api(a,b,req,res);
     /* gestion de flotte : parc, contrats, versements (api/_flotte.js) */
+    if(String((req.query&&req.query.a)||'')==='f_trk')return await require('./_flotte.js').track(req,res);
     if(a.startsWith('f_'))return await require('./_flotte.js').api(a,b,req,res);
     /* ---------- boutique : gestion des livreurs (administrateur seulement) ---------- */
     /* ---------- boutique : état des livreurs en direct, alerte d'une nouvelle course (administrateur ou vendeur) ---------- */
@@ -73,7 +74,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       if(r){if(await L.limited('irf:'+h,8,3600))return L.err(res,429,'locked');if(!L.same(r.pin.h,L.pwHash(pin,r.pin.s)))return L.err(res,401,'pin');await L.kv1('DEL','bf:rl:irf:'+h)}else if(a!=='ireg')return L.err(res,404,'none');else if(L.weakPw(pin,dg))return L.err(res,400,'weak');
       if(a==='idel'){if(await require('./_legal.js').rideBusy(h))return L.err(res,409,'cmd');await L.kv1('HDEL','bf:indep',h);await require('./_ride.js').forget(h);return L.ok(res,{ok:true})}
       if(a==='ireg'){const was=r?{name:r.name,veh:r.veh,pl:r.pl}:null,name=s(b.name,60);if(name.length<2)return L.err(res,400,'name');const salt=r?r.pin.s:L.rnd(8);
-        r={...(r||{}),h,name,tel:s(b.tel,30).replace(/[^\d+ ]/g,''),city:s(b.city,60),country:s(b.country,40),zone:s(b.zone,160),pl:s(b.pl,20).toUpperCase(),veh:['moto','velo','voiture','tricycle','pied'].includes(b.veh)?b.veh:'moto',on:b.on!==false,pin:r?r.pin:{s:salt,h:L.pwHash(pin,salt)},t:(r&&r.t)||Date.now(),u:Date.now(),cids:(r&&r.cids)||[]};
+        r={...(r||{}),h,name,tel:s(b.tel,30).replace(/[^\d+ ]/g,''),city:s(b.city,60),country:s(b.country,40),zone:s(b.zone,160),pl:s(b.pl,20).toUpperCase(),veh:['moto','velo','voiture','tricycle','trip','pied'].includes(b.veh)?b.veh:'moto',on:b.on!==false,pin:r?r.pin:{s:salt,h:L.pwHash(pin,salt)},t:(r&&r.t)||Date.now(),u:Date.now(),cids:(r&&r.cids)||[]};
         if(r.city.length<2)return L.err(res,400,'city');await L.kv1('HSET','bf:indep',h,JSON.stringify(r));await require('./_ride.js').changed(h,was,r)}
       const R=await rates(r.cids||[]),rt=Object.values(R).reduce((a,x)=>({n:a.n+x.n,s:a.s+x.a*x.n}),{n:0,s:0});return L.ok(res,{me:{name:r.name,tel:r.tel,city:r.city,country:r.country,zone:r.zone,pl:r.pl,veh:r.veh,on:r.on,shops:(r.cids||[]).length,rt:rt.n?{n:rt.n,a:Math.round(rt.s/rt.n*10)/10}:null}})}
     if(a==='ilist'){const S=await shopOfKey(b.k);if(!S)return L.err(res,403,'key');if(S.role!=='a')return L.err(res,403,'role');if(await L.limited('il:'+S.ns,120,3600))return L.err(res,429,'too_many');
@@ -164,6 +165,7 @@ module.exports=async(req,res)=>{if(L.KV_URL&&L.KV_TOK)await L.money().catch(()=>
       const oid=String(b.oid||'');if(!/^[\w-]{4,40}$/.test(oid))return L.err(res,400,'order');
       if(a==='deliver'&&await L.limited('cdv:'+C.sid+':'+oid,6,600))return L.err(res,429,'too_many');
       /* portefeuille trop bas : ni accepter, ni partir, ni remettre la commande au client (même une course déjà en route : le livreur recharge d'abord) */
+      if((a==='take'||a==='ok')&&await require('./_flotte.js').stop(W))return L.err(res,409,'cw_low');
       if((a==='take'||a==='ok'||a==='deliver')&&CW.cfg().on){const O0=await orders(C.ns,C.sid),o0=(O0.list||[]).find(x=>isO(x)&&x.id===oid);if(o0&&(['acceptee','prete'].includes(o0.st)||(a==='deliver'&&o0.st==='livraison'))&&!(await CW.canTake(W,o0)))return L.err(res,409,'cw_low')}
       let why='',out=null,cwx=null;
       const done=await L.update(C.ns+':d',C.ns+':r',C.sid+'_orders',raw=>{cwx=null;why='';let O;try{O=JSON.parse(raw||'null')}catch(e){O=null}if(!O||!Array.isArray(O.list)){why='order';return}

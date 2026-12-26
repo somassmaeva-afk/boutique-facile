@@ -130,4 +130,4 @@ function sigOk(rawBody,header,tol=600){const sec=WH();if(!sec)return true;let t=
 const kindOf=async txid=>{try{const o=JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null');return o&&o.kind==='vb'&&/^c_/.test(String(o.sid||''))?'vbc':o&&o.kind||'abo'}catch(e){return'abo'}};
 const status=()=>({key:ready(),env:ENV(),wh:!!WH(),try:L.fpTry()});
 const recOf=async txid=>{try{return JSON.parse(await L.kv1('HGET','bf:fpay',String(txid||'').replace(/\D/g,'').slice(0,20))||'null')}catch(e){return null}};
-module.exports={startMin,startCw,startOrder,recOf,startGift,startMemb,kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};
+module.exports={api,startMin,startCw,startOrder,recOf,startGift,startMemb,kindOf,ready,start,startBoost,settle,sigOk,status,price,ENV};
