@@ -4,7 +4,7 @@
    Abonnement non payé : rien ne change avant la fin, puis 7 jours de plus. Ensuite la carte, un nouveau boîtier et un nouveau blocage attendent le paiement.
    Jamais fermés : les alertes, un véhicule déclaré volé, et rendre le démarrage. Un véhicule bloqué reste bloqué, un véhicule libre reste libre. Sans rappel envoyé 7 jours avant, rien ne se ferme. */
 const L=require('./_lib.js'),C=require('./_flotte_calc.js');
-const PRIX={moto:2000,tricycle:3000,voiture:5000},GRACE=7,DAY=864e5,cat=c=>c==='moto'||c==='tricycle'?c:'voiture';
+const PRIX={moto:2000,tricycle:3000,voiture:5000},GRACE=7,DAY=864e5,cat=c=>c==='moto'?c:c==='tricycle'||c==='trip'?'tricycle':'voiture';
 const conf=()=>{const x=((L.moneyNow()||{}).flotte||{}).sub||{},q=x.p&&typeof x.p==='object'?x.p:{},p={};for(const k in PRIX)p[k]=q[k]>0?Math.round(q[k]):PRIX[k];return{on:!!x.on,p,t:+x.t||0}};
 /* prix envoyés par le Super admin : tous obligatoires */
 const prices=q=>{const p={};for(const k in PRIX){const n=Math.round(+((q||{})[k]));if(!(n>0&&n<=1e5))return null;p[k]=n}return p};

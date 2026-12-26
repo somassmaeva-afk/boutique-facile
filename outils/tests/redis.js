@@ -7,7 +7,7 @@ const C={GET:k=>alive(k)??null,MGET:(...k)=>k.map(x=>alive(x)??null),DEL:(...k)=
   INCR:k=>C.INCRBY(k,1),INCRBY(k,n){const v=+(alive(k)||0)+ +n;D.set(k,String(v));return v},
   HGET:(k,f)=>(alive(k)||new Map()).get(f)??null,HMGET:(k,...f)=>f.map(x=>C.HGET(k,x)),HSET(k,...a){const h=H(k);let n=0;for(let i=0;i<a.length;i+=2){if(!h.has(a[i]))n++;h.set(a[i],String(a[i+1]))}return n},
   HSETNX(k,f,v){const h=H(k);if(h.has(f))return 0;h.set(f,String(v));return 1},HDEL:(k,...f)=>f.reduce((n,x)=>n+((alive(k)||new Map()).delete(x)?1:0),0),HVALS:k=>[...(alive(k)||new Map()).values()],HGETALL:k=>[...(alive(k)||new Map())].flat(),HLEN:k=>(alive(k)||new Map()).size,HEXISTS:(k,f)=>(alive(k)||new Map()).has(f)?1:0,HINCRBY(k,f,n){const v=+(C.HGET(k,f)||0)+ +n;C.HSET(k,f,v);return v},
-  RPUSH(k,...v){let l=alive(k);if(!l)D.set(k,l=[]);l.push(...v.map(String));return l.length},LLEN:k=>(alive(k)||[]).length,LRANGE(k,a,b){const l=alive(k)||[],n=l.length;a=+a<0?n+ +a:+a;b=+b<0?n+ +b:+b;return l.slice(Math.max(0,a),b+1)},LTRIM:()=>'OK',
+  RPUSH(k,...v){let l=alive(k);if(!l)D.set(k,l=[]);l.push(...v.map(String));return l.length},LPUSH(k,...v){let l=alive(k);if(!l)D.set(k,l=[]);l.unshift(...v.map(String).reverse());return l.length},LLEN:k=>(alive(k)||[]).length,LRANGE(k,a,b){const l=alive(k)||[],n=l.length;a=+a<0?n+ +a:+a;b=+b<0?n+ +b:+b;return l.slice(Math.max(0,a),b+1)},LTRIM:()=>'OK',
   HKEYS:k=>[...(alive(k)||new Map()).keys()],ZRANGEBYSCORE:()=>[],SMEMBERS:k=>[...(alive(k)||[])],SADD(k,...v){let l=alive(k);if(!l)D.set(k,l=new Set());v.forEach(x=>l.add(x));return 1},SREM:()=>0,ZRANGE:()=>[],SCAN:()=>['0',[...D.keys()]],
   /* seul script utilisé ici : l'écriture conditionnelle de api/_lib.js */
   HINCRBYFLOAT:(k,f,n)=>String(C.HINCRBY(k,f,n)),
